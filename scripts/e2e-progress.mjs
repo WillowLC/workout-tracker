@@ -172,6 +172,73 @@ await page.getByRole('region', { name: 'November 2026' }).waitFor();
 }
 await shot('9b-calendar');
 
+step('calendar: drag across days to add a note (mouse, then hold-and-drag on touch)');
+{
+  const cell = (d) => page.locator(`[data-day="${d}"]`);
+  const center = async (d) => {
+    await cell(d).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const b = await cell(d).boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  // Mouse: press on the 10th, drag to the 13th.
+  const a = await center('2026-11-10');
+  const b = await center('2026-11-13');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move((a.x + b.x) / 2, a.y, { steps: 4 });
+  await page.mouse.move(b.x, b.y, { steps: 4 });
+  assert(/selected/.test(await cell('2026-11-12').getAttribute('aria-label')), 'days light up while dragging');
+  await page.mouse.up();
+  const dlg = page.getByRole('dialog', { name: /(10\D{1,3}13 Nov|Nov 10\D{1,3}13).*\(4 days\)/ });
+  await dlg.waitFor();
+  await dlg.getByRole('textbox', { name: 'Note' }).fill('Flu, stayed home');
+  await dlg.getByRole('button', { name: 'Add note' }).click();
+  await dlg.waitFor({ state: 'hidden' });
+  const novNotes = page.getByRole('list', { name: 'Notes in November 2026' });
+  await novNotes.getByText('Flu, stayed home').waitFor();
+  for (const d of ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']) assert(/has a note/.test(await cell(d).getAttribute('aria-label')), `${d} marked as noted`);
+  assert(!/has a note/.test(await cell('2026-11-14').getAttribute('aria-label')), 'range ends on the 13th');
+
+  // Touch: a quick swipe scrolls and selects nothing.
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: Math.round(p.x), y: Math.round(p.y) }] : [] });
+  const s = await center('2026-11-17');
+  const before = await page.evaluate(() => window.scrollY);
+  await touch('touchStart', s);
+  for (let i = 1; i <= 6; i++) await touch('touchMove', { x: s.x, y: s.y - i * 25 });
+  await touch('touchEnd');
+  await page.waitForTimeout(500);
+  assert(await page.getByRole('dialog').count() === 0, 'a swipe does not open the note sheet');
+  assert((await page.evaluate(() => window.scrollY)) !== before, 'a swipe still scrolls the calendar');
+
+  // Touch: hold the 17th, then drag to the 19th.
+  const t1 = await center('2026-11-17');
+  const t2 = await center('2026-11-19');
+  await touch('touchStart', t1);
+  await page.waitForTimeout(650);
+  for (let i = 1; i <= 6; i++) await touch('touchMove', { x: t1.x + ((t2.x - t1.x) * i) / 6, y: t1.y + ((t2.y - t1.y) * i) / 6 });
+  await touch('touchEnd');
+  const dlg2 = page.getByRole('dialog', { name: /(17\D{1,3}19 Nov|Nov 17\D{1,3}19).*\(3 days\)/ });
+  await dlg2.waitFor();
+  await dlg2.getByRole('button', { name: 'Holiday' }).click();
+  await dlg2.getByRole('button', { name: 'Add note' }).click();
+  await novNotes.getByText('Holiday').waitFor();
+  await shot('9d-calendar-notes');
+
+  // Edit from the list, delete, undo.
+  await novNotes.getByRole('button', { name: /Flu, stayed home/ }).click();
+  const edit = page.getByRole('dialog', { name: /10\D{1,3}13 Nov|Nov 10\D{1,3}13/ });
+  await edit.getByRole('button', { name: 'Delete' }).click();
+  await page.getByText('Note deleted').waitFor();
+  assert(await novNotes.getByText('Flu, stayed home').count() === 0, 'note deleted');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await novNotes.getByText('Flu, stayed home').waitFor();
+
+  // Notes survive a reload.
+  await page.reload();
+  await page.getByRole('list', { name: 'Notes in November 2026' }).getByText('Holiday').waitFor();
+}
+
 step('a workout left open overnight offers to finish at the last set');
 await page.goto(BASE);
 await page.getByRole('button', { name: 'Start empty workout' }).click();

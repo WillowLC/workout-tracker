@@ -1,7 +1,7 @@
 // Application data store. Holds everything in memory (the data set is small)
 // and writes through to IndexedDB on every change via src/db/repo.ts.
 import { create } from 'zustand';
-import type { Exercise, FolderInfo, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
+import type { DayNote, Exercise, FolderInfo, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
 import { DEFAULT_SETTINGS } from '../domain/types';
 import * as repo from '../db/repo';
 import { buildPRHistory, workoutPRRecords } from '../domain/prs';
@@ -43,6 +43,8 @@ interface AppState {
   templates: Template[];
   /** Folder order and weekly plans. */
   folders: FolderInfo[];
+  /** Calendar notes on day ranges (e.g. why days were missed). */
+  dayNotes: DayNote[];
   settings: Settings;
   active: Workout | null;
   meta: AppMeta;
@@ -69,6 +71,10 @@ interface AppState {
   saveTemplates: (ts: Template[]) => Promise<void>;
   saveFolders: (folders: FolderInfo[]) => Promise<void>;
   renameFolder: (from: string, to: string) => Promise<void>;
+
+  // Calendar notes
+  saveDayNote: (n: DayNote) => Promise<void>;
+  deleteDayNote: (id: string) => Promise<DayNote | undefined>;
 
   // Exercises
   saveExercise: (e: Exercise) => Promise<void>;
@@ -107,6 +113,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   workouts: [],
   templates: [],
   folders: [],
+  dayNotes: [],
   settings: DEFAULT_SETTINGS,
   active: null,
   meta: {},
@@ -115,7 +122,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   init: async () => {
     const data = await repo.loadAll();
-    const [lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, folders, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed] = await Promise.all([
+    const [lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, folders, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, dayNotes] = await Promise.all([
       repo.getMeta<number>('lastBackupAt'),
       repo.getMeta<number>('backupSnoozedUntil'),
       repo.getMeta<boolean | null>('persistGranted'),
@@ -127,6 +134,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       repo.getMeta<string[]>('dismissedRecaps'),
       repo.getMeta<string[]>('recentComparisons'),
       repo.getMeta<boolean>('tagPromptDismissed'),
+      repo.getMeta<DayNote[]>('dayNotes'),
     ]);
     const active = data.workouts.find((w) => w.finishedAt === undefined) ?? null;
     set({
@@ -135,6 +143,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       workouts: data.workouts.filter((w) => w.finishedAt !== undefined),
       templates: data.templates,
       folders: folders ?? [],
+      dayNotes: dayNotes ?? [],
       settings: data.settings,
       active,
       gyms: data.gyms,
@@ -219,6 +228,20 @@ export const useAppStore = create<AppState>((set, get) => ({
   saveFolders: async (folders) => {
     set({ folders });
     await repo.setMeta('folders', folders);
+  },
+
+  saveDayNote: async (n) => {
+    const notes = [...get().dayNotes.filter((x) => x.id !== n.id), n];
+    set({ dayNotes: notes });
+    await repo.setMeta('dayNotes', notes);
+  },
+
+  deleteDayNote: async (id) => {
+    const gone = get().dayNotes.find((x) => x.id === id);
+    const notes = get().dayNotes.filter((x) => x.id !== id);
+    set({ dayNotes: notes });
+    await repo.setMeta('dayNotes', notes);
+    return gone;
   },
 
   renameFolder: async (from, to) => {
@@ -317,6 +340,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       await repo.replaceAllData(b);
       if (b.settings) await repo.saveSettings(migrateSettings({ ...DEFAULT_SETTINGS, ...b.settings }));
       await repo.setMeta('folders', b.folders ?? []);
+      await repo.setMeta('dayNotes', b.dayNotes ?? []);
       await get().init();
       await get().rebuildPRs();
       return { added: b.workouts.length + b.templates.length + b.exercises.length, skipped: 0 };
@@ -329,6 +353,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const gy = mergeById(s.gyms, b.gyms ?? []);
     const newFolders = (b.folders ?? []).filter((f) => !s.folders.some((x) => x.name === f.name));
     if (newFolders.length) await repo.setMeta('folders', [...s.folders, ...newFolders]);
+    const notes = mergeById(s.dayNotes, b.dayNotes ?? []);
+    if (notes.added) await repo.setMeta('dayNotes', notes.items);
     await repo.bulkAddMissing({
       exercises: ex.items.slice(s.exercises.length),
       workouts: wo.items.slice(s.workouts.length + activeRow.length),

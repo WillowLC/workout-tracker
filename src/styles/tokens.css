@@ -28,6 +28,8 @@
   --color-danger: #d42f2f;
   --color-warning: #b7791f;
   --color-pr: #c2540a;
+  --color-note: #2f6fb8;                          /* calendar day notes */
+  --color-note-soft: rgba(47, 111, 184, 0.16);    /* noted / selected calendar days */
 
   --color-warmup: #b7791f;
   --color-drop: #7c4ddb;
@@ -81,6 +83,8 @@
     --color-danger: #ff6b6b;
     --color-warning: #f2b84b;
     --color-pr: #ff8a3d;
+    --color-note: #6aa7e8;
+    --color-note-soft: rgba(106, 167, 232, 0.22);
 
     --color-warmup: #f2b84b;
     --color-drop: #b69cff;

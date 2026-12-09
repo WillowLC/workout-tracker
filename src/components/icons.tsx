@@ -190,3 +190,11 @@ export const IconChevronRight = (p: IconProps) => (
     <path d="M9 6l6 6-6 6" />
   </Icon>
 );
+
+/** Note: a page with a folded corner and lines */
+export const IconNote = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z" />
+    <path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" />
+  </Icon>
+);

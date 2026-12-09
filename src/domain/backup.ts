@@ -1,4 +1,5 @@
-import type { Exercise, FolderInfo, Gym, Settings, Template, Workout } from './types';
+import type { DayNote, Exercise, FolderInfo, Gym, Settings, Template, Workout } from './types';
+import { sanitizeDayNotes } from './dayNotes';
 
 export const BACKUP_FORMAT = 'jim-backup';
 export const BACKUP_VERSION = 1;
@@ -15,6 +16,8 @@ export interface Backup {
   folders?: FolderInfo[];
   /** Added in v3 of the database; older backups have none. */
   gyms?: Gym[];
+  /** Calendar notes on day ranges; older backups have none. */
+  dayNotes?: DayNote[];
 }
 
 export function makeBackup(data: Omit<Backup, 'format' | 'version' | 'exportedAt'>, now: number): Backup {
@@ -55,7 +58,10 @@ export function validateBackup(raw: unknown): ValidationResult {
   for (const [i, t] of templates.entries()) {
     if (!isObj(t) || !isStr(t.id) || !Array.isArray(t.exercises)) return { ok: false, error: `Template #${i + 1} is invalid.` };
   }
-  return { ok: true, backup: raw as unknown as Backup };
+  if (raw.dayNotes !== undefined && !Array.isArray(raw.dayNotes)) return { ok: false, error: 'Invalid "dayNotes" list.' };
+  // Malformed calendar notes are dropped rather than failing the whole import.
+  const dayNotes = raw.dayNotes === undefined ? undefined : sanitizeDayNotes(raw.dayNotes);
+  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes } };
 }
 
 export interface MergeResult<T> {

@@ -47,6 +47,14 @@ describe('backup', () => {
     expect(validateBackup(makeBackup({ exercises: [], workouts: [], templates: [] }, 1)).ok).toBe(true);
     expect(validateBackup({ ...makeBackup({ exercises: [], workouts: [{ id: 'x' } as never], templates: [] }, 1) }).ok).toBe(false);
   });
+  it('keeps valid calendar notes and drops broken ones', () => {
+    const base = makeBackup({ exercises: [], workouts: [], templates: [] }, 1);
+    const r = validateBackup({ ...base, dayNotes: [{ id: 'n', from: '2026-12-01', to: '2026-12-03', text: 'Sick', createdAt: 1, updatedAt: 1 }, { id: 'bad' }] });
+    expect(r.ok && r.backup.dayNotes?.map((n) => n.id)).toEqual(['n']);
+    expect(validateBackup({ ...base, dayNotes: 'x' }).ok).toBe(false);
+    const old = validateBackup(base);
+    expect(old.ok && old.backup.dayNotes).toBeUndefined();
+  });
   it('merge skips duplicate IDs', () => {
     const r = mergeById([{ id: 'a', v: 1 }], [{ id: 'a', v: 2 }, { id: 'b', v: 3 }]);
     expect(r.items).toEqual([{ id: 'a', v: 1 }, { id: 'b', v: 3 }]);

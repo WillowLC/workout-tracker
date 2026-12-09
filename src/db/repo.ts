@@ -13,6 +13,7 @@ export type MetaKey =
   | 'persistGranted'
   | 'installHintDismissed'
   | 'folders'
+  | 'dayNotes'
   | 'inspirationDeck'
   | 'lastInspiration'
   | 'plateauSnoozes'

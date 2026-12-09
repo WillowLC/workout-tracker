@@ -137,6 +137,19 @@ export type WeekPlan = (string | null)[];
 export type FolderMode = 'weekly' | 'cycle';
 
 /** Per-folder settings. Folders themselves are implicit (Template.folder); this only adds order and a schedule. */
+/**
+ * A note on a range of calendar days, e.g. why you missed them. Days are local
+ * dates as YYYY-MM-DD; `from` <= `to`, and both ends are included.
+ */
+export interface DayNote {
+  id: string;
+  from: string;
+  to: string;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface FolderInfo {
   name: string;
   order?: number;

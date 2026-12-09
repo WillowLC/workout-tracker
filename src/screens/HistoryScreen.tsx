@@ -7,6 +7,7 @@ import { MusclesView } from './MusclesView';
 import { useAppStore } from '../store/appStore';
 import { useExerciseMap, useTrackingOf } from '../store/selectors';
 import { groupByMonth, recentWeeks, workoutsByDay } from '../domain/history';
+import { notedDays } from '../domain/dayNotes';
 import { detectPRs } from '../domain/prs';
 import { bestSetOf, statSets, workoutVolume } from '../domain/records';
 import { shouldRemindBackup } from '../domain/backup';
@@ -24,7 +25,8 @@ const DAY = 86_400_000;
 
 export function HistoryScreen() {
   const navigate = useNavigate();
-  const { workouts, settings, meta, setMeta, gyms } = useAppStore();
+  const { workouts, settings, meta, setMeta, gyms, dayNotes } = useAppStore();
+  const noted = useMemo(() => notedDays(dayNotes), [dayNotes]);
   const [params, setParams] = useSearchParams();
   const view = params.get('view') === 'muscles' ? 'muscles' : 'workouts';
   const exMap = useExerciseMap();
@@ -93,7 +95,7 @@ export function HistoryScreen() {
             <IconChevronRight size={18} className="text-muted" />
           </span>
           <WeekdayHeader />
-          <WeekRows weeks={recent} now={now} />
+          <WeekRows weeks={recent} now={now} noted={noted} />
         </button>
         {workouts.length === 0 && (
           <Card>

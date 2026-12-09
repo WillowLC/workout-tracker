@@ -29,6 +29,8 @@ export default {
         danger: 'var(--color-danger)',
         warning: 'var(--color-warning)',
         pr: 'var(--color-pr)',
+        note: 'var(--color-note)',
+        'note-soft': 'var(--color-note-soft)',
         warmup: 'var(--color-warmup)',
         drop: 'var(--color-drop)',
         failure: 'var(--color-failure)',

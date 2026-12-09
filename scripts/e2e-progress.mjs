@@ -160,11 +160,16 @@ assert(await page.getByRole('row', { name: /^Volume .* kg/ }).count() >= 2, 'vol
 assert(await page.getByRole('list', { name: 'Highlights' }).getByRole('listitem').count() >= 1, 'highlights');
 await shot('9-month-recap');
 
-step('calendar: legend, month summaries link to recaps');
+step('calendar: months run oldest to newest, top to bottom');
 await page.goto(BASE + 'history/calendar');
-await page.getByText('Workouts that day').waitFor();
-await page.getByRole('button', { name: /Open the November 2026 recap/ }).click();
-await page.getByRole('heading', { name: /Your November in lifting/ }).first().waitFor();
+await page.getByRole('region', { name: 'November 2026' }).waitFor();
+{
+  const titles = await page.locator('main section').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  const dates = titles.map((t) => new Date(`1 ${t}`).getTime());
+  assert(dates.length > 1 && dates.every((d, i) => i === 0 || d > dates[i - 1]), 'months in chronological order');
+  const last = page.locator('main section').last();
+  assert(await last.evaluate((el) => el.getBoundingClientRect().top < window.innerHeight), 'opens at the current month');
+}
 await shot('9b-calendar');
 
 step('a workout left open overnight offers to finish at the last set');

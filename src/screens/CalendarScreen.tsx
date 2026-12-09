@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store/appStore';
 import { monthGrid, monthsBack, workoutsByDay, type CalendarDay } from '../domain/history';
 import { formatDate } from '../lib/format';
-import { CalendarLegend, WeekdayHeader, WeekRows } from '../components/Calendar';
-import { recapKey } from '../domain/recap';
-import { IconChevronLeft, IconChevronRight, IconWorkout } from '../components/icons';
+import { WeekdayHeader, WeekRows } from '../components/Calendar';
+import { IconChevronLeft, IconWorkout } from '../components/icons';
 import { Button, MenuList, PageHeader, Sheet } from '../components/ui';
 
-/** Full workout calendar: every month back to the first workout, newest on top. */
+/**
+ * Full workout calendar: every month from the first workout to now, in reading
+ * order (oldest on top, current month at the bottom). Opens scrolled to the
+ * bottom so the current month is in view; scroll up for older months.
+ */
 export function CalendarScreen() {
   const navigate = useNavigate();
   const workouts = useAppStore((s) => s.workouts);
@@ -18,21 +21,21 @@ export function CalendarScreen() {
   const byDay = useMemo(() => workoutsByDay(workouts), [workouts]);
   const months = useMemo(
     () =>
-      monthsBack(workouts, now).map(({ year, month }) => {
+      monthsBack(workouts, now).reverse().map(({ year, month }) => {
         const weeks = monthGrid(year, month, byDay, now);
-        const trained = weeks.flat().filter((d) => d && d.workouts.length);
-        const count = trained.reduce((n, d) => n + d!.workouts.length, 0);
-        const summary = !count
-          ? 'No workouts'
-          : count === trained.length
-            ? `${count} workout${count === 1 ? '' : 's'}`
-            : `${count} workouts on ${trained.length} days`;
-        return { key: `${year}-${month}`, recap: recapKey({ kind: 'month', year, month }), title: new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), weeks, count, summary };
+        const days = weeks.flat().filter((d) => d && d.workouts.length).length;
+        return { key: `${year}-${month}`, title: new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), weeks, days };
       }),
     // `now` only matters at day granularity; recompute when data changes.
     [workouts, byDay],
   );
   const total = workouts.length;
+
+  // Land on the current month (the bottom) when the screen opens, and again
+  // once workouts finish loading on a direct visit.
+  useLayoutEffect(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  }, [months.length]);
 
   const open = (day: CalendarDay) => {
     if (day.workouts.length === 1) navigate(`/history/${day.workouts[0].id}`);
@@ -43,24 +46,15 @@ export function CalendarScreen() {
     <div>
       <PageHeader title="Calendar" left={<Button variant="ghost" aria-label="Back" onClick={() => navigate('/history')}><IconChevronLeft size={20} /></Button>} />
       <div className="sticky top-[calc(52px+env(safe-area-inset-top))] z-10 bg-bg px-4 pb-2">
-        <div className="flex items-baseline justify-between gap-2 mb-2">
-          <CalendarLegend />
-          <p className="text-xs text-muted shrink-0">{total} total</p>
-        </div>
+        <p className="text-xs text-muted mb-2">{total} workout{total === 1 ? '' : 's'} logged</p>
         <WeekdayHeader />
       </div>
       <main className="px-4 pb-6 flex flex-col gap-6">
         {months.map((m) => (
           <section key={m.key} aria-label={m.title} className="flex flex-col gap-2">
-            <h2 className="flex items-center justify-between gap-2 min-h-[32px]">
+            <h2 className="flex items-baseline justify-between">
               <span className="text-sm font-bold">{m.title}</span>
-              {m.count ? (
-                <button type="button" onClick={() => navigate(`/history/recaps/${m.recap}`)} className="inline-flex items-center gap-1 text-xs text-muted min-h-[32px]" aria-label={`${m.summary}. Open the ${m.title} recap`}>
-                  {m.summary}<span className="text-accent font-semibold ml-1">Recap</span><IconChevronRight size={14} className="text-accent" />
-                </button>
-              ) : (
-                <span className="text-xs text-muted">{m.summary}</span>
-              )}
+              <span className="text-xs text-muted">{m.days ? `${m.days} training day${m.days === 1 ? '' : 's'}` : 'No workouts'}</span>
             </h2>
             <WeekRows weeks={m.weeks} now={now} onSelect={open} />
           </section>

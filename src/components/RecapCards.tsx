@@ -1,12 +1,13 @@
 // Monthly recap / Year in Lifting as a story: bold, colourful swipeable cards
 // (and the same cards stacked into one long poster for sharing). Everything
 // arrives pre-formatted through props.
-import { forwardRef, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { Muscle } from '../domain/types';
 import { MuscleMap, HeatLegend, VOLUME_LEGEND, type HeatLevel } from './MuscleMap';
 import { Button } from './ui';
 import { IconChevronLeft, IconChevronRight } from './icons';
 import { JimLogo } from './JimLogo';
+import { CountUp } from './CountUp';
 import { LiftTrendRow, MuscleTrendRow, type LiftTrendView, type MuscleTrendView } from './Trend';
 
 export interface RecapStat {
@@ -143,7 +144,7 @@ function StatGrid({ stats }: { stats: RecapStat[] }) {
       {stats.map((s) => (
         <div key={s.label} className="bg-surface-2 rounded-xl p-3 flex flex-col gap-0.5 min-w-0">
           <dt className="text-xs text-muted">{s.label}</dt>
-          <dd className="text-xl font-extrabold tabular truncate">{s.value}</dd>
+          <dd className="text-xl font-extrabold tabular truncate"><CountUp text={s.value} /></dd>
           <ChangeBadge change={s.change} />
         </div>
       ))}
@@ -156,9 +157,9 @@ function Label({ children }: { children: ReactNode }) {
 }
 
 /** Huge story number; long values step down a size so they fit the card. */
-function Big({ children, text }: { children: ReactNode; text: string }) {
+function Big({ text }: { text: string }) {
   const size = text.length > 9 ? 'text-[44px]' : text.length > 6 ? 'text-[56px]' : 'text-[84px]';
-  return <p className={`wrap-pop ${size} font-black leading-[0.9] tracking-[-0.04em] tabular`}>{children}</p>;
+  return <p className={`wrap-pop ${size} font-black leading-[0.9] tracking-[-0.04em] tabular`}><CountUp text={text} ms={1100} /></p>;
 }
 
 function Heading({ children }: { children: ReactNode }) {
@@ -170,7 +171,7 @@ function StatRow({ items }: { items: { label: string; value: string }[] }) {
     <dl className="grid gap-2" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map((s) => (
         <div key={s.label} className="bg-surface-2 rounded-xl px-3 py-2 min-w-0">
-          <dd className={`${items.length > 2 ? 'text-lg' : 'text-xl'} font-extrabold tabular leading-tight break-words`}>{s.value}</dd>
+          <dd className={`${items.length > 2 ? 'text-lg' : 'text-xl'} font-extrabold tabular leading-tight break-words`}><CountUp text={s.value} /></dd>
           <dt className="text-[11px] text-muted">{s.label}</dt>
         </div>
       ))}
@@ -214,7 +215,7 @@ function Bars({ bars, height = 'h-24', label }: { bars: { label: string; value: 
       {bars.map((b, i) => (
         <div key={i} className="flex-1 flex flex-col items-center gap-0.5 h-full justify-end min-w-0">
           {b.sub !== undefined && <span className="text-[10px] text-muted tabular">{b.sub}</span>}
-          <span className="w-full rounded-t-md" style={{ height: `${(b.value / max) * 100}%`, minHeight: b.value ? 3 : 0, background: 'var(--heat-3)' }} />
+          <span className="wrap-grow-y w-full rounded-t-md" style={{ height: `${(b.value / max) * 100}%`, minHeight: b.value ? 3 : 0, background: 'var(--heat-3)', ['--d' as string]: i }} />
           <span className="text-[10px] text-muted tabular whitespace-nowrap">{b.label}</span>
         </div>
       ))}
@@ -265,7 +266,7 @@ function PushPullHero({ v }: { v: PushPullView }) {
       <p className={`text-[56px] font-black tabular leading-none tracking-[-0.03em] ${t.text}`}>{v.value}</p>
       <div>
         <div className="relative flex h-3.5 rounded-full overflow-hidden" aria-hidden>
-          <span className={t.bg} style={{ width: `${push}%` }} />
+          <span className={`wrap-grow-x ${t.bg}`} style={{ width: `${push}%` }} />
           <span className="flex-1 bg-border-strong opacity-60" />
           <span className="absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-text" />
         </div>
@@ -315,7 +316,7 @@ function RecapCard({ theme, deco, kicker, poster, children }: { theme: Theme; de
       className={`wrap wrap-${THEMES[theme]} wrap-${theme} relative isolate overflow-hidden w-full ${poster ? '' : 'h-full min-h-[480px]'} rounded-[22px] p-6 flex flex-col gap-4`}
     >
       <Deco n={deco} />
-      <div className="relative flex flex-col gap-4 flex-1">
+      <div className="wrap-stagger relative flex flex-col gap-4 flex-1">
         {kicker && <h3 className="self-start text-[11px] font-extrabold uppercase tracking-[.12em] px-2.5 py-1 rounded-full bg-surface-2">{kicker}</h3>}
         {children}
       </div>
@@ -360,7 +361,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
     add('showed-up', 'Showing up', (
       <>
         <p className="text-2xl font-extrabold">You showed up</p>
-        <Big text={String(st.showedUp.workouts)}>{st.showedUp.workouts}</Big>
+        <Big text={String(st.showedUp.workouts)} />
         <p className="text-2xl font-extrabold -mt-2">time{st.showedUp.workouts === 1 ? '' : 's'}</p>
         <p className="text-lg font-semibold leading-snug">{st.showedUp.line}</p>
         <div className="mt-auto"><StatRow items={st.showedUp.stats} /></div>
@@ -371,7 +372,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
       add('lifted', 'Volume', (
         <>
           <p className="text-2xl font-extrabold">Together, you moved</p>
-          <Big text={st.lifted.volume}>{st.lifted.volume}</Big>
+          <Big text={st.lifted.volume} />
           {st.lifted.comparison && (
             <p className="text-[26px] font-black leading-tight">
               That's <span className="text-accent">{st.lifted.comparison}</span>.
@@ -472,7 +473,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
   add('prs', 'Records', (
     <>
       <p className="text-2xl font-extrabold">You set</p>
-      <Big text={String(d.prCount)}>{d.prCount}</Big>
+      <Big text={String(d.prCount)} />
       <p className="text-2xl font-extrabold -mt-2">
         new PR{d.prCount === 1 ? '' : 's'}
         {d.records?.prevPrCount !== undefined && <span className="block text-sm font-medium text-muted">vs {d.records.prevPrCount} in {d.prevLabel}</span>}
@@ -569,7 +570,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
           {b.regions.map((r) => (
             <li key={r.label} className="grid grid-cols-[72px_1fr_44px_56px] items-center gap-2 text-sm">
               <span>{r.label}</span>
-              <span className="h-2.5 rounded-full bg-surface-2 overflow-hidden" aria-hidden><span className="block h-full rounded-full" style={{ width: `${r.share * 100}%`, background: 'var(--heat-3)' }} /></span>
+              <span className="h-2.5 rounded-full bg-surface-2 overflow-hidden" aria-hidden><span className="wrap-grow-x block h-full rounded-full" style={{ width: `${r.share * 100}%`, background: 'var(--heat-3)' }} /></span>
               <span className="text-right tabular font-bold">{Math.round(r.share * 100)}%</span>
               <span className="text-right"><ChangeBadge change={r.delta} neutral suffix=" pts" /></span>
             </li>
@@ -600,7 +601,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
         {e.zones.length > 0 && (
           <div>
             <Label>Weighted sets by rep range</Label>
-            <div className="flex h-4 rounded-full overflow-hidden mt-1.5" aria-hidden>
+            <div className="wrap-grow-x flex h-4 rounded-full overflow-hidden mt-1.5" aria-hidden>
               {e.zones.map((z, i) => <span key={z.label} style={{ width: `${z.share * 100}%`, background: `var(--heat-${3 - i})` }} />)}
             </div>
             <ul className="flex flex-col gap-1 mt-2 text-sm">
@@ -625,7 +626,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
       {st?.day ? (
         <div>
           <p className="text-2xl font-extrabold">You're a</p>
-          <Big text={st.day.day}>{st.day.day}</Big>
+          <Big text={st.day.day} />
           <p className="text-2xl font-extrabold">person.</p>
           <p className="text-base font-semibold mt-1">{st.day.line}</p>
         </div>
@@ -643,7 +644,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
 
   if (st) {
     add('persona', 'Your lifter type', (
-      <div className="flex flex-col gap-4 flex-1 justify-center">
+      <div className="wrap-stagger flex flex-col gap-4 flex-1 justify-center">
         <p className="text-lg font-bold">This {d.year ? 'year' : 'month'}, you were</p>
         <p className="wrap-pop text-[46px] font-black leading-[0.95] tracking-[-0.03em] text-accent">{st.persona.name}</p>
         <p className="text-xl font-bold leading-snug">{st.persona.blurb}</p>
@@ -731,7 +732,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
             <div className="h-9 flex items-end gap-1 mt-1" role="img" aria-label={`${sum.rhythm.label}: ${sum.rhythm.bars.map((b) => `${b.label} ${b.value}`).join(', ')}`}>
               {sum.rhythm.bars.map((b, i) => {
                 const max = Math.max(1, ...sum.rhythm.bars.map((x) => x.value));
-                return <span key={i} className="flex-1 rounded-t-sm" style={{ height: `${Math.max(b.value ? 12 : 4, (b.value / max) * 100)}%`, background: b.value ? 'var(--heat-3)' : 'var(--wrap-deco)', opacity: b.value ? 1 : 0.4 }} />;
+                return <span key={i} className="wrap-grow-y flex-1 rounded-t-sm" style={{ ['--d' as string]: i, height: `${Math.max(b.value ? 12 : 4, (b.value / max) * 100)}%`, background: b.value ? 'var(--heat-3)' : 'var(--wrap-deco)', opacity: b.value ? 1 : 0.4 }} />;
               })}
             </div>
           </div>
@@ -740,7 +741,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
           {sum.stats.map((s) => (
             <div key={s.label} className="min-w-0">
               <dt className="text-xs text-muted uppercase font-bold">{s.label}</dt>
-              <dd className="text-[26px] font-black tabular leading-tight">{s.value}</dd>
+              <dd className="text-[26px] font-black tabular leading-tight"><CountUp text={s.value} /></dd>
             </div>
           ))}
         </dl>
@@ -767,7 +768,21 @@ export function RecapCards({ display, onShare, onShareAll, sharingAll }: {
   const cards = recapCards(display);
   const go = (i: number) => {
     const el = scroller.current;
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+    const to = Math.max(0, Math.min(cards.length - 1, i));
+    if (el && to !== index) el.scrollTo({ left: to * el.clientWidth, behavior: 'smooth' });
+  };
+  // Story-style taps: the left third goes back, the rest goes forward.
+  // Swiping scrolls natively (a swipe doesn't fire a click).
+  const tap = (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest('button, a, input, select, textarea') || window.getSelection()?.toString()) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    go(e.clientX - r.left < r.width / 3 ? index - 1 : index + 1);
+  };
+  const key = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      go(index + (e.key === 'ArrowLeft' ? -1 : 1));
+    }
   };
   return (
     <div className="flex flex-col gap-3">
@@ -780,7 +795,11 @@ export function RecapCards({ display, onShare, onShareAll, sharingAll }: {
       </div>
       <div
         ref={scroller}
-        className="flex overflow-x-auto snap-x snap-mandatory gap-0 [scrollbar-width:none]"
+        className="flex overflow-x-auto snap-x snap-mandatory gap-0 [scrollbar-width:none] cursor-pointer select-none outline-none"
+        tabIndex={0}
+        aria-label="Recap cards. Tap the left side to go back, the right side to go forward, or use the arrow keys."
+        onClick={tap}
+        onKeyDown={key}
         onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
         aria-roledescription="carousel"
       >

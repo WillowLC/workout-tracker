@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { DayNote } from '../domain/types';
-import { formatDayRange, isIsoDay, orderRange, rangeLength } from '../domain/dayNotes';
+import type { DayNote, DayNoteCategory } from '../domain/types';
+import { DAY_NOTE_CATEGORIES, categoryLabel, formatDayRange, isIsoDay, noteCategory, orderRange, rangeLength } from '../domain/dayNotes';
 import { newId } from '../domain/ids';
 import { Button, Chip, Field, Sheet, inputClass } from './ui';
 
@@ -10,11 +10,14 @@ export interface DayNoteDraft {
   from: string;
   to: string;
   text: string;
+  category?: DayNoteCategory;
 }
 
-const QUICK = ['Sick', 'Injured', 'Travelling', 'Holiday', 'Busy at work', 'Planned rest'];
-
-/** Write or edit a note on a range of days. The range can be changed with the date fields. */
+/**
+ * Write or edit a note on a range of days: pick a reason, write what happened,
+ * or both. "Other" needs a written note. The range can be changed with the
+ * date fields.
+ */
 export function DayNoteSheet({
   draft,
   notes,
@@ -34,11 +37,15 @@ export function DayNoteSheet({
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [text, setText] = useState('');
+  const [category, setCategory] = useState<DayNoteCategory | undefined>();
   useEffect(() => {
     if (!draft) return;
     setFrom(draft.from);
     setTo(draft.to);
-    setText(draft.text);
+    // Notes from before categories kept the chip's label as their text.
+    const cat = noteCategory(draft);
+    setCategory(cat);
+    setText(!draft.category && cat ? '' : draft.text);
   }, [draft]);
 
   if (!draft) return null;
@@ -47,7 +54,8 @@ export function DayNoteSheet({
   const days = rangeLength(a, b);
   const title = `${formatDayRange(a, b, new Date().getFullYear())}${days > 1 ? ` (${days} days)` : ''}`;
   const existing = draft.id ? notes.find((n) => n.id === draft.id) : undefined;
-  const canSave = valid && text.trim().length > 0;
+  const written = text.trim().length > 0;
+  const canSave = valid && (written || (!!category && category !== 'other'));
 
   const setDate = (which: 'from' | 'to', v: string) => {
     if (which === 'from') setFrom(v);
@@ -60,7 +68,7 @@ export function DayNoteSheet({
   const save = () => {
     if (!canSave) return;
     const now = Date.now();
-    onSave({ id: existing?.id ?? newId(), from: a, to: b, text: text.trim(), createdAt: existing?.createdAt ?? now, updatedAt: now });
+    onSave({ id: existing?.id ?? newId(), from: a, to: b, text: text.trim(), ...(category ? { category } : {}), createdAt: existing?.createdAt ?? now, updatedAt: now });
   };
 
   return (
@@ -80,19 +88,22 @@ export function DayNoteSheet({
           <Field label="From"><input type="date" className={inputClass} value={from} onChange={(e) => setDate('from', e.target.value)} /></Field>
           <Field label="To"><input type="date" className={inputClass} value={to} onChange={(e) => setDate('to', e.target.value)} /></Field>
         </div>
-        <Field label="Note">
+        <div role="group" aria-label="Reason" className="flex flex-wrap gap-2">
+          {DAY_NOTE_CATEGORIES.map((c) => (
+            <Chip key={c.id} selected={category === c.id} onClick={() => setCategory(category === c.id ? undefined : c.id)}>{c.label}</Chip>
+          ))}
+        </div>
+        <Field label={category && category !== 'other' ? 'Note (optional)' : 'Note'}>
           <textarea
             className={`${inputClass} py-2 min-h-[96px] resize-y`}
             value={text}
-            placeholder="Why you missed these days, or anything else worth remembering"
+            placeholder={category === 'other' ? 'What happened?' : category ? `${categoryLabel(category)}: add details if you like` : 'Why you missed these days, or anything else worth remembering'}
             maxLength={500}
             autoFocus={!existing}
             onChange={(e) => setText(e.target.value)}
           />
         </Field>
-        <div className="flex flex-wrap gap-2" aria-label="Quick notes">
-          {QUICK.map((q) => <Chip key={q} selected={text.trim() === q} onClick={() => setText(q)}>{q}</Chip>)}
-        </div>
+        {category === 'other' && !written && <p className="text-xs text-muted -mt-1">Write a note to save "Other".</p>}
       </div>
     </Sheet>
   );

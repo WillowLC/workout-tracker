@@ -141,11 +141,16 @@ export type FolderMode = 'weekly' | 'cycle';
  * A note on a range of calendar days, e.g. why you missed them. Days are local
  * dates as YYYY-MM-DD; `from` <= `to`, and both ends are included.
  */
+export type DayNoteCategory = 'sick' | 'injured' | 'travel' | 'holiday' | 'work' | 'rest' | 'other';
+
 export interface DayNote {
   id: string;
   from: string;
   to: string;
+  /** What the user wrote. May be empty when a category says enough. */
   text: string;
+  /** Why the days were missed. Older notes have none (their text may be a category label). */
+  category?: DayNoteCategory;
   createdAt: number;
   updatedAt: number;
 }

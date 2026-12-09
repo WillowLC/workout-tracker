@@ -46,6 +46,11 @@ describe('recap story display', () => {
     expect(v.story?.showedUp.workouts).toBe(2);
     expect(v.story?.topLifts.map((l) => l.name)).toEqual(['Bench', 'Squat']);
     expect(v.story?.summary.topLifts[0]).toBe('Bench');
+    const sum = v.story!.summary;
+    expect(sum.stats.map((x) => x.label)).toEqual(['Workouts', 'Hours', 'Volume', 'PRs', 'Sets', 'Weeks']);
+    expect(sum.moments.find((m) => m.label === 'Heaviest set')?.value).toMatch(/^Squat 100/);
+    expect(sum.rhythm.bars.reduce((n, b) => n + b.value, 0)).toBe(2);
+    expect(sum.topRegion).toMatch(/^Chest · \d+%$/);
     const bench = v.trends!.lifts.find((l) => l.name === 'Bench')!;
     expect(bench.values).toHaveLength(12);
     // June is the last month; April had 80 × 5, June 90 × 5.

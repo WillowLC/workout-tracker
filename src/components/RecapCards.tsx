@@ -77,7 +77,21 @@ export interface RecapDisplay {
     topLifts: { name: string; sets: number; detail?: string }[];
     persona: { name: string; blurb: string; traits: string[] };
     day?: { day: string; line: string };
-    summary: { persona: string; topLifts: string[]; topMuscle?: string; stats: { label: string; value: string }[] };
+    summary: {
+      persona: string;
+      traits: string[];
+      topLifts: string[];
+      topMuscle?: string;
+      /** Biggest share of sets, e.g. "Legs · 38%". */
+      topRegion?: string;
+      /** What the volume weighs as much as, e.g. "2 blue whales". */
+      comparison?: string;
+      /** Standout moments: biggest jump, heaviest set, streak... */
+      moments: { label: string; value: string }[];
+      /** Workouts per week (month) or per month (year). */
+      rhythm: { label: string; bars: { label: string; value: number }[] };
+      stats: { label: string; value: string }[];
+    };
   };
   /** 12 months ending with this period. */
   trends?: { months: string[]; lifts: LiftTrendView[]; muscles: MuscleTrendView[] };
@@ -625,29 +639,62 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
         <div className="bg-surface-2 rounded-xl p-3">
           <Label>Lifter type</Label>
           <p className="text-2xl font-black text-accent leading-tight">{sum.persona}</p>
+          {sum.traits.length > 0 && <p className="text-xs font-semibold mt-1">{sum.traits.join(' · ')}</p>}
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div className="min-w-0">
-            <Label>Top lifts</Label>
-            <ol className="mt-1 flex flex-col gap-0.5">
-              {sum.topLifts.map((n, i) => <li key={n} className="text-sm font-bold leading-snug"><span className="text-accent tabular">{i + 1}</span> {n}</li>)}
-            </ol>
-          </div>
-          {sum.topMuscle && (
+          {sum.topLifts.length > 0 && (
             <div className="min-w-0">
-              <Label>Top muscle</Label>
-              <p className="text-sm font-bold mt-1">{sum.topMuscle}</p>
+              <Label>Top lifts</Label>
+              <ol className="mt-1 flex flex-col gap-0.5">
+                {sum.topLifts.map((n, i) => <li key={n} className="text-sm font-bold leading-snug"><span className="text-accent tabular">{i + 1}</span> {n}</li>)}
+              </ol>
             </div>
           )}
+          <div className="min-w-0 flex flex-col gap-2">
+            {sum.topMuscle && (
+              <div>
+                <Label>Top muscle</Label>
+                <p className="text-sm font-bold">{sum.topMuscle}</p>
+              </div>
+            )}
+            {sum.topRegion && (
+              <div>
+                <Label>Most sets on</Label>
+                <p className="text-sm font-bold tabular">{sum.topRegion}</p>
+              </div>
+            )}
+          </div>
         </div>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 mt-auto">
+        {sum.moments.length > 0 && (
+          <dl className="flex flex-col gap-1 text-sm" aria-label="Moments">
+            {sum.moments.map((m) => (
+              <div key={m.label} className="flex justify-between gap-3">
+                <dt className="text-muted shrink-0">{m.label}</dt>
+                <dd className="font-bold tabular text-right min-w-0 break-words">{m.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {sum.rhythm.bars.some((b) => b.value > 0) && (
+          <div>
+            <Label>{sum.rhythm.label}</Label>
+            <div className="h-9 flex items-end gap-1 mt-1" role="img" aria-label={`${sum.rhythm.label}: ${sum.rhythm.bars.map((b) => `${b.label} ${b.value}`).join(', ')}`}>
+              {sum.rhythm.bars.map((b, i) => {
+                const max = Math.max(1, ...sum.rhythm.bars.map((x) => x.value));
+                return <span key={i} className="flex-1 rounded-t-sm" style={{ height: `${Math.max(b.value ? 12 : 4, (b.value / max) * 100)}%`, background: b.value ? 'var(--heat-3)' : 'var(--wrap-deco)', opacity: b.value ? 1 : 0.4 }} />;
+              })}
+            </div>
+          </div>
+        )}
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-auto">
           {sum.stats.map((s) => (
-            <div key={s.label}>
+            <div key={s.label} className="min-w-0">
               <dt className="text-xs text-muted uppercase font-bold">{s.label}</dt>
-              <dd className="text-[28px] font-black tabular leading-tight">{s.value}</dd>
+              <dd className="text-[26px] font-black tabular leading-tight">{s.value}</dd>
             </div>
           ))}
         </dl>
+        {sum.comparison && <p className="text-sm font-semibold -mt-1">That's <span className="text-accent font-black">{sum.comparison}</span> lifted.</p>}
       </>
     ), 'ember');
   }

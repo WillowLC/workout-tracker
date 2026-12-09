@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDayRange, isoDay, isoToNoon, notedDays, notesInMonth, notesOn, orderRange, rangeLength, sanitizeDayNotes } from './dayNotes';
+import { formatDayRange, isoDay, isoToNoon, noteCategory, noteLabel, noteSegments, notedDays, notesInMonth, notesOn, orderRange, rangeLength, sanitizeDayNotes } from './dayNotes';
 import type { DayNote } from './types';
 
 const note = (id: string, from: string, to: string, createdAt = 0): DayNote => ({ id, from, to, text: id, createdAt, updatedAt: createdAt });
@@ -52,5 +52,29 @@ describe('day notes', () => {
       null,
     ]);
     expect(ok).toEqual([{ id: 'a', from: '2026-12-03', to: '2026-12-07', text: 'sick', createdAt: 5, updatedAt: 5 }]);
+  });
+
+  it('keeps categories, and notes that are only a category (not "Other")', () => {
+    const ok = sanitizeDayNotes([
+      { id: 'a', from: '2026-12-01', to: '2026-12-01', text: '', category: 'holiday' },
+      { id: 'b', from: '2026-12-01', to: '2026-12-01', text: '', category: 'other' },
+      { id: 'c', from: '2026-12-01', to: '2026-12-01', text: 'Wedding', category: 'other' },
+      { id: 'd', from: '2026-12-01', to: '2026-12-01', text: 'x', category: 'nonsense' },
+    ]);
+    expect(ok.map((n) => [n.id, n.category])).toEqual([['a', 'holiday'], ['c', 'other'], ['d', undefined]]);
+  });
+
+  it('labels notes by their own words, falling back to the category', () => {
+    expect(noteLabel({ text: 'Flu, stayed in bed', category: 'sick' })).toBe('Flu, stayed in bed');
+    expect(noteLabel({ text: '  ', category: 'travel' })).toBe('Travelling');
+    expect(noteCategory({ text: 'Busy at work' })).toBe('work');
+    expect(noteCategory({ text: 'Busy with stuff' })).toBeUndefined();
+  });
+
+  it('splits notes into per-week bar segments', () => {
+    const week = [null, null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+    const segs = noteSegments(notes, week);
+    expect(segs.map((s) => [s.note.id, s.start, s.end])).toEqual([['flu', 2, 3], ['trip', 2, 2]]);
+    expect(noteSegments(notes, ['2026-12-07', null])).toEqual([]);
   });
 });

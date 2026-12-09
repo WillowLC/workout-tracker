@@ -191,6 +191,44 @@ function dayLine(day: number): string {
   return lines[day] ?? '';
 }
 
+type Summary = NonNullable<RecapDisplay['story']>['summary'];
+
+/** The last card: everything worth sharing about the period at a glance. */
+function summaryCard(d: RecapData, persona: Persona, topLifts: string[], comparison: string | undefined, name: (id: string) => string, unit: Unit): Summary {
+  const hours = d.totalTimeMs / 3_600_000;
+  const moments: { label: string; value: string }[] = [];
+  if (d.biggestJump) moments.push({ label: 'Biggest jump', value: `${name(d.biggestJump.exerciseId)} +${d.biggestJump.pct.toFixed(1)}%` });
+  if (d.heaviestSet) moments.push({ label: 'Heaviest set', value: `${name(d.heaviestSet.exerciseId)} ${formatSet(d.heaviestSet.set, 'weight_reps', unit)}` });
+  const compared = d.strength.up + d.strength.flat + d.strength.down;
+  if (compared) moments.push({ label: 'Stronger on', value: `${d.strength.up} of ${compared} lifts` });
+  if (d.longestWeekStreak > 1) moments.push({ label: 'Longest streak', value: `${d.longestWeekStreak} weeks in a row` });
+  if (d.favouriteDay !== undefined && d.workouts >= 3) moments.push({ label: 'Favourite day', value: `${WEEK_DAYS[d.favouriteDay]}${d.favouriteTime ? ` ${TIME_LABEL[d.favouriteTime].toLowerCase()}s` : ''}` });
+  if (d.longestSession && d.workouts > 1) moments.push({ label: 'Longest session', value: formatDuration(d.longestSession.ms) });
+  if (d.newExercises.length) moments.push({ label: 'New exercises', value: String(d.newExercises.length) });
+  const top = [...d.regions].sort((a, b) => b.share - a.share)[0];
+  const rhythm = d.ref.kind === 'month'
+    ? { label: 'Workouts per week', bars: d.buckets.map((b) => ({ label: `${new Date(b.start).getDate()}–${new Date(b.end - 1).getDate()}`, value: b.workouts })) }
+    : { label: 'Workouts per month', bars: d.buckets.map((b, m) => ({ label: monthShort(m), value: b.workouts })) };
+  return {
+    persona: persona.name,
+    traits: persona.traits.slice(0, 2),
+    topLifts,
+    topMuscle: d.topMuscle ? MUSCLE_LABELS[d.topMuscle.muscle] : undefined,
+    topRegion: top && top.share > 0 ? `${top.region} · ${Math.round(top.share * 100)}%` : undefined,
+    comparison: d.volumeKg > 0 ? comparison : undefined,
+    moments: moments.slice(0, 5),
+    rhythm,
+    stats: [
+      { label: 'Workouts', value: String(d.workouts) },
+      { label: 'Hours', value: hours < 10 ? one(hours) : int(hours) },
+      { label: 'Volume', value: compactWeight(d.volumeKg, unit) },
+      { label: 'PRs', value: String(d.prCount) },
+      { label: 'Sets', value: int(d.sets) },
+      { label: 'Weeks', value: `${d.weeksTrained}/${d.weeksTotal}` },
+    ],
+  };
+}
+
 export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, settings: Settings, now: number, lifetimeKg?: number, workouts?: Workout[]): RecapDisplay {
   const unit = settings.unit;
   const name = (id: string) => exMap.get(id)?.name ?? 'Unknown exercise';
@@ -369,17 +407,7 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
     topLifts,
     persona,
     day: d.favouriteDay !== undefined && d.workouts >= 3 ? { day: WEEK_DAYS[d.favouriteDay], line: dayLine(d.favouriteDay) } : undefined,
-    summary: {
-      persona: persona.name,
-      topLifts: topLifts.slice(0, 3).map((l) => l.name),
-      topMuscle: d.topMuscle ? MUSCLE_LABELS[d.topMuscle.muscle] : undefined,
-      stats: [
-        { label: 'Workouts', value: String(d.workouts) },
-        { label: 'Hours', value: hours < 10 ? one(hours) : int(hours) },
-        { label: 'Volume', value: compactWeight(d.volumeKg, unit) },
-        { label: 'PRs', value: String(d.prCount) },
-      ],
-    },
+    summary: summaryCard(d, persona, topLifts.slice(0, 3).map((l) => l.name), pick ? formatComparison(pick) : undefined, name, unit),
   };
 
   // --- 12-month trends, ending with this period

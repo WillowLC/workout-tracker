@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store/appStore';
 import { useUiStore } from '../store/uiStore';
 import { monthGrid, monthsBack, workoutsByDay, type CalendarDay } from '../domain/history';
-import { formatDayRange, isoDay, notedDays, notesInMonth, notesOn } from '../domain/dayNotes';
+import { formatDayRange, isoDay, noteLabel, notedDays, notesInMonth, notesOn } from '../domain/dayNotes';
 import type { DayNote } from '../domain/types';
 import { formatDate } from '../lib/format';
 import { WeekdayHeader, WeekRows } from '../components/Calendar';
@@ -18,7 +18,8 @@ import { Button, IconButton, MenuList, PageHeader, Sheet } from '../components/u
  * bottom so the current month is in view; scroll up for older months.
  *
  * Drag across days (hold first on a touch screen) to add a note to them, e.g.
- * why they were missed. Noted days are tinted blue; tap one to read or edit.
+ * why they were missed. Noted days are tinted blue with the note written in a
+ * bar underneath; tap the day or the bar to read or edit.
  */
 export function CalendarScreen() {
   const navigate = useNavigate();
@@ -107,7 +108,7 @@ export function CalendarScreen() {
                 <span className="text-sm font-bold">{m.title}</span>
                 <span className="text-xs text-muted">{m.days ? `${m.days} training day${m.days === 1 ? '' : 's'}` : 'No workouts'}</span>
               </h2>
-              <WeekRows weeks={m.weeks} now={now} onSelect={open} noted={noted} selected={drag.range ?? draftRange} />
+              <WeekRows weeks={m.weeks} now={now} onSelect={open} noted={noted} selected={drag.range ?? draftRange} notes={monthNotes} onNote={(n) => { if (!drag.justDragged()) editNote(n); }} />
               {monthNotes.length > 0 && (
                 <ul className="flex flex-col gap-1" aria-label={`Notes in ${m.title}`}>
                   {monthNotes.map((n) => (
@@ -115,7 +116,7 @@ export function CalendarScreen() {
                       <button type="button" onClick={() => editNote(n)} className="w-full text-left flex items-start gap-2 rounded px-2 py-1.5 bg-note-soft text-sm min-h-[36px]">
                         <IconNote size={16} className="text-note mt-0.5" />
                         <span className="text-note font-semibold shrink-0 tabular">{formatDayRange(n.from, n.to, thisYear)}</span>
-                        <span className="text-secondary line-clamp-2 break-words min-w-0">{n.text}</span>
+                        <span className="text-secondary line-clamp-2 break-words min-w-0">{noteLabel(n)}</span>
                       </button>
                     </li>
                   ))}
@@ -135,7 +136,7 @@ export function CalendarScreen() {
               onClick: () => navigate(`/history/${w.id}`),
             })),
             ...pickedNotes.map((n) => ({
-              label: n.text,
+              label: noteLabel(n),
               hint: formatDayRange(n.from, n.to, thisYear),
               icon: <IconNote size={18} />,
               onClick: () => editNote(n),

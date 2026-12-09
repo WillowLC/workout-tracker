@@ -35,28 +35,6 @@ export function noteLabel(n: Pick<DayNote, 'text' | 'category'>): string {
   return n.category ? categoryLabel(n.category) : '';
 }
 
-/**
- * Pieces of notes to draw across one week row: for each note covering any of
- * `days` (the row's YYYY-MM-DD days in column order, null for blank cells),
- * the first and last column it covers. Oldest-starting first.
- */
-export function noteSegments(notes: DayNote[], days: (string | null)[]): { note: DayNote; start: number; end: number }[] {
-  const out: { note: DayNote; start: number; end: number }[] = [];
-  const sorted = [...notes].sort((a, b) => (a.from === b.from ? a.createdAt - b.createdAt : a.from < b.from ? -1 : 1));
-  for (const note of sorted) {
-    let start = -1;
-    let end = -1;
-    days.forEach((d, i) => {
-      if (d && note.from <= d && d <= note.to) {
-        if (start < 0) start = i;
-        end = i;
-      }
-    });
-    if (start >= 0) out.push({ note, start, end });
-  }
-  return out;
-}
-
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Local calendar date of `ts` as YYYY-MM-DD. */

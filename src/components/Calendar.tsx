@@ -1,6 +1,5 @@
 import type { CalendarDay } from '../domain/history';
-import type { DayNote } from '../domain/types';
-import { isoDay, noteLabel, noteSegments } from '../domain/dayNotes';
+import { isoDay } from '../domain/dayNotes';
 
 export const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -65,61 +64,39 @@ export function WeekdayHeader({ className = '' }: { className?: string }) {
   );
 }
 
-/**
- * Weeks as Mon..Sun rows of squares. `selected` is an inclusive [from, to] of
- * YYYY-MM-DD days. With `notes`, each note is also written out (as much as
- * fits) in a bar under the days it covers; tapping the bar calls `onNote`.
- */
+/** Weeks as Mon..Sun rows of squares. `selected` is an inclusive [from, to] of YYYY-MM-DD days. */
 export function WeekRows({
   weeks,
   now,
   onSelect,
   noted,
   selected,
-  notes,
-  onNote,
 }: {
   weeks: (CalendarDay | null)[][];
   now: number;
   onSelect?: (day: CalendarDay) => void;
   noted?: Set<string>;
   selected?: [string, string] | null;
-  notes?: DayNote[];
-  onNote?: (n: DayNote) => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      {weeks.map((row, i) => {
-        const days = row.map((d) => (d ? isoDay(d.date) : null));
-        const segments = notes ? noteSegments(notes, days) : [];
-        return (
-          <div key={i} className="grid grid-cols-7 gap-x-1.5 gap-y-1">
-            {row.map((d, j) => {
-              const iso = days[j] ?? '';
-              return (
-                <DayCell
-                  key={d?.date ?? `pad${j}`}
-                  day={d}
-                  now={now}
-                  onSelect={onSelect}
-                  noted={!!d && !!noted?.has(iso)}
-                  selected={!!d && !!selected && selected[0] <= iso && iso <= selected[1]}
-                />
-              );
-            })}
-            {segments.map(({ note, start, end }) => {
-              const text = noteLabel(note);
-              const cls = 'min-w-0 h-4 rounded-sm bg-note-soft text-note text-[10px] font-semibold leading-4 px-1 text-left truncate';
-              const style = { gridColumn: `${start + 1} / ${end + 2}` };
-              return onNote ? (
-                <button key={note.id} type="button" title={text} aria-label={`Note: ${text}`} onClick={() => onNote(note)} className={cls} style={style}>{text}</button>
-              ) : (
-                <span key={note.id} title={text} className={cls} style={style}>{text}</span>
-              );
-            })}
-          </div>
-        );
-      })}
+      {weeks.map((row, i) => (
+        <div key={i} className="grid grid-cols-7 gap-1.5">
+          {row.map((d, j) => {
+            const iso = d ? isoDay(d.date) : '';
+            return (
+              <DayCell
+                key={d?.date ?? `pad${j}`}
+                day={d}
+                now={now}
+                onSelect={onSelect}
+                noted={!!d && !!noted?.has(iso)}
+                selected={!!d && !!selected && selected[0] <= iso && iso <= selected[1]}
+              />
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

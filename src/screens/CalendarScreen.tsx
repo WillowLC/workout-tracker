@@ -18,8 +18,8 @@ import { Button, IconButton, MenuList, PageHeader, Sheet } from '../components/u
  * bottom so the current month is in view; scroll up for older months.
  *
  * Drag across days (hold first on a touch screen) to add a note to them, e.g.
- * why they were missed. Noted days are tinted blue with the note written in a
- * bar underneath; tap the day or the bar to read or edit.
+ * why they were missed. Noted days are tinted blue, and the notes are listed
+ * under each month; tap either to read or edit.
  */
 export function CalendarScreen() {
   const navigate = useNavigate();
@@ -108,7 +108,7 @@ export function CalendarScreen() {
                 <span className="text-sm font-bold">{m.title}</span>
                 <span className="text-xs text-muted">{m.days ? `${m.days} training day${m.days === 1 ? '' : 's'}` : 'No workouts'}</span>
               </h2>
-              <WeekRows weeks={m.weeks} now={now} onSelect={open} noted={noted} selected={drag.range ?? draftRange} notes={monthNotes} onNote={(n) => { if (!drag.justDragged()) editNote(n); }} />
+              <WeekRows weeks={m.weeks} now={now} onSelect={open} noted={noted} selected={drag.range ?? draftRange} />
               {monthNotes.length > 0 && (
                 <ul className="flex flex-col gap-1" aria-label={`Notes in ${m.title}`}>
                   {monthNotes.map((n) => (

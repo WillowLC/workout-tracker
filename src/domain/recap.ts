@@ -241,6 +241,9 @@ export interface RecapData {
   weeks: number;
   regions: { region: Region; sets: number; share: number; prevShare?: number }[];
   pushPull?: number;
+  /** Sets behind the push : pull ratio, and the previous period's ratio. */
+  pushPullSets: { push: number; pull: number };
+  prevPushPull?: number;
   upperLower?: number;
   /** Average weekly sets per muscle vs its target, worst first. */
   underTarget: { muscle: Muscle; perWeek: number; min: number }[];
@@ -715,6 +718,8 @@ export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): Rec
     weeks,
     regions,
     pushPull: ratio(regionSets(mSets, PUSH), regionSets(mSets, PULL)),
+    pushPullSets: { push: regionSets(mSets, PUSH), pull: regionSets(mSets, PULL) },
+    prevPushPull: ratio(regionSets(prevMSets, PUSH), regionSets(prevMSets, PULL)),
     upperLower: ratio(regionSets(mSets, UPPER), regionSets(mSets, LOWER)),
     underTarget,
     overTarget,

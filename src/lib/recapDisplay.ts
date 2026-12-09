@@ -6,7 +6,7 @@ import { MUSCLE_LABELS, volumeLevels } from '../domain/muscles';
 import { WEEK_DAYS } from '../domain/templates';
 import { comparisonPhrase, formatBigWeight, formatComparison, pickComparison, seededRng } from '../domain/volumeComparison';
 import { formatDuration, toDisplayWeight } from '../domain/units';
-import type { CompareRow, RecapDisplay } from '../components/RecapCards';
+import type { CompareRow, PushPullView, RecapDisplay } from '../components/RecapCards';
 import { formatDate, formatKg, formatSet } from './format';
 import { topTrendLifts } from '../domain/trends';
 import { liftTrendView, muscleTrendViews, trendMonthLabels } from './trendDisplay';
@@ -162,7 +162,7 @@ export function lifterPersona(d: RecapData): Persona {
     options.push({ score: 54, p: { name: 'The Night Owl', blurb: 'When the gym empties out, you get to work.', traits: [`Usually starts after 8 pm`] } });
   }
   if (d.pushPull !== undefined && d.pushPull >= 0.85 && d.pushPull <= 1.18 && d.workouts >= 4) {
-    options.push({ score: 45, p: { name: 'The Balanced Builder', blurb: 'Push, pull, legs, core: everything gets its turn.', traits: [`Push : pull ${one(d.pushPull)} : 1`] } });
+    options.push({ score: 45, p: { name: 'The Balanced Builder', blurb: 'Push, pull, legs, core: everything gets its turn.', traits: [`Push : pull ${ratioText2(d.pushPull)}`] } });
   }
   options.sort((a, b) => b.score - a.score);
   return options[0]?.p ?? { name: 'The Steady Grinder', blurb: 'No drama, no shortcuts. Just showing up and doing the work.', traits: [`${d.workouts} workout${d.workouts === 1 ? '' : 's'}`] };
@@ -189,6 +189,27 @@ function dayLine(day: number): string {
     'Sunday reset, done properly.',
   ];
   return lines[day] ?? '';
+}
+
+/** "1.08 : 1" / "1 : 1.25": the larger side over the smaller, two decimals. */
+export const ratioText2 = (r: number) => (r >= 1 ? `${r.toFixed(2)} : 1` : `1 : ${(1 / r).toFixed(2)}`);
+
+/**
+ * Push : pull with a verdict. Within about 10% of 1 : 1 is balanced; leaning
+ * to pull is fine for shoulders up to 1 : 1.5; leaning to push is flagged
+ * sooner, and strongly past 1.33 : 1.
+ */
+export function pushPullView(r: number, sets: { push: number; pull: number }, prev?: number): PushPullView {
+  const base = { value: ratioText2(r), pushShare: r / (1 + r), pushSets: one(sets.push), pullSets: one(sets.pull), prev: prev !== undefined ? ratioText2(prev) : undefined };
+  if (r >= 0.9 && r <= 1.11) return { ...base, tone: 'good', verdict: 'Balanced', hint: 'Pressing and pulling are evenly matched. Exactly what healthy shoulders like.' };
+  if (r < 0.9) {
+    return r >= 0.67
+      ? { ...base, tone: 'good', verdict: 'Pull-leaning', hint: 'A bit more pulling than pushing: a good place for posture and shoulders.' }
+      : { ...base, tone: 'warn', verdict: 'Pull-heavy', hint: 'Far more pulling than pushing. Some pressing would round things out.' };
+  }
+  return r <= 1.33
+    ? { ...base, tone: 'warn', verdict: 'Push-leaning', hint: 'Slightly more pressing than pulling. A few extra rows or pulldowns would even it out.' }
+    : { ...base, tone: 'bad', verdict: 'Push-heavy', hint: 'Much more pressing than pulling. Add rows, pulldowns and face pulls to protect your shoulders.' };
 }
 
 type Summary = NonNullable<RecapDisplay['story']>['summary'];
@@ -289,7 +310,7 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
   // --- Balance
   const ratioText = (r: number) => (r >= 1 ? `${one(r)} : 1` : `1 : ${one(1 / r)}`);
   const ratios: { label: string; value: string; hint: string }[] = [];
-  if (d.pushPull !== undefined) ratios.push({ label: 'Push : pull', value: ratioText(d.pushPull), hint: 'Sets for pressing vs pulling muscles. About 1 : 1 keeps shoulders healthy.' });
+  const pushPull = d.pushPull !== undefined ? pushPullView(d.pushPull, d.pushPullSets, d.prev.workouts ? d.prevPushPull : undefined) : undefined;
   if (d.upperLower !== undefined) ratios.push({ label: 'Upper : lower', value: ratioText(d.upperLower), hint: 'Upper-body sets vs leg sets.' });
   const under = d.underTarget.slice(0, 4).map((u) => ({ name: MUSCLE_LABELS[u.muscle], value: `${one(u.perWeek)} of ${u.min} sets/week` }));
   const over = d.overTarget.slice(0, 3).map((o) => ({ name: MUSCLE_LABELS[o.muscle], value: `${one(o.perWeek)} sets/week, max ${o.max}` }));
@@ -368,6 +389,7 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
         return { label: r, share: x.share, sets: one(x.sets), delta: x.prevShare !== undefined && d.prev.workouts ? (x.share - x.prevShare) * 100 : undefined };
       }),
       ratios,
+      pushPull,
       under,
       over,
     },

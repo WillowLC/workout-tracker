@@ -3,7 +3,7 @@ import { computeRecap } from '../domain/recap';
 import { buildPRHistory } from '../domain/prs';
 import { set, we, workout } from '../test/fixtures';
 import type { Exercise, Settings, Workout } from '../domain/types';
-import { buildRecapDisplay, lifterPersona } from './recapDisplay';
+import { buildRecapDisplay, lifterPersona, pushPullView, ratioText2 } from './recapDisplay';
 import { safePixelRatio } from './share';
 
 const exMap = new Map<string, Exercise>([
@@ -63,6 +63,22 @@ describe('recap story display', () => {
   it('has no trends without the workout list', () => {
     const ws = [workout(d(5, 3), [we('bench', [set(85, 5)])])];
     expect(buildRecapDisplay(recap(ws, 5), exMap, settings, d(11, 9)).trends).toBeUndefined();
+  });
+});
+
+describe('push : pull', () => {
+  it('shows two decimals, larger side first', () => {
+    expect(ratioText2(1.0833)).toBe('1.08 : 1');
+    expect(ratioText2(0.8)).toBe('1 : 1.25');
+  });
+  it('rates the balance', () => {
+    const sets = { push: 10, pull: 10 };
+    expect(pushPullView(1.05, sets)).toMatchObject({ tone: 'good', verdict: 'Balanced' });
+    expect(pushPullView(0.75, sets)).toMatchObject({ tone: 'good', verdict: 'Pull-leaning' });
+    expect(pushPullView(0.5, sets)).toMatchObject({ tone: 'warn', verdict: 'Pull-heavy' });
+    expect(pushPullView(1.25, sets)).toMatchObject({ tone: 'warn', verdict: 'Push-leaning' });
+    expect(pushPullView(1.6, sets, 1.2)).toMatchObject({ tone: 'bad', verdict: 'Push-heavy', prev: '1.20 : 1' });
+    expect(pushPullView(1, sets).pushShare).toBe(0.5);
   });
 });
 

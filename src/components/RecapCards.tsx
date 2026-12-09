@@ -26,6 +26,20 @@ export interface CompareRow {
   neutral?: boolean;
 }
 
+/** Push : pull, ready to show big. */
+export interface PushPullView {
+  /** "1.08 : 1" or "1 : 1.25" (two decimals). */
+  value: string;
+  /** Push's share of push + pull sets, 0..1. */
+  pushShare: number;
+  pushSets: string;
+  pullSets: string;
+  tone: 'good' | 'warn' | 'bad';
+  verdict: string;
+  hint: string;
+  prev?: string;
+}
+
 export interface RecapDisplay {
   title: string;
   /** e.g. "September 2026" */
@@ -61,6 +75,8 @@ export interface RecapDisplay {
   balance?: {
     regions: { label: string; share: number; sets: string; delta?: number }[];
     ratios: { label: string; value: string; hint: string }[];
+    /** The headline ratio of the card. */
+    pushPull?: PushPullView;
     under: { name: string; value: string }[];
     over: { name: string; value: string }[];
   };
@@ -227,6 +243,39 @@ function MuscleList({ title, items }: { title: string; items: { name: string; va
         {items.map((m) => <li key={m.name} className="flex justify-between gap-2"><span>{m.name}</span><span className="text-muted tabular">{m.value}</span></li>)}
       </ul>
     </div>
+  );
+}
+
+const TONE = {
+  good: { text: 'text-success', bg: 'bg-success', border: 'border-success' },
+  warn: { text: 'text-warning', bg: 'bg-warning', border: 'border-warning' },
+  bad: { text: 'text-danger', bg: 'bg-danger', border: 'border-danger' },
+} as const;
+
+/** Push : pull as the Balance card's centrepiece: big coloured ratio, verdict and a split bar. */
+function PushPullHero({ v }: { v: PushPullView }) {
+  const t = TONE[v.tone];
+  const push = Math.round(v.pushShare * 100);
+  return (
+    <section aria-label={`Push to pull ratio ${v.value}: ${v.verdict}`} className={`rounded-2xl border-[3px] ${t.border} bg-surface-2 p-4 flex flex-col gap-2`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-extrabold uppercase tracking-[.12em]">Push : pull</span>
+        <span className={`text-[11px] font-black uppercase tracking-wide px-2.5 py-1 rounded-full text-white ${t.bg}`}>{v.verdict}</span>
+      </div>
+      <p className={`text-[56px] font-black tabular leading-none tracking-[-0.03em] ${t.text}`}>{v.value}</p>
+      <div>
+        <div className="relative flex h-3.5 rounded-full overflow-hidden" aria-hidden>
+          <span className={t.bg} style={{ width: `${push}%` }} />
+          <span className="flex-1 bg-border-strong opacity-60" />
+          <span className="absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-text" />
+        </div>
+        <div className="flex justify-between text-xs font-bold mt-1 tabular">
+          <span>Push {push}% · {v.pushSets} sets</span>
+          <span>{v.pullSets} sets · {100 - push}% Pull</span>
+        </div>
+      </div>
+      <p className="text-xs">{v.hint}{v.prev && <> Last time: <b className="tabular">{v.prev}</b>.</>}</p>
+    </section>
   );
 }
 
@@ -515,6 +564,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
     add('balance', 'Balance', (
       <>
         <Heading>{top && top.share > 0 ? <><span className="text-accent">{top.label}</span> got {Math.round(top.share * 100)}% of your sets</> : 'Balance'}</Heading>
+        {b.pushPull && <PushPullHero v={b.pushPull} />}
         <ul className="flex flex-col gap-1.5">
           {b.regions.map((r) => (
             <li key={r.label} className="grid grid-cols-[72px_1fr_44px_56px] items-center gap-2 text-sm">

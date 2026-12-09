@@ -32,13 +32,15 @@ describe('day notes', () => {
   });
 
   it('formats ranges compactly, in the order of the locale', () => {
-    // Intl uses thin and narrow no-break spaces; compare with plain spaces.
-    const f = (a: string, b: string, locale: string) => formatDayRange(a, b, 2026, locale).replace(/\s/g, ' ');
+    // Intl uses thin and narrow no-break spaces, and ICU versions differ on
+    // spacing around the range dash ("3–7 Dec" vs "3 – 7 Dec"): compare with
+    // plain spaces and none around the dash.
+    const f = (a: string, b: string, locale: string) => formatDayRange(a, b, 2026, locale).replace(/\s/g, ' ').replace(/ *– */g, '–');
     expect(f('2026-12-03', '2026-12-03', 'en-GB')).toBe('3 Dec');
     expect(f('2026-12-03', '2026-12-07', 'en-GB')).toBe('3–7 Dec');
-    expect(f('2026-11-28', '2026-12-02', 'en-GB')).toBe('28 Nov – 2 Dec');
-    expect(f('2025-12-30', '2026-01-02', 'en-GB')).toBe('30 Dec 2025 – 2 Jan 2026');
-    expect(f('2026-11-10', '2026-11-13', 'en-US')).toBe('Nov 10 – 13');
+    expect(f('2026-11-28', '2026-12-02', 'en-GB')).toBe('28 Nov–2 Dec');
+    expect(f('2025-12-30', '2026-01-02', 'en-GB')).toBe('30 Dec 2025–2 Jan 2026');
+    expect(f('2026-11-10', '2026-11-13', 'en-US')).toBe('Nov 10–13');
   });
 
   it('sanitizes untrusted notes', () => {

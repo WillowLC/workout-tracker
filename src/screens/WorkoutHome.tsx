@@ -21,6 +21,8 @@ import { MuscleSelect } from '../components/MuscleSelect';
 import { muscleSets, untaggedCustomExercises, weekPeriod, weeklyRows } from '../domain/muscles';
 import { detectPlateaus, recentExerciseIds } from '../domain/plateau';
 import { dueRecaps, recapKey } from '../domain/recap';
+import { staleWorkout } from '../domain/duration';
+import { useFinishWorkout } from './workout/useFinishWorkout';
 import type { Exercise } from '../domain/types';
 
 export function WorkoutHome() {
@@ -41,6 +43,8 @@ export function WorkoutHome() {
   const showToast = useUiStore((s) => s.showToast);
   const [preview, setPreview] = useState<Template | null>(null);
   const [pendingStart, setPendingStart] = useState<{ template?: Template } | null>(null);
+  const finishWorkout = useFinishWorkout();
+  const staleActive = active ? staleWorkout(active, now) : undefined;
   const [confirmDelete, setConfirmDelete] = useState<Template | null>(null);
   const [reordering, setReordering] = useState(false);
   const groups = useMemo(() => groupTemplatesByFolder(templates, folders), [templates, folders]);
@@ -295,10 +299,22 @@ export function WorkoutHome() {
       <ConfirmDialog
         open={!!pendingStart}
         title="Workout in progress"
-        message="You already have a workout in progress. Resume it, or discard it and start a new one?"
+        message={staleActive?.finishAt !== undefined
+          ? `“${active?.name}” is still open, last set at ${new Date(staleActive.finishAt).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}. Save it as finished then, or resume or discard it?`
+          : 'You already have a workout in progress. Resume it, or discard it and start a new one?'}
         onClose={() => setPendingStart(null)}
         actions={[
-          { label: 'Resume current workout', variant: 'primary', onClick: () => { setPendingStart(null); navigate('/workout'); } },
+          ...(staleActive?.finishAt !== undefined && active ? [{
+            label: 'Finish it then and start new', variant: 'primary' as const, onClick: async () => {
+              const p = pendingStart;
+              setPendingStart(null);
+              const saved = await finishWorkout(active, { mode: 'discard', at: staleActive.finishAt });
+              if (!saved) await cancelActive();
+              showToast(saved ? `Saved “${saved.name}”` : 'Discarded the empty workout');
+              doStart(p ?? undefined);
+            },
+          }] : []),
+          { label: 'Resume current workout', variant: staleActive?.finishAt !== undefined ? 'secondary' as const : 'primary' as const, onClick: () => { setPendingStart(null); navigate('/workout'); } },
           { label: 'Discard and start new', variant: 'danger', onClick: async () => { const p = pendingStart; setPendingStart(null); await cancelActive(); doStart(p ?? undefined); } },
         ]}
       />

@@ -68,7 +68,7 @@ export interface ConfirmAction {
   onClick: () => void;
 }
 
-export function ConfirmDialog({ open, title, message, actions, onClose }: { open: boolean; title: string; message?: ReactNode; actions: ConfirmAction[]; onClose: () => void }) {
+export function ConfirmDialog({ open, title, message, actions, onClose, cancelLabel = 'Cancel' }: { open: boolean; title: string; message?: ReactNode; actions: ConfirmAction[]; onClose: () => void; cancelLabel?: string }) {
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       {message && <div className="text-sm text-muted mb-4">{message}</div>}
@@ -78,7 +78,7 @@ export function ConfirmDialog({ open, title, message, actions, onClose }: { open
             {a.label}
           </Button>
         ))}
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="ghost" onClick={onClose}>{cancelLabel}</Button>
       </div>
     </Sheet>
   );

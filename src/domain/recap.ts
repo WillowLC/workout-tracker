@@ -1,8 +1,16 @@
 // Monthly recap and "Year in Lifting": pure aggregation over a date range.
-import type { Exercise, Gym, Muscle, PersonalRecord, SetValues, Settings, TrackingType, Workout } from './types';
+//
+// Every number comes in two flavours: absolute totals (workouts, volume…)
+// and relative rates (per session, per week, per set, per minute) so a short
+// or long month can still be compared fairly. Each is compared with the
+// previous period of the same length, ranked against every other month (or
+// year) with data, and, for months, against the average of recent months.
+import type { Exercise, Gym, Muscle, PersonalRecord, PRKind, SetValues, Settings, TrackingType, Workout } from './types';
 import { MUSCLES } from './types';
-import { compareSets, computeRecords, hasLoadVolume, statSets, workoutVolume } from './records';
-import { monthPeriod, muscleSets, type MuscleSets, type Period, weekPeriod, yearPeriod, periodWeeks } from './muscles';
+import { compareSets, hasLoadVolume, setE1RM, setVolume, statSets } from './records';
+import { DAY_MS, calendarDaysBetween, monthPeriod, muscleSets, targetFor, type MuscleSets, type Period, weekPeriod, yearPeriod, periodWeeks } from './muscles';
+import { workoutDurationMs } from './duration';
+import { dayKey } from './history';
 
 export type RecapKind = 'month' | 'year';
 
@@ -29,7 +37,7 @@ const monthName = (m: number) => new Date(2000, m, 1).toLocaleDateString('en-US'
 
 export function recapTitle(r: RecapRef, now: number): string {
   const p = recapPeriod(r);
-  if (r.kind === 'month') return `Your ${monthName(r.month!)} in lifting`;
+  if (r.kind === 'month') return now < p.end ? `Your ${monthName(r.month!)} so far` : `Your ${monthName(r.month!)} in lifting`;
   return now < p.end ? `Your ${r.year} so far` : `Your ${r.year} in lifting`;
 }
 
@@ -39,34 +47,231 @@ export const timeOfDay = (ts: number): TimeOfDay => {
   return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
 };
 
+// ---------------------------------------------------------------------------
+// Period totals and rates
+
+export interface PeriodStats {
+  workouts: number;
+  /** Distinct calendar days with a workout. */
+  trainingDays: number;
+  /** Sum of workout durations, ignoring time left open after the last set (see domain/duration.ts). */
+  timeMs: number;
+  sets: number;
+  reps: number;
+  volumeKg: number;
+  /** Reps of weight and weighted-bodyweight sets with a load: the divisor for average weight per rep. */
+  loadReps: number;
+  /** Sum over workouts of the exercises with at least one working set. */
+  exercises: number;
+  prs: number;
+  /** Length of the period in days (to `now` while it's in progress). */
+  days: number;
+}
+
+export const RATE_KEYS = [
+  'volumePerSession', 'setsPerSession', 'repsPerSession', 'minutesPerSession', 'exercisesPerSession',
+  'sessionsPerWeek', 'setsPerWeek', 'volumePerWeek', 'repsPerSet', 'kgPerRep', 'kgPerMinute',
+] as const;
+export type RateKey = (typeof RATE_KEYS)[number];
+export type TotalKey = 'workouts' | 'trainingDays' | 'timeMs' | 'sets' | 'reps' | 'volumeKg' | 'prs';
+export type MetricKey = TotalKey | RateKey;
+export type Rates = Record<RateKey, number | undefined>;
+
+/** Metrics where neither direction is better (a longer session isn't progress). */
+export const NEUTRAL_METRICS: ReadonlySet<MetricKey> = new Set<MetricKey>(['minutesPerSession', 'exercisesPerSession', 'repsPerSet']);
+
+const div = (a: number, b: number) => (b > 0 ? a / b : undefined);
+
+export function rates(s: PeriodStats): Rates {
+  const weeks = Math.max(7, s.days) / 7;
+  const minutes = s.timeMs / 60_000;
+  return {
+    volumePerSession: div(s.volumeKg, s.workouts),
+    setsPerSession: div(s.sets, s.workouts),
+    repsPerSession: div(s.reps, s.workouts),
+    minutesPerSession: div(minutes, s.workouts),
+    exercisesPerSession: div(s.exercises, s.workouts),
+    sessionsPerWeek: s.workouts / weeks,
+    setsPerWeek: s.sets / weeks,
+    volumePerWeek: s.volumeKg / weeks,
+    repsPerSet: div(s.reps, s.sets),
+    kgPerRep: div(s.volumeKg, s.loadReps),
+    kgPerMinute: minutes >= 1 ? s.volumeKg / minutes : undefined,
+  };
+}
+
+export function metricValue(s: PeriodStats, r: Rates, k: MetricKey): number | undefined {
+  return k in r ? r[k as RateKey] : s[k as TotalKey];
+}
+
+interface Ctx {
+  trackingOf: (id: string) => TrackingType | undefined;
+  cw: boolean;
+}
+
+function periodStats(ws: Workout[], prs: number, days: number, { trackingOf, cw }: Ctx): PeriodStats {
+  const s: PeriodStats = { workouts: ws.length, trainingDays: new Set(ws.map((w) => dayKey(w.startedAt))).size, timeMs: 0, sets: 0, reps: 0, volumeKg: 0, loadReps: 0, exercises: 0, prs, days };
+  for (const w of ws) {
+    s.timeMs += workoutDurationMs(w);
+    for (const we of w.exercises) {
+      const ss = statSets(we, cw);
+      if (!ss.length) continue;
+      s.exercises++;
+      s.sets += ss.length;
+      const t = trackingOf(we.exerciseId);
+      const load = !!t && hasLoadVolume(t);
+      for (const set of ss) {
+        s.reps += set.reps ?? 0;
+        if (!load) continue;
+        s.volumeKg += setVolume(set, t);
+        if ((set.weight ?? 0) > 0) s.loadReps += set.reps ?? 0;
+      }
+    }
+  }
+  return s;
+}
+
+const daysIn = (p: Period) => Math.max(1, Math.round((p.end - p.start) / DAY_MS));
+
+// ---------------------------------------------------------------------------
+// The recap
+
+export interface Ranking {
+  metric: MetricKey;
+  /** 1 = best of all periods with data. */
+  rank: number;
+  of: number;
+}
+
+export type Highlight =
+  | { kind: 'rank'; metric: MetricKey; rank: number; of: number; value: number }
+  | { kind: 'vsPrev'; metric: MetricKey; pct: number; value: number }
+  | { kind: 'vsAvg'; metric: MetricKey; pct: number; value: number; avg: number; months: number }
+  | { kind: 'stronger'; up: number; of: number }
+  | { kind: 'allTimeBests'; count: number }
+  | { kind: 'everyWeek'; weeks: number }
+  | { kind: 'newExercises'; count: number };
+
+export interface LiftTrend {
+  exerciseId: string;
+  sessions: number;
+  sets: number;
+  /** Heaviest set in the period. */
+  bestSet: SetValues;
+  /** Best estimated 1RM in the period. */
+  e1rm?: number;
+  /** Best e1RM in the previous period, else in the last session before this period. */
+  before?: number;
+  pct?: number;
+  /** Beat every e1RM before the period. */
+  allTimeBest: boolean;
+  volumePerSession: number;
+  prevVolumePerSession?: number;
+}
+
+export type Region = 'Chest' | 'Back' | 'Shoulders' | 'Arms' | 'Legs' | 'Core';
+export const REGIONS: Record<Region, Muscle[]> = {
+  Chest: ['chest_upper', 'chest_mid', 'chest_lower'],
+  Back: ['lats', 'upper_back', 'traps', 'lower_back'],
+  Shoulders: ['front_delts', 'side_delts', 'rear_delts'],
+  Arms: ['biceps_long', 'biceps_short', 'brachialis', 'triceps_long', 'triceps_lateral', 'forearms'],
+  Legs: ['quads', 'hamstrings', 'glutes', 'adductors', 'abductors', 'calves'],
+  Core: ['abs', 'obliques'],
+};
+const PUSH: Muscle[] = ['chest_upper', 'chest_mid', 'chest_lower', 'front_delts', 'side_delts', 'triceps_long', 'triceps_lateral'];
+const PULL: Muscle[] = ['lats', 'upper_back', 'rear_delts', 'biceps_long', 'biceps_short', 'brachialis'];
+const UPPER: Muscle[] = [...REGIONS.Chest, ...REGIONS.Back, ...REGIONS.Shoulders, ...REGIONS.Arms];
+const LOWER: Muscle[] = REGIONS.Legs;
+
 export interface RecapData {
   ref: RecapRef;
   period: Period;
   /** The period isn't over yet (e.g. "Your 2026 so far"); stats run to `now`. */
   partial: boolean;
+  /** The previous period of the same length (a "so far" period compares with the same dates). */
+  prevPeriod: Period;
+  cur: PeriodStats;
+  prev: PeriodStats;
+  curRates: Rates;
+  prevRates: Rates;
+  /** Months only: average rates (and, for full months, totals) of up to 6 earlier months with workouts. */
+  baseline?: { months: number; rates: Rates; totals: Partial<Record<TotalKey, number>> };
+  /** Where this period ranks among all months (or years) with data. */
+  rankings: Ranking[];
+  highlights: Highlight[];
+
+  // Kept flat for older callers.
   workouts: number;
   totalTimeMs: number;
   sets: number;
   reps: number;
   volumeKg: number;
-  /** % change vs the previous period (same length); null when the previous period had none. */
+  /** % change vs the previous period; null when the previous period had none. */
   change: { workouts: number | null; volume: number | null; sets: number | null };
+
+  // Records
   prCount: number;
+  prsByKind: Record<PRKind, number>;
+  /** Exercises with at least one PR. */
+  prExercises: number;
   biggestJump?: { exerciseId: string; from: number; to: number; pct: number; workoutId: string };
   heaviestSet?: { exerciseId: string; set: SetValues; workoutId: string; date: number };
+  /** Exercises done for the first time ever. */
+  newExercises: string[];
+
+  // Strength
+  lifts: LiftTrend[];
+  strength: { up: number; flat: number; down: number; medianPct?: number };
+
+  // Consistency
+  /** Months: Monday–Sunday weeks (clipped to the month). Years: months. */
+  buckets: { start: number; end: number; workouts: number; sets: number; volumeKg: number }[];
+  weeksTrained: number;
+  weeksTotal: number;
+  longestWeekStreak: number;
+  /** Most rest days in a row between two workouts in the period. */
+  longestBreakDays?: number;
+  /** Average days from one training day to the next. */
+  avgDaysBetween?: number;
+
+  // Balance
+  muscleSets: Record<Muscle, MuscleSets>;
+  prevMuscleSets: Record<Muscle, MuscleSets>;
+  /** Weeks in the period, for per-week averages on the muscle map. */
+  weeks: number;
+  regions: { region: Region; sets: number; share: number; prevShare?: number }[];
+  pushPull?: number;
+  upperLower?: number;
+  /** Average weekly sets per muscle vs its target, worst first. */
+  underTarget: { muscle: Muscle; perWeek: number; min: number }[];
+  overTarget: { muscle: Muscle; perWeek: number; max: number }[];
+
+  // Effort
+  /** Weighted sets by reps: 1–5, 6–12, 13+. */
+  repZones: { heavy: number; moderate: number; light: number };
+  prevRepZones: { heavy: number; moderate: number; light: number };
+  setTypes: { failure: number; drop: number; warmup: number };
+  avgRpe?: number;
+  rpeSets: number;
+
+  // Habits
   topExercise?: { exerciseId: string; sets: number };
   topMuscle?: { muscle: Muscle; sets: number };
   /** 0 = Monday. */
   favouriteDay?: number;
   favouriteTime?: TimeOfDay;
-  longestWeekStreak: number;
+  /** Median start time, minutes after midnight. */
+  usualStart?: number;
+  longestSession?: { workoutId: string; ms: number };
   /** Only when more than one gym was used. */
   topGym?: { gymId: string; name: string; workouts: number };
-  muscleSets: Record<Muscle, MuscleSets>;
-  /** Weeks in the period, for per-week averages on the muscle map. */
-  weeks: number;
+  gymsUsed: number;
+
   // Year only
+  monthly?: { month: number; workouts: number; volumeKg: number; sets: number }[];
+  /** Kept for older callers: same as `monthly`, volume only. */
   monthlyVolume?: { month: number; volumeKg: number }[];
+  bestMonth?: { month: number; volumeKg: number };
   topExercises?: { exerciseId: string; sets: number }[];
   vsYearAgo?: { exerciseId: string; now?: number; then?: number }[];
 }
@@ -76,89 +281,242 @@ export interface RecapContext {
   exMap: Map<string, Exercise>;
   prs: PersonalRecord[];
   gyms: Gym[];
-  settings: Pick<Settings, 'countWarmupsInStats'>;
+  settings: Pick<Settings, 'countWarmupsInStats'> & Partial<Pick<Settings, 'weeklySetTarget' | 'muscleTargets'>>;
 }
 
-const pctChange = (cur: number, prev: number) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
-
-function basics(ws: Workout[], trackingOf: (id: string) => TrackingType | undefined, cw: boolean) {
-  let sets = 0;
-  let reps = 0;
-  let volumeKg = 0;
-  let totalTimeMs = 0;
-  for (const w of ws) {
-    totalTimeMs += Math.max(0, (w.finishedAt ?? w.startedAt) - w.startedAt);
-    volumeKg += workoutVolume(w, trackingOf, cw);
-    for (const we of w.exercises) {
-      const ss = statSets(we, cw);
-      sets += ss.length;
-      reps += ss.reduce((a, s) => a + (s.reps ?? 0), 0);
-    }
-  }
-  return { workouts: ws.length, sets, reps, volumeKg, totalTimeMs };
-}
+export const pctChange = (cur: number | undefined, prev: number | undefined) =>
+  cur !== undefined && prev !== undefined && prev > 0 ? ((cur - prev) / prev) * 100 : null;
 
 const argmax = <K>(m: Map<K, number>): [K, number] | undefined => {
   let best: [K, number] | undefined;
   for (const [k, v] of m) if (!best || v > best[1]) best = [k, v];
   return best;
 };
+const bump = <K>(m: Map<K, number>, k: K, by = 1) => m.set(k, (m.get(k) ?? 0) + by);
+const median = (xs: number[]) => {
+  if (!xs.length) return undefined;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
 
-/** Longest run of consecutive Monday-to-Sunday weeks with at least one workout. */
-export function longestWeekStreak(ws: Workout[], period: Period): number {
+/**
+ * Monday-to-Sunday weeks that belong to a period: those whose Thursday falls
+ * inside it (the ISO rule), so a month never gets a one-day "week". Weeks
+ * starting at or after `until` (now, for a period in progress) are left out.
+ */
+export function periodWeekStarts(p: Period, until = p.end): number[] {
+  const out: number[] = [];
+  for (let i = 0; ; i++) {
+    const wk = weekPeriod(p.start, i);
+    if (wk.start >= until || wk.start >= p.end) break;
+    const thu = new Date(wk.start);
+    thu.setDate(thu.getDate() + 3);
+    if (thu.getTime() >= p.start && thu.getTime() < p.end) out.push(wk.start);
+  }
+  return out;
+}
+
+/** Longest run of consecutive Monday-to-Sunday weeks with at least one workout, over the weeks that belong to the period. */
+export function longestWeekStreak(ws: Workout[], period: Period, fullEnd = period.end): number {
   const trained = new Set(ws.map((w) => weekPeriod(w.startedAt).start));
   let best = 0;
   let run = 0;
-  for (let i = 0; ; i++) {
-    const wk = weekPeriod(period.start, i);
-    if (wk.start >= period.end) break;
-    run = trained.has(wk.start) ? run + 1 : 0;
+  for (const start of periodWeekStarts({ start: period.start, end: fullEnd }, period.end)) {
+    run = trained.has(start) ? run + 1 : 0;
     best = Math.max(best, run);
   }
   return best;
 }
 
-export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): RecapData {
-  const full = recapPeriod(ref);
-  const partial = now < full.end;
-  const period: Period = { start: full.start, end: Math.min(full.end, Math.max(full.start, now)) };
-  const cw = ctx.settings.countWarmupsInStats;
-  const trackingOf = (id: string) => ctx.exMap.get(id)?.trackingType;
-  const finished = ctx.workouts.filter((w) => w.finishedAt !== undefined);
-  const inP = (p: Period) => finished.filter((w) => w.startedAt >= p.start && w.startedAt < p.end);
-  const ws = inP(period);
-
-  // Previous period of the same length (a "so far" year compares with the same dates last year).
+function prevPeriodOf(ref: RecapRef, period: Period, partial: boolean): Period {
   const prevFull = ref.kind === 'month' ? monthPeriod(ref.year, ref.month! - 1) : yearPeriod(ref.year - 1);
   let prevEnd = prevFull.end;
   if (partial && ref.kind === 'month') prevEnd = Math.min(prevFull.end, prevFull.start + (period.end - period.start));
   if (partial && ref.kind === 'year') prevEnd = new Date(period.end).setFullYear(new Date(period.end).getFullYear() - 1);
-  const prevPeriod: Period = { start: prevFull.start, end: prevEnd };
+  return { start: prevFull.start, end: prevEnd };
+}
 
-  const cur = basics(ws, trackingOf, cw);
-  const prev = basics(inP(prevPeriod), trackingOf, cw);
+function repZones(ws: Workout[], { trackingOf, cw }: Ctx) {
+  const z = { heavy: 0, moderate: 0, light: 0 };
+  for (const w of ws) {
+    for (const we of w.exercises) {
+      const t = trackingOf(we.exerciseId);
+      if (!t || !hasLoadVolume(t)) continue;
+      for (const s of statSets(we, cw)) {
+        if (!s.reps) continue;
+        if (s.reps <= 5) z.heavy++;
+        else if (s.reps <= 12) z.moderate++;
+        else z.light++;
+      }
+    }
+  }
+  return z;
+}
 
-  const prsIn = ctx.prs.filter((p) => p.date >= period.start && p.date < period.end);
+function regionSets(ms: Record<Muscle, MuscleSets>, list: Muscle[]) {
+  return list.reduce((a, m) => a + ms[m].total, 0);
+}
+
+/** Best e1RM per exercise over a list of workouts. */
+function bestE1RMs(ws: Workout[], { trackingOf, cw }: Ctx): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const w of ws) {
+    for (const we of w.exercises) {
+      const t = trackingOf(we.exerciseId);
+      if (!t || !hasLoadVolume(t)) continue;
+      for (const s of statSets(we, cw)) {
+        const e = setE1RM(s, t);
+        if (e !== undefined && e > (out.get(we.exerciseId) ?? 0)) out.set(we.exerciseId, e);
+      }
+    }
+  }
+  return out;
+}
+
+const STRENGTH_FLAT_PCT = 1;
+
+function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx): LiftTrend[] {
+  const cur = new Map<string, { sessions: number; sets: number; volume: number; best?: SetValues }>();
+  for (const w of ws) {
+    for (const we of w.exercises) {
+      const t = c.trackingOf(we.exerciseId);
+      if (!t || !hasLoadVolume(t)) continue;
+      const ss = statSets(we, c.cw).filter((s) => s.weight !== undefined && s.reps);
+      if (!ss.length) continue;
+      const e = cur.get(we.exerciseId) ?? { sessions: 0, sets: 0, volume: 0 };
+      e.sessions++;
+      e.sets += ss.length;
+      for (const s of ss) {
+        e.volume += setVolume(s, t);
+        if (!e.best || compareSets(s, e.best as never, t) > 0) e.best = { weight: s.weight, reps: s.reps };
+      }
+      cur.set(we.exerciseId, e);
+    }
+  }
+  const curBest = bestE1RMs(ws, c);
+  const prevBest = bestE1RMs(prevWs, c);
+  const allBefore = bestE1RMs(earlier, c);
+  // Last session before the period, for lifts skipped in the previous period.
+  const lastBefore = new Map<string, number>();
+  for (const w of [...earlier].sort((a, b) => a.startedAt - b.startedAt)) {
+    for (const [id, e] of bestE1RMs([w], c)) lastBefore.set(id, e);
+  }
+  const prevVol = new Map<string, { v: number; n: number }>();
+  for (const w of prevWs) {
+    for (const we of w.exercises) {
+      const t = c.trackingOf(we.exerciseId);
+      if (!t || !hasLoadVolume(t)) continue;
+      const ss = statSets(we, c.cw);
+      if (!ss.length) continue;
+      const e = prevVol.get(we.exerciseId) ?? { v: 0, n: 0 };
+      e.v += ss.reduce((a, s) => a + setVolume(s, t), 0);
+      e.n++;
+      prevVol.set(we.exerciseId, e);
+    }
+  }
+  return [...cur.entries()]
+    .map(([id, e]): LiftTrend => {
+      const e1rm = curBest.get(id);
+      const before = prevBest.get(id) ?? lastBefore.get(id);
+      const pv = prevVol.get(id);
+      return {
+        exerciseId: id,
+        sessions: e.sessions,
+        sets: e.sets,
+        bestSet: e.best!,
+        e1rm,
+        before,
+        pct: pctChange(e1rm, before) ?? undefined,
+        allTimeBest: e1rm !== undefined && allBefore.has(id) && e1rm > allBefore.get(id)!,
+        volumePerSession: e.volume / e.sessions,
+        prevVolumePerSession: pv ? pv.v / pv.n : undefined,
+      };
+    })
+    .sort((a, b) => b.sets - a.sets || b.sessions - a.sessions);
+}
+
+/** Group finished workouts into months or years: key → workouts. */
+function groupPeriods(ws: Workout[], kind: RecapKind): Map<string, Workout[]> {
+  const out = new Map<string, Workout[]>();
+  for (const w of ws) {
+    const d = new Date(w.startedAt);
+    const k = recapKey(kind === 'month' ? { kind, year: d.getFullYear(), month: d.getMonth() } : { kind, year: d.getFullYear() });
+    if (!out.has(k)) out.set(k, []);
+    out.get(k)!.push(w);
+  }
+  return out;
+}
+
+const RANKED_TOTALS: TotalKey[] = ['workouts', 'trainingDays', 'volumeKg', 'sets', 'reps', 'timeMs', 'prs'];
+const RANKED_RATES: RateKey[] = ['volumePerSession', 'setsPerSession', 'kgPerRep', 'sessionsPerWeek', 'kgPerMinute'];
+/** Months with fewer workouts are left out of per-session rankings (one big session isn't a trend). */
+const MIN_WORKOUTS_FOR_RATES = 3;
+
+export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): RecapData {
+  const full = recapPeriod(ref);
+  const partial = now < full.end;
+  const period: Period = { start: full.start, end: Math.min(full.end, Math.max(full.start, now)) };
+  const c: Ctx = { trackingOf: (id: string) => ctx.exMap.get(id)?.trackingType, cw: ctx.settings.countWarmupsInStats };
+  const { cw, trackingOf } = c;
+  const finished = ctx.workouts.filter((w) => w.finishedAt !== undefined);
+  const inP = (p: Period) => finished.filter((w) => w.startedAt >= p.start && w.startedAt < p.end);
+  const prsInP = (p: Period) => ctx.prs.filter((x) => x.date >= p.start && x.date < p.end);
+  const ws = inP(period);
+  const prevPeriod = prevPeriodOf(ref, period, partial);
+  const prevWs = inP(prevPeriod);
+  const earlier = finished.filter((w) => w.startedAt < period.start);
+
+  const prsIn = prsInP(period);
+  const cur = periodStats(ws, prsIn.length, daysIn(period), c);
+  const prev = periodStats(prevWs, prsInP(prevPeriod).length, daysIn(prevPeriod), c);
+  const curRates = rates(cur);
+  const prevRates = rates(prev);
+
+  // --- Records
   let biggestJump: RecapData['biggestJump'];
+  const prsByKind: Record<PRKind, number> = { weight: 0, e1rm: 0, volume: 0 };
   for (const p of prsIn) {
+    prsByKind[p.kind]++;
     if (p.kind !== 'e1rm' || !p.previous) continue;
     const pct = ((p.value - p.previous) / p.previous) * 100;
     if (!biggestJump || pct > biggestJump.pct) biggestJump = { exerciseId: p.exerciseId, from: p.previous, to: p.value, pct, workoutId: p.workoutId };
   }
+  const doneBefore = new Set(earlier.flatMap((w) => w.exercises.filter((we) => statSets(we, cw).length).map((we) => we.exerciseId)));
+  const newExercises = [...new Set(ws.flatMap((w) => w.exercises.filter((we) => statSets(we, cw).length).map((we) => we.exerciseId)))].filter((id) => !doneBefore.has(id));
 
+  // --- Habits and the heaviest set
   let heaviestSet: RecapData['heaviestSet'];
+  let longestSession: RecapData['longestSession'];
   const exSets = new Map<string, number>();
   const days = new Map<number, number>();
   const times = new Map<TimeOfDay, number>();
   const gymCount = new Map<string, number>();
+  const setTypes = { failure: 0, drop: 0, warmup: 0 };
+  let rpeSum = 0;
+  let rpeSets = 0;
   for (const w of ws) {
-    days.set((new Date(w.startedAt).getDay() + 6) % 7, (days.get((new Date(w.startedAt).getDay() + 6) % 7) ?? 0) + 1);
-    times.set(timeOfDay(w.startedAt), (times.get(timeOfDay(w.startedAt)) ?? 0) + 1);
-    if (w.gymId) gymCount.set(w.gymId, (gymCount.get(w.gymId) ?? 0) + 1);
+    bump(days, (new Date(w.startedAt).getDay() + 6) % 7);
+    bump(times, timeOfDay(w.startedAt));
+    if (w.gymId) bump(gymCount, w.gymId);
+    const ms = workoutDurationMs(w);
+    if (!longestSession || ms > longestSession.ms) longestSession = { workoutId: w.id, ms };
     for (const we of w.exercises) {
+      for (const s of we.sets) {
+        if (!s.completed) continue;
+        if (s.type === 'failure') setTypes.failure++;
+        if (s.type === 'drop') setTypes.drop++;
+        if (s.type === 'warmup') setTypes.warmup++;
+      }
       const ss = statSets(we, cw);
       if (!ss.length) continue;
-      exSets.set(we.exerciseId, (exSets.get(we.exerciseId) ?? 0) + ss.length);
+      bump(exSets, we.exerciseId, ss.length);
+      for (const s of ss) {
+        if (s.rpe !== undefined) {
+          rpeSum += s.rpe;
+          rpeSets++;
+        }
+      }
       if (trackingOf(we.exerciseId) !== 'weight_reps') continue;
       for (const s of ss) {
         if (s.weight === undefined || !s.reps) continue;
@@ -168,50 +526,230 @@ export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): Rec
       }
     }
   }
+  const startMinutes = ws.map((w) => {
+    const d = new Date(w.startedAt);
+    return d.getHours() * 60 + d.getMinutes();
+  });
+
+  // --- Balance
   const mSets = muscleSets(ws, ctx.exMap, cw);
+  const prevMSets = muscleSets(prevWs, ctx.exMap, cw);
+  const weeks = periodWeeks(period);
+  const regionTotal = (ms: Record<Muscle, MuscleSets>) => (Object.keys(REGIONS) as Region[]).reduce((a, r) => a + regionSets(ms, REGIONS[r]), 0);
+  const curRegionTotal = regionTotal(mSets);
+  const prevRegionTotal = regionTotal(prevMSets);
+  const regions = (Object.keys(REGIONS) as Region[]).map((region) => {
+    const sets = regionSets(mSets, REGIONS[region]);
+    return {
+      region,
+      sets,
+      share: curRegionTotal ? sets / curRegionTotal : 0,
+      prevShare: prevRegionTotal ? regionSets(prevMSets, REGIONS[region]) / prevRegionTotal : undefined,
+    };
+  });
+  const ratio = (a: number, b: number) => (a > 0 && b > 0 ? a / b : undefined);
+  const targets = { weeklySetTarget: ctx.settings.weeklySetTarget ?? { min: 10, max: 20 }, muscleTargets: ctx.settings.muscleTargets };
+  const perWeek = (m: Muscle) => mSets[m].total / weeks;
+  const underTarget = MUSCLES.filter((m) => perWeek(m) < targetFor(m, targets).min)
+    .map((m) => ({ muscle: m, perWeek: perWeek(m), min: targetFor(m, targets).min }))
+    .sort((a, b) => a.perWeek / a.min - b.perWeek / b.min);
+  const overTarget = MUSCLES.filter((m) => perWeek(m) > targetFor(m, targets).max)
+    .map((m) => ({ muscle: m, perWeek: perWeek(m), max: targetFor(m, targets).max }))
+    .sort((a, b) => b.perWeek / b.max - a.perWeek / a.max);
+
+  // --- Consistency
+  const weekStarts = periodWeekStarts(full, period.end);
+  const buckets: RecapData['buckets'] = [];
+  if (ref.kind === 'month') {
+    // One bar per week; the odd days before the first week and after the last join their neighbour.
+    weekStarts.forEach((wkStart, i) => {
+      const b = { start: i === 0 ? full.start : wkStart, end: i === weekStarts.length - 1 ? full.end : weekStarts[i + 1] };
+      const bw = ws.filter((w) => w.startedAt >= b.start && w.startedAt < b.end);
+      const st = periodStats(bw, 0, 7, c);
+      buckets.push({ ...b, workouts: bw.length, sets: st.sets, volumeKg: st.volumeKg });
+    });
+  } else {
+    for (let m = 0; m < 12; m++) {
+      const p = monthPeriod(ref.year, m);
+      const bw = inP(p);
+      const st = periodStats(bw, 0, 30, c);
+      buckets.push({ ...p, workouts: bw.length, sets: st.sets, volumeKg: st.volumeKg });
+    }
+  }
+  const trainedWeeks = new Set(ws.map((w) => weekPeriod(w.startedAt).start));
+  const trainingDayStarts = [...new Set(ws.map((w) => new Date(w.startedAt).setHours(12, 0, 0, 0)))].sort((a, b) => a - b);
+  const gaps = trainingDayStarts.slice(1).map((t, i) => calendarDaysBetween(trainingDayStarts[i], t));
+
+  // --- Strength
+  const lifts = liftTrends(ws, prevWs, earlier, c);
+  const compared = lifts.filter((l) => l.pct !== undefined);
+  const strength = {
+    up: compared.filter((l) => l.pct! > STRENGTH_FLAT_PCT).length,
+    flat: compared.filter((l) => Math.abs(l.pct!) <= STRENGTH_FLAT_PCT).length,
+    down: compared.filter((l) => l.pct! < -STRENGTH_FLAT_PCT).length,
+    medianPct: median(compared.map((l) => l.pct!)),
+  };
+
+  // --- Rankings against every other month/year, and the recent-months baseline
+  const groups = groupPeriods(finished, ref.kind);
+  const all = [...groups.entries()].map(([key, gws]) => {
+    const r = parseRecapKey(key)!;
+    const p = recapPeriod(r);
+    const st = key === recapKey(ref) ? cur : periodStats(gws, prsInP(p).length, daysIn({ start: p.start, end: Math.min(p.end, Math.max(p.start, now)) }), c);
+    return { key, ref: r, stats: st, rates: key === recapKey(ref) ? curRates : rates(st) };
+  });
+  const rankings: Ranking[] = [];
+  if (cur.workouts > 0) {
+    // A period in progress only competes on rates: its totals aren't finished yet.
+    if (!partial) {
+      for (const k of RANKED_TOTALS) {
+        const v = cur[k];
+        if (!v) continue;
+        rankings.push({ metric: k, rank: 1 + all.filter((a) => a.stats[k] > v).length, of: all.length });
+      }
+    }
+    if (cur.workouts >= MIN_WORKOUTS_FOR_RATES || ref.kind === 'year') {
+      const pool = all.filter((a) => a.stats.workouts >= MIN_WORKOUTS_FOR_RATES || ref.kind === 'year');
+      for (const k of RANKED_RATES) {
+        const v = curRates[k];
+        if (v === undefined) continue;
+        rankings.push({ metric: k, rank: 1 + pool.filter((a) => (a.rates[k] ?? -Infinity) > v).length, of: pool.length });
+      }
+    }
+  }
+
+  let baseline: RecapData['baseline'];
+  if (ref.kind === 'month') {
+    const before = all
+      .filter((a) => recapPeriod(a.ref).start < full.start)
+      .sort((a, b) => recapPeriod(b.ref).start - recapPeriod(a.ref).start)
+      .slice(0, 6);
+    if (before.length >= 2) {
+      const avg = (xs: (number | undefined)[]) => {
+        const v = xs.filter((x): x is number => x !== undefined);
+        return v.length ? v.reduce((a, b) => a + b, 0) / v.length : undefined;
+      };
+      const r = Object.fromEntries(RATE_KEYS.map((k) => [k, avg(before.map((b) => b.rates[k]))])) as Rates;
+      const totals: Partial<Record<TotalKey, number>> = {};
+      if (!partial) for (const k of RANKED_TOTALS) totals[k] = avg(before.map((b) => b.stats[k]));
+      baseline = { months: before.length, rates: r, totals };
+    }
+  }
+
+  // --- Highlights: the most notable facts, best first
+  const scored: { score: number; h: Highlight; down?: boolean }[] = [];
+  const seen = new Set<MetricKey>();
+  for (const r of rankings) {
+    if (r.of < 3 || r.rank > 3 || (r.rank > 1 && r.of < 5)) continue;
+    const value = metricValue(cur, curRates, r.metric)!;
+    scored.push({ score: (r.rank === 1 ? 100 : r.rank === 2 ? 60 : 40) + Math.min(r.of, 24) + (RANKED_TOTALS.includes(r.metric as TotalKey) ? 5 : 0), h: { kind: 'rank', ...r, value } });
+  }
+  const HIGHLIGHT_METRICS: MetricKey[] = ['volumePerSession', 'kgPerRep', 'sessionsPerWeek', 'setsPerSession', 'kgPerMinute', 'volumeKg', 'workouts', 'sets'];
+  for (const k of HIGHLIGHT_METRICS) {
+    if (partial && RANKED_TOTALS.includes(k as TotalKey)) continue;
+    const value = metricValue(cur, curRates, k);
+    const pct = pctChange(value, metricValue(prev, prevRates, k));
+    if (value !== undefined && pct !== null && Math.abs(pct) >= 10 && prev.workouts >= 2) scored.push({ score: Math.min(Math.abs(pct), 80) / 2 + 10, h: { kind: 'vsPrev', metric: k, pct, value }, down: pct < 0 });
+    const avg = baseline && (k in baseline.rates ? baseline.rates[k as RateKey] : baseline.totals[k as TotalKey]);
+    const pa = pctChange(value, avg);
+    if (baseline && value !== undefined && avg !== undefined && pa !== null && Math.abs(pa) >= 15) scored.push({ score: Math.min(Math.abs(pa), 80) / 2 + 12, h: { kind: 'vsAvg', metric: k, pct: pa, value, avg, months: baseline.months }, down: pa < 0 });
+  }
+  if (compared.length >= 2 && strength.up > compared.length / 2) scored.push({ score: 50 + strength.up, h: { kind: 'stronger', up: strength.up, of: compared.length } });
+  const allTimeBests = lifts.filter((l) => l.allTimeBest).length;
+  if (allTimeBests >= 2) scored.push({ score: 45 + allTimeBests, h: { kind: 'allTimeBests', count: allTimeBests } });
+  if (weekStarts.length >= 3 && weekStarts.every((w) => trainedWeeks.has(w))) scored.push({ score: 48, h: { kind: 'everyWeek', weeks: weekStarts.length } });
+  if (newExercises.length >= 2 && earlier.length > 0) scored.push({ score: 20 + newExercises.length, h: { kind: 'newExercises', count: newExercises.length } });
+  scored.sort((a, b) => b.score - a.score);
+  const highlights: Highlight[] = [];
+  let downs = 0;
+  for (const s of scored) {
+    const metric = 'metric' in s.h ? s.h.metric : undefined;
+    if (metric && seen.has(metric)) continue;
+    if (s.down && downs >= 1) continue;
+    if (highlights.length >= 5) break;
+    if (metric) seen.add(metric);
+    if (s.down) downs++;
+    highlights.push(s.h);
+  }
+
   const topMuscleEntry = MUSCLES.map((m) => [m, mSets[m].total] as const).sort((a, b) => b[1] - a[1])[0];
   const topEx = argmax(exSets);
   const topGymEntry = gymCount.size > 1 ? argmax(gymCount) : undefined;
-  const favDay = argmax(days);
-  const favTime = argmax(times);
 
   const data: RecapData = {
     ref,
     period,
     partial,
-    ...cur,
+    prevPeriod,
+    cur,
+    prev,
+    curRates,
+    prevRates,
+    baseline,
+    rankings,
+    highlights,
+    workouts: cur.workouts,
+    totalTimeMs: cur.timeMs,
+    sets: cur.sets,
+    reps: cur.reps,
+    volumeKg: cur.volumeKg,
     change: { workouts: pctChange(cur.workouts, prev.workouts), volume: pctChange(cur.volumeKg, prev.volumeKg), sets: pctChange(cur.sets, prev.sets) },
     prCount: prsIn.length,
+    prsByKind,
+    prExercises: new Set(prsIn.map((p) => p.exerciseId)).size,
     biggestJump,
     heaviestSet,
+    newExercises,
+    lifts,
+    strength,
+    buckets,
+    weeksTrained: weekStarts.filter((s) => trainedWeeks.has(s)).length,
+    // The week in progress only counts once it's trained or over.
+    weeksTotal: weekStarts.filter((s) => trainedWeeks.has(s) || weekPeriod(s).end <= period.end).length,
+    longestWeekStreak: longestWeekStreak(ws, period, full.end),
+    longestBreakDays: gaps.length ? Math.max(...gaps) - 1 : undefined,
+    avgDaysBetween: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : undefined,
+    muscleSets: mSets,
+    prevMuscleSets: prevMSets,
+    weeks,
+    regions,
+    pushPull: ratio(regionSets(mSets, PUSH), regionSets(mSets, PULL)),
+    upperLower: ratio(regionSets(mSets, UPPER), regionSets(mSets, LOWER)),
+    underTarget,
+    overTarget,
+    repZones: repZones(ws, c),
+    prevRepZones: repZones(prevWs, c),
+    setTypes,
+    avgRpe: rpeSets ? rpeSum / rpeSets : undefined,
+    rpeSets,
     topExercise: topEx && { exerciseId: topEx[0], sets: topEx[1] },
     topMuscle: topMuscleEntry && topMuscleEntry[1] > 0 ? { muscle: topMuscleEntry[0], sets: topMuscleEntry[1] } : undefined,
-    favouriteDay: favDay?.[0],
-    favouriteTime: favTime?.[0],
-    longestWeekStreak: longestWeekStreak(ws, period),
+    favouriteDay: argmax(days)?.[0],
+    favouriteTime: argmax(times)?.[0],
+    usualStart: median(startMinutes),
+    longestSession,
     topGym: topGymEntry && { gymId: topGymEntry[0], name: ctx.gyms.find((g) => g.id === topGymEntry[0])?.name ?? 'Unknown gym', workouts: topGymEntry[1] },
-    muscleSets: mSets,
-    weeks: periodWeeks(period),
+    gymsUsed: gymCount.size,
   };
 
   if (ref.kind === 'year') {
-    data.monthlyVolume = Array.from({ length: 12 }, (_, m) => ({
-      month: m,
-      volumeKg: basics(inP(monthPeriod(ref.year, m)), trackingOf, cw).volumeKg,
-    }));
+    data.monthly = buckets.map((b, month) => ({ month, workouts: b.workouts, volumeKg: b.volumeKg, sets: b.sets }));
+    data.monthlyVolume = data.monthly.map(({ month, volumeKg }) => ({ month, volumeKg }));
+    const best = data.monthly.reduce<RecapData['bestMonth']>((a, m) => (m.volumeKg > (a?.volumeKg ?? 0) ? { month: m.month, volumeKg: m.volumeKg } : a), undefined);
+    data.bestMonth = best;
     const ranked = [...exSets.entries()].sort((a, b) => b[1] - a[1]);
     data.topExercises = ranked.slice(0, 5).map(([exerciseId, sets]) => ({ exerciseId, sets }));
-    const lifts = ranked.filter(([id]) => {
-      const t = trackingOf(id);
-      return t && hasLoadVolume(t);
-    }).slice(0, 3);
     const yearAgo = new Date(period.end);
     yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-    data.vsYearAgo = lifts.map(([id]) => {
-      const t = trackingOf(id)!;
-      const upTo = (end: number) => computeRecords(id, t, finished.filter((w) => w.startedAt < end), cw).bestE1RM;
-      return { exerciseId: id, now: upTo(period.end), then: upTo(yearAgo.getTime()) };
-    });
+    const nowBest = bestE1RMs(finished.filter((w) => w.startedAt < period.end), c);
+    const thenBest = bestE1RMs(finished.filter((w) => w.startedAt < yearAgo.getTime()), c);
+    data.vsYearAgo = ranked
+      .filter(([id]) => {
+        const t = trackingOf(id);
+        return t && hasLoadVolume(t) && nowBest.has(id);
+      })
+      .slice(0, 5)
+      .map(([id]) => ({ exerciseId: id, now: nowBest.get(id), then: thenBest.get(id) }));
   }
   return data;
 }
@@ -232,6 +770,33 @@ export function availableRecaps(workouts: Workout[]): { months: RecapRef[]; year
     months: [...months.values()].sort((a, b) => sortKey(b) - sortKey(a)),
     years: [...years.values()].sort((a, b) => b.year - a.year),
   };
+}
+
+/**
+ * One line per month for the Recaps list: workouts and volume, with the
+ * change in volume vs the month before (for the month in progress, vs the
+ * same days of the month before).
+ */
+export function monthSummaries(
+  workouts: Workout[],
+  trackingOf: (id: string) => TrackingType | undefined,
+  countWarmups: boolean,
+  now = Date.now(),
+): Map<string, { workouts: number; volumeKg: number; change: number | null; partial: boolean }> {
+  const c: Ctx = { trackingOf, cw: countWarmups };
+  const finished = workouts.filter((w) => w.finishedAt !== undefined);
+  const groups = groupPeriods(finished, 'month');
+  const out = new Map<string, { workouts: number; volumeKg: number; change: number | null; partial: boolean }>();
+  for (const [k, ws] of groups) {
+    const r = parseRecapKey(k)!;
+    const p = recapPeriod(r);
+    const partial = now < p.end;
+    const prev = prevPeriodOf(r, { start: p.start, end: Math.min(p.end, now) }, partial);
+    const s = periodStats(ws, 0, 30, c);
+    const ps = periodStats(finished.filter((w) => w.startedAt >= prev.start && w.startedAt < prev.end), 0, 30, c);
+    out.set(k, { workouts: s.workouts, volumeKg: s.volumeKg, change: ps.workouts ? pctChange(s.volumeKg, ps.volumeKg) : null, partial });
+  }
+  return out;
 }
 
 export interface DueRecap {

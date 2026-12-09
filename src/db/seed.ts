@@ -78,7 +78,7 @@ const LIBRARY: Record<BodyPart, Row[]> = {
     ['Overhead Triceps Extension (Cable)'], ['Triceps Extension (Machine)'], ['Triceps Kickback (Dumbbell)'],
     ['Close Grip Bench Press (Barbell)'], ['Triceps Dip', WB, 'Bodyweight'], ['Triceps Dip (Assisted)', AB],
     ['Bench Dip', R, 'Bodyweight'], ['Wrist Curl (Barbell)'], ['Reverse Wrist Curl (Barbell)'],
-    ['High Cable Curl (Cable)'], ['Preacher Curl (Cable)'], ['Reverse Curl (Cable)'], ['Triceps Pushdown (Cable - V Bar)'],
+    ['High Cable Curl (Cable)'], ['Lat Pulldown Bicep Curl - Close Grip (Cable)'], ['Preacher Curl (Cable)'], ['Reverse Curl (Cable)'], ['Triceps Pushdown (Cable - V Bar)'],
     ['Single Arm Triceps Pushdown (Cable)'], ['Triceps Kickback (Cable)'], ['Cross Body Triceps Extension (Cable)'],
     ['JM Press (Barbell)'], ['Drag Curl (Barbell)'], ['Zottman Curl (Dumbbell)'], ['Cross Body Hammer Curl (Dumbbell)'],
   ],

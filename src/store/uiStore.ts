@@ -30,6 +30,10 @@ interface UiState {
   prToast: (PRToastData & { id: number }) | null;
   showPRToast: (t: PRToastData) => void;
   dismissPRToast: () => void;
+
+  /** Workout whose "forgot to finish?" prompt was answered with Keep going (this session only). */
+  staleDismissedId: string | null;
+  dismissStale: (workoutId: string) => void;
 }
 
 let toastSeq = 0;
@@ -48,4 +52,7 @@ export const useUiStore = create<UiState>((set) => ({
   prToast: null,
   showPRToast: (t) => set({ prToast: { ...t, id: ++toastSeq } }),
   dismissPRToast: () => set({ prToast: null }),
+
+  staleDismissedId: null,
+  dismissStale: (staleDismissedId) => set({ staleDismissedId }),
 }));

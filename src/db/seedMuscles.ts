@@ -135,7 +135,7 @@ export const SEED_MUSCLES: Record<string, string> = {
   'Close Grip Bench Press (Barbell)': 'triceps_lateral, chest_mid | triceps_long, front_delts, chest_lower',
   'Triceps Dip': DIP_TRI, 'Triceps Dip (Assisted)': DIP_TRI, 'Bench Dip': 'triceps_lateral | triceps_long, front_delts, chest_lower',
   'Wrist Curl (Barbell)': 'forearms', 'Reverse Wrist Curl (Barbell)': 'forearms',
-  'High Cable Curl (Cable)': CURL_SHORT, 'Preacher Curl (Cable)': CURL_SHORT, 'Reverse Curl (Cable)': 'brachialis, forearms | biceps_long',
+  'High Cable Curl (Cable)': CURL_SHORT, 'Lat Pulldown Bicep Curl - Close Grip (Cable)': CURL_SHORT, 'Preacher Curl (Cable)': CURL_SHORT, 'Reverse Curl (Cable)': 'brachialis, forearms | biceps_long',
   'Triceps Pushdown (Cable - V Bar)': PUSHDOWN, 'Single Arm Triceps Pushdown (Cable)': PUSHDOWN, 'Triceps Kickback (Cable)': PUSHDOWN,
   'Cross Body Triceps Extension (Cable)': 'triceps_lateral, triceps_long', 'JM Press (Barbell)': 'triceps_lateral, triceps_long | chest_mid, front_delts',
   'Drag Curl (Barbell)': CURL_LONG, 'Zottman Curl (Dumbbell)': 'biceps_long, biceps_short, forearms | brachialis', 'Cross Body Hammer Curl (Dumbbell)': HAMMER,

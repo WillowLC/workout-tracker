@@ -437,5 +437,9 @@
   "pendulum-squat-machine": {
     "fedb": "Lying_Machine_Squat",
     "note": "a similar lying squat machine"
+  },
+  "lat-pulldown-bicep-curl-close-grip-cable": {
+    "fedb": "Lying_Close-Grip_Bar_Curl_On_High_Pulley",
+    "note": "the lying version"
   }
 }

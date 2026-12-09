@@ -2617,5 +2617,12 @@
   "secondaryMuscles": [],
   "source": "Lying_Machine_Squat",
   "note": "a similar lying squat machine"
+ },
+ "seed-lat-pulldown-bicep-curl-close-grip-cable": {
+  "images": 2,
+  "primaryMuscles": [],
+  "secondaryMuscles": [],
+  "source": "Lying_Close-Grip_Bar_Curl_On_High_Pulley",
+  "note": "the lying version"
  }
 }

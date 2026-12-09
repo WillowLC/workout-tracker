@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { workoutDurationMs } from '../domain/duration';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { comparisonPhrase, formatBigWeight, pickComparison, seededRng } from '../domain/volumeComparison';
 import { LifetimeLine } from '../components/VolumeComparisonLine';
@@ -39,7 +40,7 @@ export function HistoryScreen() {
           props: {
             name: w.name,
             date: formatDate(w.startedAt, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }),
-            duration: formatDuration((w.finishedAt ?? w.startedAt) - w.startedAt),
+            duration: formatDuration(workoutDurationMs(w)),
             volume: formatVolume(workoutVolume(w, trackingOf, settings.countWarmupsInStats), settings.unit),
             prCount: detectPRs(w, workouts, trackingOf, settings.countWarmupsInStats).size,
             gym: gyms.find((g) => g.id === w.gymId)?.name,

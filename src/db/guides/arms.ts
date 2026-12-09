@@ -195,6 +195,20 @@ export const armGuides: GuideMap = {
     ['Your upper arms stay still, as if resting on a shelf.', 'Can also be done one arm at a time from a single pulley.'],
     ['Letting the elbows drop as you curl.', 'Going too heavy so the shoulders take over.'],
   ),
+  'seed-lat-pulldown-bicep-curl-close-grip-cable': g(
+    [
+      'Attach a short straight bar or close-grip handle to the lat pulldown cable and sit with your thighs under the pads.',
+      'Take an underhand grip with your hands close together and straighten your arms up toward the pulley, elbows pointing forward.',
+      'Keeping your upper arms still, curl the handle down toward your forehead, squeezing your biceps.',
+      'Let your arms straighten slowly back up toward the pulley.',
+    ],
+    [
+      'Your upper arms stay fixed; only your forearms move.',
+      'With your arms raised in front, the short head works hardest at the squeeze.',
+      'Keep the weight light enough that your lats never help pull it down.',
+    ],
+    ['Pulling with your back so it turns into a pulldown.', 'Letting your elbows drift down or flare out as you curl.'],
+  ),
   'seed-preacher-curl-cable': variant(preacher, {
     setup: 'Put a preacher bench in front of a low pulley, attach a straight or EZ bar and sit with your upper arms flat on the pad.',
     cues: ['The cable keeps tension at the top where a free weight goes slack.'],

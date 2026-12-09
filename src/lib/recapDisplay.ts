@@ -1,15 +1,113 @@
 // Turn RecapData (numbers) into the pre-formatted RecapDisplay the cards render.
 import type { Exercise, Settings } from '../domain/types';
-import type { RecapData } from '../domain/recap';
-import { recapTitle } from '../domain/recap';
+import type { Highlight, MetricKey, RecapData, Region } from '../domain/recap';
+import { NEUTRAL_METRICS, metricValue, pctChange, recapTitle } from '../domain/recap';
 import { MUSCLE_LABELS, volumeLevels } from '../domain/muscles';
 import { WEEK_DAYS } from '../domain/templates';
 import { comparisonPhrase, formatBigWeight, formatComparison, pickComparison, seededRng } from '../domain/volumeComparison';
-import { formatDuration } from '../domain/units';
-import type { RecapDisplay } from '../components/RecapCards';
+import { formatDuration, toDisplayWeight } from '../domain/units';
+import type { CompareRow, RecapDisplay } from '../components/RecapCards';
 import { formatDate, formatKg, formatSet } from './format';
 
 const TIME_LABEL = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' } as const;
+
+type Unit = Settings['unit'];
+
+/** Short weight for tables: "8,450 kg", "110.9k kg", "1.24M kg". */
+export function compactWeight(kg: number, unit: Unit): string {
+  const v = toDisplayWeight(kg, unit);
+  if (v >= 1e6) return `${(v / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 })}M ${unit}`;
+  if (v >= 1e4) return `${(v / 1e3).toLocaleString('en-US', { maximumFractionDigits: 1 })}k ${unit}`;
+  return `${Math.round(v).toLocaleString('en-US')} ${unit}`;
+}
+
+const one = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+const int = (n: number) => Math.round(n).toLocaleString('en-US');
+
+interface MetricInfo {
+  label: string;
+  /** For rankings: "Most workouts", "Highest volume per session". */
+  most: string;
+  fmt: (v: number, unit: Unit) => string;
+}
+
+export const METRICS: Record<MetricKey, MetricInfo> = {
+  workouts: { label: 'Workouts', most: 'Most workouts', fmt: int },
+  trainingDays: { label: 'Training days', most: 'Most training days', fmt: int },
+  timeMs: { label: 'Time training', most: 'Most time training', fmt: (v) => formatDuration(v) },
+  sets: { label: 'Sets', most: 'Most sets', fmt: int },
+  reps: { label: 'Reps', most: 'Most reps', fmt: int },
+  volumeKg: { label: 'Volume', most: 'Highest volume', fmt: compactWeight },
+  prs: { label: 'PRs', most: 'Most PRs', fmt: int },
+  volumePerSession: { label: 'Volume', most: 'Highest volume per session', fmt: compactWeight },
+  setsPerSession: { label: 'Sets', most: 'Most sets per session', fmt: one },
+  repsPerSession: { label: 'Reps', most: 'Most reps per session', fmt: int },
+  minutesPerSession: { label: 'Duration', most: 'Longest sessions', fmt: (v) => `${Math.round(v)} min` },
+  exercisesPerSession: { label: 'Exercises', most: 'Most exercises per session', fmt: one },
+  sessionsPerWeek: { label: 'Workouts', most: 'Most workouts per week', fmt: one },
+  setsPerWeek: { label: 'Sets', most: 'Most sets per week', fmt: one },
+  volumePerWeek: { label: 'Volume', most: 'Highest volume per week', fmt: compactWeight },
+  repsPerSet: { label: 'Reps per set', most: 'Most reps per set', fmt: one },
+  kgPerRep: { label: 'Avg weight per rep', most: 'Heaviest average weight per rep', fmt: (v, u) => formatKg(v, u) },
+  kgPerMinute: { label: 'Volume per minute', most: 'Densest training', fmt: (v, u) => `${int(toDisplayWeight(v, u))} ${u}/min` },
+};
+
+/** Names used in sentences: "volume per session", "workouts per week". */
+const SENTENCE_NAME: Partial<Record<MetricKey, string>> = {
+  volumePerSession: 'Volume per session',
+  setsPerSession: 'Sets per session',
+  sessionsPerWeek: 'Workouts per week',
+  kgPerRep: 'Average weight per rep',
+  kgPerMinute: 'Volume per minute',
+  volumeKg: 'Volume',
+  workouts: 'Workouts',
+  sets: 'Sets',
+};
+
+const ordinal = (n: number) => {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+
+const monthLong = (m: number) => new Date(2000, m, 1).toLocaleDateString('en-US', { month: 'long' });
+const monthShort = (m: number) => new Date(2000, m, 1).toLocaleDateString('en-US', { month: 'short' });
+
+export function highlightText(h: Highlight, d: Pick<RecapData, 'ref'>, unit: Unit): { text: string; tone: 'up' | 'down' } {
+  const kind = d.ref.kind;
+  const prevName = kind === 'month' ? monthLong((d.ref.month! + 11) % 12) : String(d.ref.year - 1);
+  switch (h.kind) {
+    case 'rank': {
+      const m = METRICS[h.metric];
+      const value = m.fmt(h.value, unit);
+      if (h.rank === 1) return { text: `${m.most} of any ${kind}: ${value}`, tone: 'up' };
+      const most = m.most.replace(/^(Most|Highest|Heaviest|Longest|Densest)/, (w) => `${ordinal(h.rank)}-${w.toLowerCase()}`);
+      return { text: `${most} of your ${h.of} ${kind}s: ${value}`, tone: 'up' };
+    }
+    case 'vsPrev': {
+      const name = SENTENCE_NAME[h.metric] ?? METRICS[h.metric].label;
+      return { text: `${name} ${h.pct >= 0 ? 'up' : 'down'} ${Math.abs(Math.round(h.pct))}% on ${prevName}: ${METRICS[h.metric].fmt(h.value, unit)}`, tone: h.pct >= 0 ? 'up' : 'down' };
+    }
+    case 'vsAvg': {
+      const name = SENTENCE_NAME[h.metric] ?? METRICS[h.metric].label;
+      const f = METRICS[h.metric].fmt;
+      return {
+        text: `${name} ${Math.abs(Math.round(h.pct))}% ${h.pct >= 0 ? 'above' : 'below'} your ${h.months}-month average: ${f(h.value, unit)} vs ${f(h.avg, unit)}`,
+        tone: h.pct >= 0 ? 'up' : 'down',
+      };
+    }
+    case 'stronger':
+      return { text: `Stronger on ${h.up} of ${h.of} lifts than in ${prevName}`, tone: 'up' };
+    case 'allTimeBests':
+      return { text: `All-time best e1RM on ${h.count} lifts`, tone: 'up' };
+    case 'everyWeek':
+      return { text: `Trained every single week: ${h.weeks} of ${h.weeks}`, tone: 'up' };
+    case 'newExercises':
+      return { text: `Tried ${h.count} new exercises`, tone: 'up' };
+  }
+}
+
+const REGION_ORDER: Region[] = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
 
 export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, settings: Settings, now: number, lifetimeKg?: number): RecapDisplay {
   const unit = settings.unit;
@@ -18,41 +116,153 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
   const pick = pickComparison(d.volumeKg, [], seededRng(`recap-${key}`));
   const endShown = d.period.end - 1;
   const subtitle = d.ref.kind === 'month'
-    ? formatDate(d.period.start, { month: 'long', year: 'numeric' })
+    ? d.partial
+      ? `${formatDate(d.period.start, { day: 'numeric', month: 'long' })} – ${formatDate(endShown, { day: 'numeric', month: 'long', year: 'numeric' })}`
+      : formatDate(d.period.start, { month: 'long', year: 'numeric' })
     : `${formatDate(d.period.start, { day: 'numeric', month: 'short' })} – ${formatDate(endShown, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const curLabel = d.ref.kind === 'month' ? monthShort(d.ref.month!) : String(d.ref.year);
+  const prevLabel = d.ref.kind === 'month' ? monthShort((d.ref.month! + 11) % 12) : String(d.ref.year - 1);
+  const partialNote = d.partial
+    ? `So far, compared with the same ${d.ref.kind === 'month' ? 'days' : 'dates'} of ${d.ref.kind === 'month' ? monthLong((d.ref.month! + 11) % 12) : d.ref.year - 1}.`
+    : undefined;
 
+  const row = (k: MetricKey, label = METRICS[k].label): CompareRow => {
+    const cur = metricValue(d.cur, d.curRates, k);
+    const prev = metricValue(d.prev, d.prevRates, k);
+    return {
+      label,
+      value: cur === undefined ? '–' : METRICS[k].fmt(cur, unit),
+      prev: prev === undefined || d.prev.workouts === 0 ? '–' : METRICS[k].fmt(prev, unit),
+      change: pctChange(cur, prev),
+      neutral: NEUTRAL_METRICS.has(k),
+    };
+  };
+
+  // --- Strength
+  const lifts = d.lifts.slice(0, 6).map((l) => ({
+    name: name(l.exerciseId),
+    detail: `${l.sessions} session${l.sessions === 1 ? '' : 's'} · best ${formatSet(l.bestSet, 'weight_reps', unit)}`,
+    e1rm: l.e1rm !== undefined ? formatKg(l.e1rm, unit) : undefined,
+    before: l.before !== undefined ? formatKg(l.before, unit) : undefined,
+    pct: l.pct,
+    allTime: l.allTimeBest,
+  }));
+  const s = d.strength;
+  const comparedLifts = s.up + s.flat + s.down;
+
+  // --- Consistency
+  const bars = d.ref.kind === 'month'
+    ? d.buckets.map((b) => ({
+        label: `${new Date(b.start).getDate()}–${new Date(b.end - 1).getDate()}`,
+        value: b.workouts,
+        text: `${b.workouts}`,
+      }))
+    : d.buckets.map((b, m) => ({ label: new Date(2000, m, 1).toLocaleDateString('en-US', { month: 'narrow' }), value: b.workouts, text: `${b.workouts}` }));
+  const consistencyStats: { label: string; value: string }[] = [
+    { label: 'Weeks trained', value: `${d.weeksTrained} of ${d.weeksTotal}` },
+    { label: 'Longest streak', value: `${d.longestWeekStreak} week${d.longestWeekStreak === 1 ? '' : 's'}` },
+    { label: 'Training days', value: `${d.cur.trainingDays} of ${d.cur.days}` },
+  ];
+  if (d.avgDaysBetween !== undefined) consistencyStats.push({ label: 'Average gap', value: `${one(d.avgDaysBetween)} days` });
+  if (d.longestBreakDays !== undefined) consistencyStats.push({ label: 'Longest break', value: `${d.longestBreakDays} rest day${d.longestBreakDays === 1 ? '' : 's'}` });
+
+  // --- Balance
+  const ratioText = (r: number) => (r >= 1 ? `${one(r)} : 1` : `1 : ${one(1 / r)}`);
+  const ratios: { label: string; value: string; hint: string }[] = [];
+  if (d.pushPull !== undefined) ratios.push({ label: 'Push : pull', value: ratioText(d.pushPull), hint: 'Sets for pressing vs pulling muscles. About 1 : 1 keeps shoulders healthy.' });
+  if (d.upperLower !== undefined) ratios.push({ label: 'Upper : lower', value: ratioText(d.upperLower), hint: 'Upper-body sets vs leg sets.' });
+  const under = d.underTarget.slice(0, 4).map((u) => ({ name: MUSCLE_LABELS[u.muscle], value: `${one(u.perWeek)} of ${u.min} sets/week` }));
+  const over = d.overTarget.slice(0, 3).map((o) => ({ name: MUSCLE_LABELS[o.muscle], value: `${one(o.perWeek)} sets/week, max ${o.max}` }));
+
+  // --- Effort
+  const zoneTotal = d.repZones.heavy + d.repZones.moderate + d.repZones.light;
+  const prevZoneTotal = d.prevRepZones.heavy + d.prevRepZones.moderate + d.prevRepZones.light;
+  const zone = (k: 'heavy' | 'moderate' | 'light', label: string, hint: string) => ({
+    label,
+    hint,
+    share: zoneTotal ? d.repZones[k] / zoneTotal : 0,
+    prevShare: prevZoneTotal ? d.prevRepZones[k] / prevZoneTotal : undefined,
+  });
+  const effortStats: { label: string; value: string }[] = [
+    { label: 'Failure sets', value: String(d.setTypes.failure) },
+    { label: 'Drop sets', value: String(d.setTypes.drop) },
+    { label: 'Warm-up sets', value: String(d.setTypes.warmup) },
+  ];
+  if (d.avgRpe !== undefined) effortStats.push({ label: 'Average RPE', value: `${one(d.avgRpe)} (${d.rpeSets} sets)` });
+
+  // --- Habits
   const favourites: RecapDisplay['favourites'] = [];
   if (d.topExercise) favourites.push({ label: 'Most-trained exercise', value: `${name(d.topExercise.exerciseId)} · ${d.topExercise.sets} sets` });
-  if (d.topMuscle) favourites.push({ label: 'Most-trained muscle', value: `${MUSCLE_LABELS[d.topMuscle.muscle]} · ${Math.round(d.topMuscle.sets * 10) / 10} sets` });
+  if (d.topMuscle) favourites.push({ label: 'Most-trained muscle', value: `${MUSCLE_LABELS[d.topMuscle.muscle]} · ${one(d.topMuscle.sets)} sets` });
   if (d.favouriteDay !== undefined) favourites.push({ label: 'Favourite day', value: WEEK_DAYS[d.favouriteDay] });
-  if (d.favouriteTime) favourites.push({ label: 'Favourite time', value: TIME_LABEL[d.favouriteTime] });
-  favourites.push({ label: 'Longest streak', value: `${d.longestWeekStreak} week${d.longestWeekStreak === 1 ? '' : 's'} in a row` });
-  if (d.topGym) favourites.push({ label: 'Top gym', value: `${d.topGym.name} · ${d.topGym.workouts} workouts` });
+  if (d.favouriteTime) {
+    const at = d.usualStart !== undefined ? ` · usually around ${new Date(2000, 0, 1, Math.floor(d.usualStart / 60), Math.round((d.usualStart % 60) / 5) * 5).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : '';
+    favourites.push({ label: 'Favourite time', value: `${TIME_LABEL[d.favouriteTime]}${at}` });
+  }
+  if (d.longestSession && d.workouts > 1) favourites.push({ label: 'Longest session', value: formatDuration(d.longestSession.ms) });
+  if (d.topGym) favourites.push({ label: 'Top gym', value: `${d.topGym.name} · ${d.topGym.workouts} of ${d.workouts} workouts` });
 
   const display: RecapDisplay = {
     title: recapTitle(d.ref, now),
     subtitle,
+    partialNote,
+    curLabel,
+    prevLabel,
     headline: [
       { label: 'Workouts', value: String(d.workouts), change: d.change.workouts },
-      { label: 'Time training', value: formatDuration(d.totalTimeMs) },
+      { label: 'Time training', value: formatDuration(d.totalTimeMs), change: pctChange(d.cur.timeMs, d.prev.timeMs) },
+      { label: 'Volume', value: compactWeight(d.volumeKg, unit), change: d.change.volume },
+      { label: 'Volume per session', value: d.curRates.volumePerSession !== undefined ? compactWeight(d.curRates.volumePerSession, unit) : '–', change: pctChange(d.curRates.volumePerSession, d.prevRates.volumePerSession) },
     ],
-    totals: [
-      { label: 'Volume', value: formatBigWeight(d.volumeKg, unit), change: d.change.volume },
-      { label: 'Sets', value: d.sets.toLocaleString('en-US'), change: d.change.sets },
-      { label: 'Reps', value: d.reps.toLocaleString('en-US') },
-      { label: 'New PRs', value: String(d.prCount) },
-    ],
+    highlights: d.highlights.map((h) => highlightText(h, d, unit)),
+    perSession: (['volumePerSession', 'setsPerSession', 'repsPerSession', 'exercisesPerSession', 'minutesPerSession'] as MetricKey[]).map((k) => row(k)),
+    perWeek: (['sessionsPerWeek', 'setsPerWeek', 'volumePerWeek'] as MetricKey[]).map((k) => row(k)),
+    perSet: [row('repsPerSet'), row('kgPerRep'), row('kgPerMinute')],
+    totals: (['workouts', 'trainingDays', 'timeMs', 'volumeKg', 'sets', 'reps', 'prs'] as MetricKey[]).map((k) => row(k)),
+    baselineNote: d.baseline
+      ? `Your ${d.baseline.months}-month average: ${METRICS.volumePerSession.fmt(d.baseline.rates.volumePerSession ?? 0, unit)} per session, ${one(d.baseline.rates.sessionsPerWeek ?? 0)} workouts per week.`
+      : undefined,
     comparison: pick && { volume: formatBigWeight(d.volumeKg, unit), text: formatComparison(pick) },
+    strength: {
+      counts: comparedLifts ? { up: s.up, flat: s.flat, down: s.down } : undefined,
+      median: s.medianPct,
+      lifts,
+    },
     prCount: d.prCount,
+    records: {
+      prevPrCount: d.prev.workouts ? d.prev.prs : undefined,
+      byKind: [
+        { label: 'Best set', value: String(d.prsByKind.weight) },
+        { label: 'e1RM', value: String(d.prsByKind.e1rm) },
+        { label: 'Session volume', value: String(d.prsByKind.volume) },
+      ],
+      prExercises: d.prExercises,
+      newExercises: d.newExercises.map(name),
+    },
     biggestJump: d.biggestJump && { exercise: name(d.biggestJump.exerciseId), from: formatKg(d.biggestJump.from, unit), to: formatKg(d.biggestJump.to, unit), pct: d.biggestJump.pct },
     heaviest: d.heaviestSet && { exercise: name(d.heaviestSet.exerciseId), set: formatSet(d.heaviestSet.set, 'weight_reps', unit) },
+    consistency: { barsLabel: d.ref.kind === 'month' ? 'Workouts per week' : 'Workouts per month', bars, stats: consistencyStats },
+    balance: {
+      regions: REGION_ORDER.map((r) => {
+        const x = d.regions.find((g) => g.region === r)!;
+        return { label: r, share: x.share, sets: one(x.sets), delta: x.prevShare !== undefined && d.prev.workouts ? (x.share - x.prevShare) * 100 : undefined };
+      }),
+      ratios,
+      under,
+      over,
+    },
+    effort: {
+      zones: zoneTotal ? [zone('heavy', 'Heavy', '1–5 reps'), zone('moderate', 'Moderate', '6–12 reps'), zone('light', 'Light', '13+ reps')] : [],
+      stats: effortStats,
+    },
     favourites,
     muscleLevels: volumeLevels(d.muscleSets, d.weeks, settings),
   };
   if (d.ref.kind === 'year') {
     const life = lifetimeKg ? pickComparison(lifetimeKg, [], seededRng('lifetime')) : undefined;
     display.year = {
-      monthly: (d.monthlyVolume ?? []).map((m) => ({ label: new Date(2000, m.month, 1).toLocaleDateString('en-US', { month: 'narrow' }), value: m.volumeKg, text: formatBigWeight(m.volumeKg, unit) })),
+      monthly: (d.monthly ?? []).map((m) => ({ label: new Date(2000, m.month, 1).toLocaleDateString('en-US', { month: 'narrow' }), value: m.volumeKg, text: formatBigWeight(m.volumeKg, unit), workouts: m.workouts })),
+      bestMonth: d.bestMonth && d.bestMonth.volumeKg > 0 ? `${monthLong(d.bestMonth.month)} · ${compactWeight(d.bestMonth.volumeKg, unit)}` : undefined,
       topExercises: (d.topExercises ?? []).map((e) => ({ name: name(e.exerciseId), sets: e.sets })),
       prTotal: d.prCount,
       vsYearAgo: (d.vsYearAgo ?? []).filter((v) => v.now !== undefined).map((v) => ({

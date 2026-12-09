@@ -23,6 +23,7 @@ import { GymsScreen } from './screens/GymsScreen';
 import { RecapScreen, RecapsScreen } from './screens/RecapsScreen';
 import { TrophiesScreen } from './screens/TrophiesScreen';
 import { EmptyState, Button } from './components/ui';
+import { staleWorkout } from './domain/duration';
 
 function Layout() {
   const location = useLocation();
@@ -61,7 +62,7 @@ function Layout() {
         {prToast && <PRToast key={prToast.id} exercise={prToast.exercise} lines={prToast.lines} onDismiss={dismissPRToast} />}
         {toast && <ToastView key={toast.id} message={toast.message} onUndo={toast.undo && (() => { toast.undo!(); dismissToast(); })} onDismiss={dismissToast} />}
         {active && !fullScreen && (
-          <ResumeBar name={active.name} elapsed={formatClock((now - active.startedAt) / 1000)} onClick={() => navigate('/workout')} />
+          <ResumeBar name={active.name} elapsed={formatClock((now - active.startedAt) / 1000)} stale={!!staleWorkout(active, now)} onClick={() => navigate('/workout')} />
         )}
       </div>
       {!fullScreen && <TabBar />}

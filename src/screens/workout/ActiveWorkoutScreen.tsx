@@ -3,9 +3,11 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/appStore';
 import { useUiStore } from '../../store/uiStore';
 import { usePwaStore } from '../../store/pwaStore';
-import { finalizeWorkout, pendingSetsWithValues } from '../../domain/workoutOps';
-import { workoutVolume } from '../../domain/records';
-import { pickComparison } from '../../domain/volumeComparison';
+import { pendingSetsWithValues } from '../../domain/workoutOps';
+import { staleWorkout } from '../../domain/duration';
+import { calendarDaysBetween } from '../../domain/muscles';
+import { formatDuration } from '../../domain/units';
+import { formatDate } from '../../lib/format';
 import { GymMenu } from '../../components/GymSelector';
 import { AddGymSheet } from '../GymsScreen';
 import { workoutMatchesTemplate } from '../../domain/templates';
@@ -14,6 +16,7 @@ import { useNow } from '../../lib/useNow';
 import { ConfirmDialog, Sheet } from '../../components/ui';
 import { WorkoutEditor } from './WorkoutEditor';
 import { useWorkoutContext } from './useExerciseContext';
+import { useFinishWorkout } from './useFinishWorkout';
 import { IconChevronDown, IconPin } from '../../components/icons';
 
 export function ActiveWorkoutScreen() {
@@ -23,15 +26,13 @@ export function ActiveWorkoutScreen() {
   const settings = useAppStore((s) => s.settings);
   const templates = useAppStore((s) => s.templates);
   const updateActive = useAppStore((s) => s.updateActive);
-  const finishActive = useAppStore((s) => s.finishActive);
   const cancelActive = useAppStore((s) => s.cancelActive);
   const nextInspiration = useAppStore((s) => s.nextInspiration);
   const gyms = useAppStore((s) => s.gyms);
   const setCurrentGym = useAppStore((s) => s.setCurrentGym);
-  const recentComparisons = useAppStore((s) => s.meta.recentComparisons);
-  const noteComparison = useAppStore((s) => s.noteComparison);
   const [gymSheet, setGymSheet] = useState<'pick' | 'add' | null>(null);
-  const { setSummary, setHighlight } = useUiStore();
+  const { setSummary, setHighlight, staleDismissedId, dismissStale } = useUiStore();
+  const finishWorkout = useFinishWorkout();
   const now = useNow(1000);
   const [dialog, setDialog] = useState<'pending' | 'empty' | 'cancel' | null>(null);
 
@@ -40,22 +41,25 @@ export function ActiveWorkoutScreen() {
   const ctx = useWorkoutContext(active ?? { id: '', name: '', startedAt: 0, exercises: [] }, history, settings, template);
 
   if (!active) return <Navigate to="/" replace />;
+  // Left open for hours (e.g. overnight): offer to finish it when the last set was done.
+  const stale = staleDismissedId === active.id ? undefined : staleWorkout(active, now);
+  const clock = (ts: number) => new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const dayWord = (ts: number) => {
+    const days = calendarDaysBetween(ts, now);
+    return days === 0 ? 'today' : days === 1 ? 'yesterday' : formatDate(ts, { weekday: 'long' });
+  };
+  const when = (ts: number) => `${dayWord(ts)} at ${clock(ts)}`;
   const gymName = gyms.find((g) => g.id === active.gymId)?.name;
 
-  const complete = async (mode: 'complete' | 'discard') => {
+  const complete = async (mode: 'complete' | 'discard', at = Date.now()) => {
     setDialog(null);
-    const finalized = finalizeWorkout(active, mode, ctx.trackingOf, (_we, setId) => ctx.rows.get(setId)?.placeholder, Date.now());
-    if (finalized.exercises.length === 0) {
+    setHighlight(null);
+    const finished = await finishWorkout(active, { mode, at, placeholderOf: (_we, setId) => ctx.rows.get(setId)?.placeholder });
+    if (!finished) {
       setDialog('empty');
       return;
     }
-    // Pick the silly volume comparison once and store it, so it never changes when re-opened.
-    const pick = pickComparison(workoutVolume(finalized, ctx.trackingOf, settings.countWarmupsInStats), recentComparisons);
-    const finished = pick ? { ...finalized, volumeComparisonId: pick.item.id } : finalized;
-    if (pick) void noteComparison(pick.item.id);
     const templateChanged = !!template && !workoutMatchesTemplate(finished, template);
-    setHighlight(null);
-    await finishActive(finished);
     setSummary({ workout: finished, templateChanged, inspiration: nextInspiration() });
     navigate('/workout/summary', { replace: true });
   };
@@ -102,6 +106,19 @@ export function ActiveWorkoutScreen() {
       </Sheet>
       <AddGymSheet open={gymSheet === 'add'} onClose={() => setGymSheet(null)} makeCurrent onAdded={(g) => updateActive((w) => ({ ...w, gymId: g.id }))} />
 
+      <ConfirmDialog
+        open={!!stale && dialog === null && !gymSheet}
+        title="Forgot to finish?"
+        message={stale && (stale.lastActivityAt !== undefined
+          ? <>“{active.name}” started {when(active.startedAt)}. Your last set was checked off {when(stale.lastActivityAt)}, {formatDuration(stale.idleMs)} ago. Finish it then, so your stats show the real length?</>
+          : <>“{active.name}” started {when(active.startedAt)} ({formatDuration(stale.idleMs)} ago) and has no checked-off sets.</>)}
+        onClose={() => dismissStale(active.id)}
+        cancelLabel="Keep going"
+        actions={[
+          ...(stale?.finishAt !== undefined ? [{ label: `Finish ${when(stale.finishAt)}`, variant: 'primary' as const, onClick: () => void complete('discard', stale.finishAt) }] : []),
+          { label: 'Discard workout', variant: 'danger' as const, onClick: () => { dismissStale(active.id); setDialog('cancel'); } },
+        ]}
+      />
       <ConfirmDialog
         open={dialog === 'pending'}
         title="Unfinished sets"

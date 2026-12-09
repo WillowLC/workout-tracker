@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { workoutDurationMs } from '../../domain/duration';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/appStore';
 import { useUiStore } from '../../store/uiStore';
@@ -56,7 +57,7 @@ export function SummaryScreen() {
         <WorkoutSummary
           name={w.name}
           date={formatDateTime(w.startedAt)}
-          duration={formatDuration((w.finishedAt ?? w.startedAt) - w.startedAt)}
+          duration={formatDuration(workoutDurationMs(w))}
           volume={formatVolume(volumeKg, settings.unit)}
           comparison={pick && <VolumeComparisonLine volume={formatVolume(volumeKg, settings.unit)} comparison={formatComparison(pick)} className="text-center" />}
           sets={completedSetCount(w, settings.countWarmupsInStats)}

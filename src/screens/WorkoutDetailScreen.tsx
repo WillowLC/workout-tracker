@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { workoutDurationMs } from '../domain/duration';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { Workout } from '../domain/types';
 import { useAppStore } from '../store/appStore';
@@ -73,7 +74,7 @@ export function WorkoutDetailScreen() {
       <PageHeader title={w.name} left={<Button variant="ghost" aria-label="Back" onClick={() => navigate('/history')}><IconChevronLeft size={20} /></Button>} right={<Button size="sm" onClick={() => navigate(`/history/${w.id}/edit`)}>Edit</Button>} />
       <main className="px-4 flex flex-col gap-3 max-w-2xl mx-auto">
         <p className="text-sm text-muted">
-          {formatDateTime(w.startedAt)} · {formatDuration((w.finishedAt ?? w.startedAt) - w.startedAt)} · {formatVolume(workoutVolume(w, trackingOf, settings.countWarmupsInStats), settings.unit)} · {completedSetCount(w, settings.countWarmupsInStats)} sets
+          {formatDateTime(w.startedAt)} · {formatDuration(workoutDurationMs(w))} · {formatVolume(workoutVolume(w, trackingOf, settings.countWarmupsInStats), settings.unit)} · {completedSetCount(w, settings.countWarmupsInStats)} sets
           {prs.size > 0 && ` · ${prs.size} PRs`}
         </p>
         {gym && <p className="text-sm text-muted inline-flex items-center gap-1"><IconPin size={14} />{gym.name}</p>}
@@ -111,7 +112,7 @@ export function EditWorkoutScreen() {
   const { workouts, templates, saveWorkout } = useAppStore();
   const original = workouts.find((x) => x.id === id);
   const [draft, setDraft] = useState<Workout | undefined>(() => (original ? structuredClone(original) : undefined));
-  const [durationMin, setDurationMin] = useState(() => (original ? String(Math.round(((original.finishedAt ?? original.startedAt) - original.startedAt) / 60000)) : ''));
+  const [durationMin, setDurationMin] = useState(() => (original ? String(Math.round(workoutDurationMs(original) / 60000)) : ''));
   if (!draft || !original) return <EmptyState title="Workout not found" />;
   const template = templates.find((t) => t.id === draft.templateId);
 

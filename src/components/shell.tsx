@@ -32,11 +32,11 @@ export function TabBar() {
 }
 
 /** Collapsed mini-bar for an in-progress workout, shown on every tab. */
-export function ResumeBar({ name, elapsed, onClick }: { name: string; elapsed: string; onClick: () => void }) {
+export function ResumeBar({ name, elapsed, onClick, stale = false }: { name: string; elapsed: string; onClick: () => void; stale?: boolean }) {
   return (
     <button type="button" onClick={onClick} className="w-full bg-accent text-accent-contrast rounded-lg px-4 py-2 flex items-center gap-3 shadow-lg text-left">
       <span className="flex-1 min-w-0">
-        <span className="block text-xs opacity-70">Workout in progress</span>
+        <span className={`block text-xs ${stale ? 'font-semibold' : 'opacity-70'}`}>{stale ? 'Left open? Tap to finish it' : 'Workout in progress'}</span>
         <span className="block font-semibold truncate">{name}</span>
       </span>
       <span className="tabular font-semibold">{elapsed}</span>

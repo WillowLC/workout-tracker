@@ -401,7 +401,10 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
   };
 
   // --- Strength
-  const lifts = d.lifts.slice(0, 6).map((l) => {
+  const s = d.strength;
+  const comparedLifts = s.up + s.flat + s.down;
+  // Fresh starts take more room per lift: five fit the card.
+  const lifts = d.lifts.slice(0, comparedLifts ? 6 : 5).map((l) => {
     const t = tracking(l.exerciseId);
     const sessions = `${l.sessions} session${l.sessions === 1 ? '' : 's'}`;
     // Nothing to compare with: show what was actually lifted the first time, not an estimate.
@@ -428,8 +431,6 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
       allTime: l.allTimeBest,
     };
   });
-  const s = d.strength;
-  const comparedLifts = s.up + s.flat + s.down;
 
   // --- Consistency
   const bars = d.ref.kind === 'month'
@@ -589,10 +590,6 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
   if (d.ref.kind === 'year') {
     const life = lifetimeKg ? pickComparison(lifetimeKg, [], seededRng('lifetime')) : undefined;
     display.year = {
-      monthly: (d.monthly ?? []).map((m) => ({ label: new Date(2000, m.month, 1).toLocaleDateString('en-US', { month: 'narrow' }), value: m.volumeKg, text: formatBigWeight(m.volumeKg, unit), workouts: m.workouts })),
-      bestMonth: d.bestMonth && d.bestMonth.volumeKg > 0 ? `${monthLong(d.bestMonth.month)} · ${compactWeight(d.bestMonth.volumeKg, unit)}` : undefined,
-      topExercises: (d.topExercises ?? []).map((e) => ({ name: name(e.exerciseId), sets: e.sets })),
-      prTotal: d.prCount,
       vsYearAgo: (d.vsYearAgo ?? []).filter((v) => v.now !== undefined).map((v) => ({
         name: name(v.exerciseId),
         now: formatKg(v.now!, unit),

@@ -130,10 +130,6 @@ export interface RecapDisplay {
   /** 12 months ending with this period. */
   trends?: { months: string[]; lifts: LiftTrendView[]; muscles: MuscleTrendView[] };
   year?: {
-    monthly: { label: string; value: number; text: string; workouts?: number }[];
-    bestMonth?: string;
-    topExercises: { name: string; sets: number }[];
-    prTotal: number;
     vsYearAgo: { name: string; now: string; then?: string; pct?: number }[];
     lifetime?: { volume: string; text: string };
   };
@@ -627,18 +623,6 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
 
   if (d.year) {
     const y = d.year;
-    add('year', 'Month by month', (
-      <>
-        <Heading>{y.bestMonth ? <>Peak month: <span className="text-accent">{y.bestMonth.split(' · ')[0]}</span></> : 'Month by month'}</Heading>
-        <div>
-          <Label>Volume</Label>
-          <Bars label="Volume by month" height="h-36" bars={y.monthly.map((m) => ({ ...m, sub: m.workouts ? String(m.workouts) : '' }))} />
-          <p className="text-[11px] text-muted mt-1">Numbers above the bars: workouts.</p>
-        </div>
-        {y.bestMonth && <p className="text-sm">Best month: <b><Magnitude text={y.bestMonth} /></b></p>}
-        <p className="text-sm"><b className="tabular">{y.prTotal}</b> PRs this year</p>
-      </>
-    ), 'ember');
     add('vs', 'You vs a year ago', (
       <>
         <Heading>You vs you, a year ago</Heading>
@@ -677,7 +661,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
     <>
       <Heading>Where the work went</Heading>
       <div className="wrap-map flex flex-col gap-3">
-        <MuscleMap levels={d.muscleLevels} height={poster ? 260 : 330} />
+        <MuscleMap levels={d.muscleLevels} height={poster ? 260 : 330} gap={poster ? -24 : -36} />
         <HeatLegend labels={VOLUME_LEGEND} />
       </div>
       <p className="text-xs text-muted text-center">Average weekly sets vs your target.</p>

@@ -109,9 +109,6 @@ const yearMock: RecapDisplay = {
   title: 'Your 2026 in lifting',
   subtitle: '1 Jan – 31 Dec 2026',
   year: {
-    monthly: 'JFMAMJJASOND'.split('').map((label, i) => ({ label, value: 60 + ((i * 37) % 50), text: `${60 + ((i * 37) % 50)} t` })),
-    topExercises: [{ name: 'Bench Press (Barbell)', sets: 412 }, { name: 'Squat (Barbell)', sets: 380 }, { name: 'Lat Pulldown (Cable)', sets: 301 }, { name: 'Deadlift (Barbell)', sets: 188 }, { name: 'Leg Press', sets: 170 }],
-    prTotal: 112,
     vsYearAgo: [{ name: 'Bench Press (Barbell)', now: '106.7 kg', then: '88.3 kg', pct: 20.8 }, { name: 'Squat (Barbell)', now: '133.3 kg', then: '110 kg', pct: 21.2 }, { name: 'Deadlift (Barbell)', now: '163.3 kg' }],
     lifetime: { volume: '1.2 million kg', text: '3 Space Stations' },
   },

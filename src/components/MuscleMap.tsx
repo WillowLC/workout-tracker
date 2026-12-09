@@ -107,6 +107,8 @@ export interface MuscleMapProps {
   height?: number;
   /** Per-muscle text for the accessible label, e.g. "12 sets". */
   describe?: (m: Muscle) => string;
+  /** Space between the front and back figures in px (default 24); negative overlaps the empty edges of their frames. */
+  gap?: number;
 }
 
 function Figure({ side, shapes, detail, p }: { side: 'front' | 'back'; shapes: Shape[]; detail: string[]; p: MuscleMapProps }) {
@@ -115,7 +117,11 @@ function Figure({ side, shapes, detail, p }: { side: 'front' | 'back'; shapes: S
   const shade = `mm-shade-${uid}`;
   const body = `mm-body-${uid}`;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} height={h} width={(h * W) / H} role="group" aria-label={`Muscle map, ${side}`} data-view={side} className="shrink-0 overflow-visible">
+    <svg
+      viewBox={`0 0 ${W} ${H}`} height={h} width={(h * W) / H} role="group" aria-label={`Muscle map, ${side}`} data-view={side} className="shrink-0 overflow-visible"
+      // A negative gap pulls the back figure over the empty edges of the front one's frame.
+      style={side === 'back' && (p.view ?? 'both') === 'both' && (p.gap ?? 0) < 0 ? { marginLeft: p.gap } : undefined}
+    >
       <defs>
         {/* Light from the upper left: gives the flat shapes some volume. */}
         <linearGradient id={shade} x1="0" y1="0" x2="1" y2="0.35">
@@ -169,7 +175,7 @@ function Figure({ side, shapes, detail, p }: { side: 'front' | 'back'; shapes: S
 export function MuscleMap(p: MuscleMapProps) {
   const view = p.view ?? 'both';
   return (
-    <div className="flex justify-center gap-6">
+    <div className="flex justify-center" style={{ gap: Math.max(0, p.gap ?? 24) }}>
       {view !== 'back' && <Figure side="front" shapes={FRONT} detail={FRONT_DETAIL} p={p} />}
       {view !== 'front' && <Figure side="back" shapes={BACK} detail={BACK_DETAIL} p={p} />}
     </div>

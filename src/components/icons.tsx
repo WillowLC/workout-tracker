@@ -72,6 +72,14 @@ export const IconWeight = (p: IconProps) => (
   </Icon>
 );
 
+/** Intensity: gauge */
+export const IconGauge = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 17a8 8 0 1 1 16 0M12 17l4-5.5" />
+    <circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none" />
+  </Icon>
+);
+
 /** Personal record: trophy */
 export const IconTrophy = (p: IconProps) => (
   <Icon {...p}>

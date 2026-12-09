@@ -87,7 +87,7 @@ export const INSPIRATIONS: Inspiration[] = [
   f('Resistance training loads your bones too, and can increase bone mineral density over time.'),
   f('Muscle protein synthesis stays elevated for up to about 48 hours after a resistance training session.'),
   f('Muscles grow while you recover, not during the workout. Training is the signal; rest is when the building happens.'),
-  f('Jim estimates your 1RM with the Epley formula, which strength coach Boyd Epley published in 1985.'),
+  f('Jim estimates your 1RM with the Epley formula, which strength coach Boyd Epley published in 1985. Above 12 reps it switches to the gentler Mayhew curve from 1992.'),
   f('Eugen Sandow, the “father of modern bodybuilding”, held the first major bodybuilding contest at London’s Royal Albert Hall in 1901.'),
   f('Lee Haney and Ronnie Coleman share the record for most Mr. Olympia titles: eight each.'),
   f('Arnold Schwarzenegger won the Mr. Olympia title seven times.'),

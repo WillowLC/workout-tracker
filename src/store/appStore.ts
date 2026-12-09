@@ -4,13 +4,13 @@ import { create } from 'zustand';
 import type { DayNote, Exercise, FolderInfo, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
 import { DEFAULT_SETTINGS } from '../domain/types';
 import * as repo from '../db/repo';
-import { buildPRHistory, workoutPRRecords } from '../domain/prs';
+import { buildPRHistory, PR_HISTORY_VERSION, workoutPRRecords } from '../domain/prs';
 import { defaultWeightSteps, migrateSettings } from '../domain/weightSteps';
 import { generateDemoData } from '../domain/demo';
 import { PLATEAU_SNOOZE_DAYS } from '../domain/plateau';
 import { DAY_MS } from '../domain/muscles';
 import { createEmptyWorkout, repeatWorkout, workoutFromTemplate } from '../domain/workoutOps';
-import { mergeById, type Backup } from '../domain/backup';
+import { mergeAppState, mergeById, type Backup, type BackupAppState } from '../domain/backup';
 import { newId } from '../domain/ids';
 import { lbToKg } from '../domain/units';
 import { RECENT_COMPARISONS_KEPT } from '../domain/volumeComparison';
@@ -63,6 +63,8 @@ interface AppState {
   // History
   saveWorkout: (w: Workout) => Promise<void>;
   deleteWorkout: (id: string) => Promise<Workout | undefined>;
+  /** Set or clear how hard a finished workout felt (1-10). Records don't depend on it, so nothing is rebuilt. */
+  rateWorkout: (id: string, intensity: number | undefined) => Promise<void>;
 
   // Templates
   saveTemplate: (t: Template) => Promise<void>;
@@ -150,6 +152,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       personalRecords: data.personalRecords,
       meta: { lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed },
     });
+    // The PR rules changed since the table was built: replay history once.
+    if (((await repo.getMeta<number>('prHistoryVersion')) ?? 1) < PR_HISTORY_VERSION) {
+      await get().rebuildPRs();
+      await repo.setMeta('prHistoryVersion', PR_HISTORY_VERSION);
+    }
   },
 
   startWorkout: (from) => {
@@ -196,6 +203,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => ({ workouts: [...s.workouts.filter((x) => x.id !== w.id), w] }));
     await repo.putWorkout(w);
     await get().rebuildPRs();
+  },
+
+  rateWorkout: async (id, intensity) => {
+    const w = get().workouts.find((x) => x.id === id);
+    if (!w) return;
+    const next: Workout = { ...w, intensity };
+    if (intensity === undefined) delete next.intensity;
+    set((s) => ({ workouts: s.workouts.map((x) => (x.id === id ? next : x)) }));
+    await repo.putWorkout(next);
   },
 
   deleteWorkout: async (id) => {
@@ -336,11 +352,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   importBackup: async (b, mode) => {
+    const saveAppState = (a: BackupAppState) => Promise.all(Object.entries(a).map(([k, v]) => repo.setMeta(k as repo.MetaKey, v)));
     if (mode === 'replace') {
       await repo.replaceAllData(b);
       if (b.settings) await repo.saveSettings(migrateSettings({ ...DEFAULT_SETTINGS, ...b.settings }));
       await repo.setMeta('folders', b.folders ?? []);
       await repo.setMeta('dayNotes', b.dayNotes ?? []);
+      if (b.appState) await saveAppState(b.appState);
+      // Everything restored is as safe as the file it came from: no "back up your data" nag straight away.
+      if (Number.isFinite(b.exportedAt)) await repo.setMeta('lastBackupAt', Math.max(get().meta.lastBackupAt ?? 0, b.exportedAt));
       await get().init();
       await get().rebuildPRs();
       return { added: b.workouts.length + b.templates.length + b.exercises.length, skipped: 0 };
@@ -355,6 +375,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (newFolders.length) await repo.setMeta('folders', [...s.folders, ...newFolders]);
     const notes = mergeById(s.dayNotes, b.dayNotes ?? []);
     if (notes.added) await repo.setMeta('dayNotes', notes.items);
+    if (b.appState) {
+      const { plateauSnoozes, dismissedRecaps, tagPromptDismissed } = mergeAppState(s.meta, b.appState);
+      await saveAppState({ plateauSnoozes, dismissedRecaps, ...(tagPromptDismissed ? { tagPromptDismissed } : {}) });
+    }
     await repo.bulkAddMissing({
       exercises: ex.items.slice(s.exercises.length),
       workouts: wo.items.slice(s.workouts.length + activeRow.length),

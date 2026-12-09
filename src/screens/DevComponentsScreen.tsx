@@ -26,6 +26,7 @@ import { HistoryCard } from '../components/HistoryCard';
 import { WeekdayHeader, WeekRows } from '../components/Calendar';
 import { INSPIRATIONS } from '../domain/inspiration';
 import { PlateCalculator } from '../components/PlateCalculator';
+import { IntensityPicker } from '../components/IntensityPicker';
 import { ExerciseList } from '../components/ExerciseList';
 import { BackupBanner, InstallHint, ResumeBar, ToastView, UpdateBanner } from '../components/shell';
 import { Button, Chip, EmptyState, Tabs } from '../components/ui';
@@ -102,6 +103,16 @@ const recapMock: RecapDisplay = {
     { label: 'Longest streak', value: '4 weeks in a row' },
     { label: 'Top gym', value: 'SATS Nørrebro · 11 workouts' },
   ],
+  intensity: {
+    avg: '7.4', label: 'Hard', change: 0.6, prev: '6.8', rated: '12 of 13 workouts rated',
+    bands: [{ label: 'Easy', hint: '1–4', share: 0.08, count: 1 }, { label: 'Moderate', hint: '5–7', share: 0.42, count: 5 }, { label: 'Hard', hint: '8–10', share: 0.5, count: 6 }],
+    hardest: { name: 'Leg Day', date: '21 Sep', value: '9' },
+    easiest: { name: 'Pull Day', date: '4 Sep', value: '4' },
+    weekdays: [8.3, 0, 6.5, 0, 7, 0, 0].map((v, i) => ({ label: 'MTWTFSS'[i], value: v, text: v ? String(v) : '–' })),
+    buckets: { label: 'By week', bars: [['1–7', 7], ['8–14', 7.5], ['15–21', 8], ['22–30', 7]].map(([l, v]) => ({ label: String(l), value: Number(v), text: String(v) })) },
+    months: [6, 6.5, 0, 7, 6.8, 7.2, 7, 6.9, 7.1, 6.8, 6.8, 7.4].map((v, i) => ({ label: 'ONDJFMAMJJAS'[i], value: v, text: v ? String(v) : '–' })),
+    insights: ['Mondays felt hardest (8.3), Wednesdays easiest (6.5).', 'Leg Day was your toughest workout (8.4 on average); Pull Day the gentlest (6.1).', 'PR days felt harder: 8.1 vs 7.0 on days without one.'],
+  },
   muscleLevels: volumeMock,
 };
 const yearMock: RecapDisplay = {
@@ -186,7 +197,8 @@ export function DevComponentsScreen() {
             { exercise: 'Bench Press (Barbell)', kind: 'Best set', value: '102.5 kg × 5', was: '100 kg × 5' },
             { exercise: 'Bench Press (Barbell)', kind: 'e1RM', value: '119.6 kg', was: '116.7 kg' },
             { exercise: 'Hack Squat (Machine)', kind: 'Best set', value: '120 kg × 8' },
-          ]}>
+          ]}
+          rating={<IntensityPicker value={7} onChange={noop} />}>
           <Button variant="primary">Done</Button>
         </WorkoutSummary>
       </Section>
@@ -279,6 +291,14 @@ export function DevComponentsScreen() {
 
       <Section title="PlateCalculator">
         <PlateCalculator weightKg={102.5} barKg={20} unit="kg" />
+        <PlateCalculator weightKg={182.5} barKg={20} unit="kg" />
+        <PlateCalculator weightKg={20} barKg={20} unit="kg" />
+        <PlateCalculator weightKg={140.6} barKg={20.4} unit="lb" />
+      </Section>
+
+      <Section title="IntensityPicker">
+        <IntensityPicker onChange={noop} />
+        <IntensityPicker compact value={4} onChange={noop} />
       </Section>
 
       <Section title="Misc primitives">

@@ -103,6 +103,15 @@ export interface Workout {
   gymId?: string;
   /** Silly volume comparison picked when the workout was finished (see data/volumeComparisons.ts). */
   volumeComparisonId?: string;
+  /** How hard the whole workout felt, 1 (easy) to 10 (all out). Asked on the finish summary; undefined = not rated. */
+  intensity?: number;
+  /**
+   * Set while catching up a forgotten workout (see domain/duration.ts): the
+   * time of the last set checked off live. Sets checked off from then on are
+   * stamped 2 minutes apart after it, and Finish ends the workout just after
+   * the last one. Removed when the workout is finished.
+   */
+  backfillFrom?: number;
   /** Created by "Load demo data"; removed by "Clear demo data". */
   demo?: boolean;
 }

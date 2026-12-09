@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { muscleSets, muscleStatus, recencyLevel, volumeLevel, weekPeriod, weeklyRows, lastTrained, calendarDaysBetween } from './muscles';
+import { muscleSets, muscleStatus, recencyLevel, volumeLevel, weekPeriod, weeklyRows, lastTrained, calendarDaysBetween, trainingRun } from './muscles';
 import { set, we, workout } from '../test/fixtures';
 import type { Exercise } from './types';
 import { DEFAULT_SETTINGS } from './types';
@@ -83,5 +83,37 @@ describe('muscle map levels', () => {
     expect(r.quads).toBe(t1);
     expect(r.lats).toBeUndefined();
     expect(calendarDaysBetween(t1, new Date(2026, 8, 23, 9).getTime())).toBe(3);
+  });
+});
+
+describe('since the last break', () => {
+  const at = (day: number, h = 18) => new Date(2026, 11, day, h).getTime();
+  const w = (day: number, h = 18) => workout(at(day, h), []);
+  it('takes every workout of the latest run of consecutive training days', () => {
+    // Rest on the 3rd, then four days in a row (two workouts on the 6th).
+    const ws = [w(1), w(2), w(4), w(5), w(6, 8), w(6), w(7)];
+    const r = trainingRun(ws, at(7, 20))!;
+    expect(r.period).toEqual({ start: new Date(2026, 11, 4).getTime(), end: new Date(2026, 11, 8).getTime() });
+    expect(r.days).toBe(4);
+    expect(r.workouts).toBe(5);
+    expect(r.ongoing).toBe(true);
+  });
+  it('still holds the morning after; after a rest day it is the last run, marked over', () => {
+    const ws = [w(4), w(5)];
+    expect(trainingRun(ws, at(6, 7))!.ongoing).toBe(true);
+    const later = trainingRun(ws, at(8, 7))!;
+    expect(later.days).toBe(2);
+    expect(later.ongoing).toBe(false);
+  });
+  it('a single day, a run of 100 days, and none', () => {
+    expect(trainingRun([w(9)], at(9, 20))!.days).toBe(1);
+    const long = Array.from({ length: 100 }, (_, i) => workout(new Date(2026, 8, 1 + i, 18).getTime(), []));
+    const r = trainingRun(long, new Date(2026, 8, 100, 20).getTime())!;
+    expect(r.days).toBe(100);
+    expect(r.workouts).toBe(100);
+    expect(trainingRun([], at(9))).toBeUndefined();
+  });
+  it('ignores the workout in progress', () => {
+    expect(trainingRun([workout(at(9), [], { finishedAt: undefined })], at(9, 20))).toBeUndefined();
   });
 });

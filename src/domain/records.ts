@@ -1,11 +1,25 @@
 import type { TrackingType, Workout, WorkoutExercise, WorkoutSet } from './types';
 import { countsInStats } from './sets';
 
-/** Epley estimated 1RM. 1 rep → the weight itself; >12 reps → not estimated. */
-export function epley1RM(weightKg: number, reps: number): number | undefined {
-  if (!(reps >= 1) || reps > 12 || weightKg <= 0) return undefined;
+/** Epley holds up to this many reps; above it the curve flattens (see estimate1RM). */
+export const EPLEY_MAX_REPS = 12;
+
+/** Mayhew et al. (1992): 1RM as a multiple of the weight lifted for `reps`. Flattens out at high reps. */
+const mayhew = (reps: number) => 100 / (52.2 + 41.9 * Math.exp(-0.055 * reps));
+
+/**
+ * Estimated 1RM of a set, for any number of reps. 1 rep is the weight itself.
+ * Up to 12 reps: Epley, w × (1 + reps/30). Above 12, Epley keeps climbing in
+ * a straight line and overstates high-rep sets, so the Mayhew curve takes
+ * over, scaled to meet Epley at 12 reps so the estimate never jumps. The
+ * estimate always rises with reps and is never below the weight lifted, so a
+ * light 30-rep set (lateral raises, calf raises) still counts towards the best.
+ */
+export function estimate1RM(weightKg: number, reps: number): number | undefined {
+  if (!(reps >= 1) || weightKg <= 0) return undefined;
   if (reps === 1) return weightKg;
-  return weightKg * (1 + reps / 30);
+  if (reps <= EPLEY_MAX_REPS) return weightKg * (1 + reps / 30);
+  return weightKg * (1 + EPLEY_MAX_REPS / 30) * (mayhew(reps) / mayhew(EPLEY_MAX_REPS));
 }
 
 export function usesWeight(t: TrackingType): boolean {
@@ -19,7 +33,7 @@ export function hasLoadVolume(t: TrackingType): boolean {
 
 export function setE1RM(set: WorkoutSet, t: TrackingType): number | undefined {
   if (!hasLoadVolume(t) || set.weight === undefined || set.reps === undefined) return undefined;
-  return epley1RM(set.weight, set.reps);
+  return estimate1RM(set.weight, set.reps);
 }
 
 /**

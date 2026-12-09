@@ -4,6 +4,13 @@ import { countsInStats, pickValues } from './sets';
 
 export type { PRKind } from './types';
 
+/**
+ * Bump when the rules behind the stored PR history change (e.g. the e1RM
+ * formula), so the table is rebuilt from history once at the next start.
+ * 2: high-rep sets (13+) get an e1RM.
+ */
+export const PR_HISTORY_VERSION = 2;
+
 export const PR_LABELS: Record<PRKind, string> = {
   weight: 'Best set',
   e1rm: 'Est. 1RM',

@@ -1,17 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { bestSetOf, compareSets, computeRecords, epley1RM, workoutVolume } from './records';
+import { bestSetOf, compareSets, computeRecords, estimate1RM, setE1RM, workoutVolume } from './records';
 import { set, we, workout } from '../test/fixtures';
 
-describe('epley1RM', () => {
-  it('uses w × (1 + reps/30)', () => {
-    expect(epley1RM(100, 5)).toBeCloseTo(116.667, 2);
-    expect(epley1RM(100, 10)).toBeCloseTo(133.333, 2);
+describe('estimate1RM', () => {
+  it('uses Epley, w × (1 + reps/30), up to 12 reps', () => {
+    expect(estimate1RM(100, 5)).toBeCloseTo(116.667, 2);
+    expect(estimate1RM(100, 10)).toBeCloseTo(133.333, 2);
+    expect(estimate1RM(60, 12)).toBeCloseTo(84);
   });
-  it('1 rep = the weight itself', () => expect(epley1RM(140, 1)).toBe(140));
-  it('not estimated above 12 reps or for 0 reps', () => {
-    expect(epley1RM(60, 13)).toBeUndefined();
-    expect(epley1RM(60, 0)).toBeUndefined();
-    expect(epley1RM(60, 12)).toBeCloseTo(84);
+  it('1 rep = the weight itself; 0 reps or no weight is not estimated', () => {
+    expect(estimate1RM(140, 1)).toBe(140);
+    expect(estimate1RM(60, 0)).toBeUndefined();
+    expect(estimate1RM(0, 10)).toBeUndefined();
+  });
+  it('high-rep sets count: continuous at 12 reps, rising with reps, flatter than Epley', () => {
+    expect(estimate1RM(60, 13)!).toBeGreaterThan(estimate1RM(60, 12)!);
+    expect(estimate1RM(60, 13)!).toBeLessThan(60 * (1 + 13 / 30));
+    let last = 0;
+    for (let r = 1; r <= 100; r++) {
+      const e = estimate1RM(10, r)!;
+      expect(e).toBeGreaterThanOrEqual(10);
+      expect(e).toBeGreaterThan(last - 1e-9);
+      last = e;
+    }
+    expect(estimate1RM(10, 100)!).toBeLessThan(20);
+  });
+  it('a light 30-rep set beats a heavier 12-rep set it out-lifts (lateral raises)', () => {
+    // 12 kg for 30 reps must estimate above 12 kg, and above 8 kg × 12 (11.2 kg).
+    const thirty = setE1RM(set(12, 30), 'weight_reps')!;
+    expect(thirty).toBeGreaterThan(12);
+    expect(thirty).toBeGreaterThan(setE1RM(set(8, 12), 'weight_reps')!);
+    expect(thirty).toBeCloseTo(20.6, 1);
   });
 });
 

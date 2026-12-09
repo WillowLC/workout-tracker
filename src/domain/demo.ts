@@ -163,6 +163,14 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
       gymId: slot.gymId,
       demo: true,
     };
+    // How hard it felt: legs hardest, pull easiest, Mondays a touch harder, the hotel gym easier. Most are rated.
+    // A separate generator, so ratings don't change any other demo value.
+    const feel = seededRng(`demo-intensity-${i}`);
+    if (feel() < 0.85) {
+      const base = slot.day === 2 ? 8 : slot.day === 0 ? 7 : 6;
+      const monday = new Date(slot.at).getDay() === 1 ? 1 : 0;
+      w.intensity = Math.max(1, Math.min(10, base + monday - (travel ? 2 : 0) + Math.round(feel() * 2 - 1)));
+    }
     const vol = workoutVolume(w, (id) => (id === 'seed-plank' ? 'duration' : 'weight_reps'), false);
     const pick = pickComparison(vol, recent, rng);
     if (pick) {

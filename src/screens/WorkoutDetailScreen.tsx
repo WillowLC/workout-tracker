@@ -21,11 +21,12 @@ import { PRBadge } from '../components/PRBadge';
 import { SupersetBracket } from '../components/SupersetBracket';
 import { WorkoutEditor } from './workout/WorkoutEditor';
 import { IconChevronLeft, IconPin } from '../components/icons';
+import { IntensityPicker } from '../components/IntensityPicker';
 
 export function WorkoutDetailScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { workouts, settings, active, startWorkout, deleteWorkout, saveWorkout, saveTemplate, gyms } = useAppStore();
+  const { workouts, settings, active, startWorkout, deleteWorkout, saveWorkout, saveTemplate, gyms, rateWorkout } = useAppStore();
   const showToast = useUiStore((s) => s.showToast);
   const exMap = useExerciseMap();
   const trackingOf = useTrackingOf();
@@ -80,6 +81,9 @@ export function WorkoutDetailScreen() {
         {gym && <p className="text-sm text-muted inline-flex items-center gap-1"><IconPin size={14} />{gym.name}</p>}
         {comparison && <p className="text-sm">{formatComparison(comparison)[0].toUpperCase() + formatComparison(comparison).slice(1)} lifted <span className="text-xs text-muted">(approx.)</span></p>}
         {w.note && <p className="text-sm">{w.note}</p>}
+        <div className="bg-surface border border-border rounded-lg p-3">
+          <IntensityPicker compact value={w.intensity} onChange={(v) => void rateWorkout(w.id, v)} />
+        </div>
         <div className="bg-surface border border-border rounded-lg p-2" aria-label="Muscles worked in this workout">
           <MuscleMap levels={levels} height={150} />
         </div>

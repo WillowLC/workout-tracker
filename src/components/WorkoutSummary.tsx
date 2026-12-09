@@ -12,8 +12,8 @@ export interface SummaryPR {
   was?: string;
 }
 
-/** Post-workout summary: congratulations, stats, volume comparison, a quote or fun fact, PRs (old → new). */
-export function WorkoutSummary({ name, date, duration, volume, sets, prs, count, inspiration, comparison, children }: {
+/** Post-workout summary: congratulations, stats, volume comparison, a quote or fun fact, the intensity question, PRs (old → new). */
+export function WorkoutSummary({ name, date, duration, volume, sets, prs, count, inspiration, comparison, rating, children }: {
   name: string;
   date: string;
   duration: string;
@@ -25,6 +25,8 @@ export function WorkoutSummary({ name, date, duration, volume, sets, prs, count,
   inspiration?: Inspiration;
   /** The silly volume comparison line. */
   comparison?: ReactNode;
+  /** "How hard was it?" (IntensityPicker), under the quote. */
+  rating?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -66,6 +68,7 @@ export function WorkoutSummary({ name, date, duration, volume, sets, prs, count,
           )}
         </figure>
       )}
+      {rating}
       <section>
         <h3 className="font-semibold mb-2 flex items-center gap-2">
           {prs.length ? (

@@ -1,0 +1,76 @@
+// A backup restored with "Replace all data" on a fresh device must give back
+// exactly the state that was exported: every workout, set, note, setting and
+// piece of app state.
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import { useAppStore } from './appStore';
+import { buildBackup } from '../lib/backupActions';
+import { validateBackup } from '../domain/backup';
+import { db } from '../db/repo';
+
+const sortById = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => a.id.localeCompare(b.id));
+
+function snapshot() {
+  const s = useAppStore.getState();
+  return {
+    exercises: sortById(s.exercises),
+    workouts: sortById(s.workouts),
+    active: s.active,
+    templates: sortById(s.templates),
+    folders: s.folders,
+    dayNotes: sortById(s.dayNotes),
+    settings: s.settings,
+    gyms: sortById(s.gyms),
+    personalRecords: sortById(s.personalRecords),
+    meta: {
+      inspirationDeck: s.meta.inspirationDeck,
+      lastInspiration: s.meta.lastInspiration,
+      plateauSnoozes: s.meta.plateauSnoozes,
+      dismissedRecaps: s.meta.dismissedRecaps,
+      recentComparisons: s.meta.recentComparisons,
+      tagPromptDismissed: s.meta.tagPromptDismissed,
+    },
+  };
+}
+
+describe('backup round trip', () => {
+  it('restores every piece of data on an empty device', async () => {
+    const st = useAppStore.getState;
+    await st().init();
+    await st().loadDemoData();
+    // Touch every kind of user data beyond the demo workouts.
+    const ex = st().exercises.find((e) => e.id === 'seed-bench-press-barbell')!;
+    await st().saveExercise({ ...ex, notes: 'Grip on the rings', repRange: { min: 6, max: 10 }, weightStepKg: 1.25 });
+    const cable = st().exercises.find((e) => e.equipment === 'Cable')!;
+    await st().saveExercise({ ...cable, cableHeights: { '': '12', [st().gyms[0].id]: 'low' } });
+    await st().createExercise({ name: 'My Press', bodyPart: 'Chest', equipment: 'Machine', trackingType: 'weight_reps', primaryMuscles: ['chest_mid'], secondaryMuscles: [] });
+    await st().saveTemplate({ id: 't1', name: 'Push', folder: 'PPL', order: 0, exercises: [{ exerciseId: ex.id, order: 0, sets: [{ type: 'warmup' }, { type: 'normal', targetReps: 8 }], repRange: { min: 5, max: 8 } }] });
+    await st().saveFolders([{ name: 'PPL', order: 0, mode: 'cycle', cycle: ['t1', null], collapsed: true }]);
+    await st().saveDayNote({ id: 'n1', from: '2026-12-01', to: '2026-12-03', text: 'Flu', category: 'sick', createdAt: 1, updatedAt: 2 });
+    await st().updateSettings({ showRpe: true, weeklySetTarget: { min: 12, max: 18 }, muscleTargets: { calves: { min: 6, max: 10 } } });
+    await st().rateWorkout(st().workouts[0].id, 8);
+    await st().snoozePlateau(ex.id);
+    await st().dismissRecap('month:2026-11');
+    await st().noteComparison('blue-whale');
+    await st().setMeta({ tagPromptDismissed: true });
+    st().nextInspiration();
+    st().startWorkout();
+    st().updateActive((w) => ({ ...w, name: 'In progress', note: 'Halfway', intensity: undefined, backfillFrom: w.startedAt }));
+    await new Promise((r) => setTimeout(r, 20));
+
+    const before = snapshot();
+    const file = JSON.parse(JSON.stringify(buildBackup(st(), Date.now())));
+
+    // A brand-new device: nothing stored at all.
+    await db.delete();
+    await db.open();
+    await st().init();
+    expect(st().workouts).toHaveLength(0);
+
+    const v = validateBackup(file);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    await st().importBackup(v.backup, 'replace');
+    expect(snapshot()).toEqual(before);
+  });
+});

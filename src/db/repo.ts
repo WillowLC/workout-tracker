@@ -19,7 +19,8 @@ export type MetaKey =
   | 'plateauSnoozes'
   | 'dismissedRecaps'
   | 'recentComparisons'
-  | 'tagPromptDismissed';
+  | 'tagPromptDismissed'
+  | 'prHistoryVersion';
 
 export async function getMeta<T>(key: MetaKey): Promise<T | undefined> {
   return (await db.meta.get(key))?.value as T | undefined;

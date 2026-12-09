@@ -15,12 +15,13 @@ import { formatDuration, formatVolume } from '../../domain/units';
 import { formatDateTime, formatPR } from '../../lib/format';
 import { WorkoutSummary } from '../../components/WorkoutSummary';
 import { Button } from '../../components/ui';
+import { IntensityPicker } from '../../components/IntensityPicker';
 
 export function SummaryScreen() {
   const navigate = useNavigate();
   const summary = useUiStore((s) => s.summary);
   const setSummary = useUiStore((s) => s.setSummary);
-  const { workouts, settings, templates, saveTemplate, personalRecords } = useAppStore();
+  const { workouts, settings, templates, saveTemplate, personalRecords, rateWorkout } = useAppStore();
   const exMap = useExerciseMap();
   const trackingOf = useTrackingOf();
   const [saved, setSaved] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export function SummaryScreen() {
           prs={prList}
           count={count}
           inspiration={INSPIRATIONS[summary.inspiration]}
+          rating={<IntensityPicker value={workouts.find((x) => x.id === w.id)?.intensity} onChange={(v) => void rateWorkout(w.id, v)} />}
         >
           <div className="flex flex-col gap-2">
             {saved && <p role="status" className="text-sm text-success text-center">{saved}</p>}

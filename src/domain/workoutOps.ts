@@ -194,6 +194,35 @@ export function pendingSetsWithValues(w: Workout, trackingOf: (id: string) => Tr
 }
 
 /**
+ * Check off every unchecked set that has values, in workout order, stamping
+ * them `stepMs` apart from `firstAt` (catching up a forgotten workout).
+ */
+export function completePendingSets(
+  w: Workout,
+  trackingOf: (id: string) => TrackingType | undefined,
+  placeholderOf: (weId: string, setId: string) => SetValues | undefined,
+  firstAt: number,
+  stepMs: number,
+): Workout {
+  let at = firstAt;
+  const done = new Map<string, WorkoutExercise>();
+  for (const we of sortedExercises(w)) {
+    const t = trackingOf(we.exerciseId) ?? 'weight_reps';
+    done.set(we.id, {
+      ...we,
+      sets: we.sets.map((s) => {
+        if (s.completed || !hasAnyValue(s, t)) return s;
+        const c = commitSet(s, placeholderOf(we.id, s.id), t, at);
+        if (!c) return s;
+        at += stepMs;
+        return c;
+      }),
+    });
+  }
+  return { ...w, exercises: w.exercises.map((we) => done.get(we.id) ?? we) };
+}
+
+/**
  * Prepare a workout for saving. 'complete' checks off uncompleted sets that
  * have values (using placeholders for gaps); anything still uncompleted is
  * dropped, then exercises with no sets are dropped.
@@ -218,5 +247,6 @@ export function finalizeWorkout(
       return { ...we, sets };
     })
     .filter((we) => we.sets.length > 0);
-  return { ...w, exercises: normalizeOrder(exercises), finishedAt: now };
+  const { backfillFrom: _catchingUp, ...rest } = w;
+  return { ...rest, exercises: normalizeOrder(exercises), finishedAt: now };
 }

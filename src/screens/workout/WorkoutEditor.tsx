@@ -31,6 +31,7 @@ import { SetTypeLetter } from '../../components/SetTypeBadge';
 import { SupersetBracket } from '../../components/SupersetBracket';
 import { ExercisePicker } from '../../components/ExercisePicker';
 import { PlateCalculator } from '../../components/PlateCalculator';
+import { backfillTime } from '../../domain/duration';
 import { ReorderList } from '../../components/ReorderList';
 import { Button, EmptyState, MenuList, Sheet, inputClass } from '../../components/ui';
 import { useWorkoutContext } from './useExerciseContext';
@@ -101,7 +102,9 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     const we = weById(weId)!;
     const set = we.sets.find((s) => s.id === setId)!;
     const t = trackingOf(we.exerciseId) ?? 'weight_reps';
-    const next = toggleSetComplete(w, weId, setId, rows.get(setId)?.placeholder, t, Date.now());
+    // Catching up a forgotten workout: the set counts as done 2 minutes after the one before.
+    const stamp = w.backfillFrom !== undefined ? backfillTime(w) : Date.now();
+    const next = toggleSetComplete(w, weId, setId, rows.get(setId)?.placeholder, t, stamp);
     if (!next) {
       showToast('Enter the values for this set first');
       return;

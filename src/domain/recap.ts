@@ -11,6 +11,7 @@ import { compareSets, hasLoadVolume, setE1RM, setVolume, statSets } from './reco
 import { DAY_MS, calendarDaysBetween, monthPeriod, muscleSets, targetFor, type MuscleSets, type Period, weekPeriod, yearPeriod, periodWeeks } from './muscles';
 import { workoutDurationMs } from './duration';
 import { dayKey } from './history';
+import { averageIntensity, intensityBand, intensityOf, type IntensityBand } from './intensity';
 
 export type RecapKind = 'month' | 'year';
 
@@ -191,7 +192,41 @@ export type Highlight =
   | { kind: 'stronger'; up: number; of: number }
   | { kind: 'allTimeBests'; count: number }
   | { kind: 'everyWeek'; weeks: number }
-  | { kind: 'newExercises'; count: number };
+  | { kind: 'newExercises'; count: number }
+  /** Average intensity moved by `delta` points vs the previous period. */
+  | { kind: 'intensity'; avg: number; delta: number };
+
+type Avg = { avg?: number; n: number };
+
+/** How hard the period's workouts felt (Workout.intensity, 1-10). Only rated workouts count. */
+export interface IntensityStats {
+  avg: number;
+  rated: number;
+  /** Workouts in the period, rated or not. */
+  of: number;
+  prevAvg?: number;
+  prevRated: number;
+  /** Rated workouts per band: easy 1-4, moderate 5-7, hard 8-10. */
+  bands: Record<IntensityBand, number>;
+  /** 0 = Monday. */
+  byWeekday: Avg[];
+  byTime: Record<TimeOfDay, Avg>;
+  /** The consistency buckets: Monday-Sunday weeks of a month, or the months of a year. */
+  buckets: ({ start: number; end: number } & Avg)[];
+  /** Months only: the 12 calendar months ending with this one, oldest first. */
+  months?: ({ start: number } & Avg)[];
+  hardest?: { workoutId: string; name: string; date: number; value: number };
+  easiest?: { workoutId: string; name: string; date: number; value: number };
+  /** Workout names rated at least twice, hardest first. */
+  byName: { name: string; avg: number; n: number }[];
+  /** Average rating of workouts with a PR vs without (each side needs 2+ rated). */
+  prDays?: { withPR: number; without: number };
+  /**
+   * Sessions rated above the period's average vs the rest (each side 2+):
+   * % more volume and minutes per session.
+   */
+  harderSessions?: { volumePct: number | null; minutesPct: number | null; n: number };
+}
 
 export interface LiftTrend {
   exerciseId: string;
@@ -302,6 +337,8 @@ export interface RecapData {
   setTypes: { failure: number; drop: number; warmup: number };
   avgRpe?: number;
   rpeSets: number;
+  /** Undefined when no workout in the period was rated. */
+  intensity?: IntensityStats;
 
   // Habits
   topExercise?: { exerciseId: string; sets: number };
@@ -402,6 +439,79 @@ function repZones(ws: Workout[], { trackingOf, cw }: Ctx) {
     }
   }
   return z;
+}
+
+function intensityStats(
+  ws: Workout[],
+  prevWs: Workout[],
+  finished: Workout[],
+  ref: RecapRef,
+  buckets: { start: number; end: number }[],
+  prWorkouts: Set<string>,
+  c: Ctx,
+): IntensityStats | undefined {
+  const rated = ws.map((w) => ({ w, v: intensityOf(w) })).filter((x): x is { w: Workout; v: number } => x.v !== undefined);
+  if (!rated.length) return undefined;
+  const avgOf = (xs: { v: number }[]): Avg => ({ avg: xs.length ? xs.reduce((a, x) => a + x.v, 0) / xs.length : undefined, n: xs.length });
+  const avg = avgOf(rated).avg!;
+  const prev = averageIntensity(prevWs);
+  const bands: Record<IntensityBand, number> = { easy: 0, moderate: 0, hard: 0 };
+  for (const x of rated) bands[intensityBand(x.v)]++;
+  const byWeekday = Array.from({ length: 7 }, (_, d) => avgOf(rated.filter((x) => (new Date(x.w.startedAt).getDay() + 6) % 7 === d)));
+  const byTime = Object.fromEntries((['morning', 'afternoon', 'evening'] as TimeOfDay[]).map((t) => [t, avgOf(rated.filter((x) => timeOfDay(x.w.startedAt) === t))])) as Record<TimeOfDay, Avg>;
+  const inRange = (p: { start: number; end: number }) => rated.filter((x) => x.w.startedAt >= p.start && x.w.startedAt < p.end);
+  let months: IntensityStats['months'];
+  if (ref.kind === 'month') {
+    months = Array.from({ length: 12 }, (_, i) => {
+      const p = monthPeriod(ref.year, ref.month! - 11 + i);
+      return { start: p.start, ...averageIntensity(finished.filter((w) => w.startedAt >= p.start && w.startedAt < p.end)) };
+    });
+  }
+  // Ties go to the most recent workout.
+  const byDate = [...rated].sort((a, b) => b.w.startedAt - a.w.startedAt);
+  const pick = (better: (a: number, b: number) => boolean) => {
+    const x = byDate.reduce((best, x) => (better(x.v, best.v) ? x : best));
+    return { workoutId: x.w.id, name: x.w.name, date: x.w.startedAt, value: x.v };
+  };
+  const hardest = pick((a, b) => a > b);
+  const easiest = pick((a, b) => a < b);
+  const names = new Map<string, { v: number }[]>();
+  for (const x of rated) names.set(x.w.name, [...(names.get(x.w.name) ?? []), x]);
+  const byName = [...names.entries()]
+    .filter(([, xs]) => xs.length >= 2)
+    .map(([name, xs]) => ({ name, avg: avgOf(xs).avg!, n: xs.length }))
+    .sort((a, b) => b.avg - a.avg || b.n - a.n);
+  const withPR = rated.filter((x) => prWorkouts.has(x.w.id));
+  const without = rated.filter((x) => !prWorkouts.has(x.w.id));
+  const harder = rated.filter((x) => x.v > avg);
+  const rest = rated.filter((x) => x.v <= avg);
+  const perSession = (xs: { w: Workout }[]) => {
+    const s = periodStats(xs.map((x) => x.w), 0, 30, c);
+    return { volume: s.volumeKg / xs.length, minutes: s.timeMs / 60_000 / xs.length };
+  };
+  let harderSessions: IntensityStats['harderSessions'];
+  if (harder.length >= 2 && rest.length >= 2) {
+    const h = perSession(harder);
+    const r = perSession(rest);
+    harderSessions = { volumePct: r.volume > 0 ? pctChange(h.volume, r.volume) : null, minutesPct: pctChange(h.minutes, r.minutes), n: harder.length };
+  }
+  return {
+    avg,
+    rated: rated.length,
+    of: ws.length,
+    prevAvg: prev.avg,
+    prevRated: prev.n,
+    bands,
+    byWeekday,
+    byTime,
+    buckets: buckets.map((b) => ({ start: b.start, end: b.end, ...avgOf(inRange(b)) })),
+    months,
+    hardest,
+    easiest: easiest.value < hardest.value ? easiest : undefined,
+    byName,
+    prDays: withPR.length >= 2 && without.length >= 2 ? { withPR: avgOf(withPR).avg!, without: avgOf(without).avg! } : undefined,
+    harderSessions,
+  };
 }
 
 function regionSets(ms: Record<Muscle, MuscleSets>, list: Muscle[]) {
@@ -734,6 +844,12 @@ export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): Rec
   if (allTimeBests >= 2) scored.push({ score: 45 + allTimeBests, h: { kind: 'allTimeBests', count: allTimeBests } });
   if (weekStarts.length >= 3 && weekStarts.every((w) => trainedWeeks.has(w))) scored.push({ score: 48, h: { kind: 'everyWeek', weeks: weekStarts.length } });
   if (newExercises.length >= 2 && earlier.length > 0) scored.push({ score: 20 + newExercises.length, h: { kind: 'newExercises', count: newExercises.length } });
+  const intensity = intensityStats(ws, prevWs, finished, ref, buckets, new Set(prsIn.map((p) => p.workoutId)), c);
+  if (intensity && intensity.prevAvg !== undefined && intensity.rated >= 3 && intensity.prevRated >= 3) {
+    const delta = intensity.avg - intensity.prevAvg;
+    // Harder isn't better or worse, so it never counts as the one decline.
+    if (Math.abs(delta) >= 0.8) scored.push({ score: 30 + Math.abs(delta) * 10, h: { kind: 'intensity', avg: intensity.avg, delta } });
+  }
   scored.sort((a, b) => b.score - a.score);
   const highlights: Highlight[] = [];
   let downs = 0;
@@ -799,6 +915,7 @@ export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): Rec
     setTypes,
     avgRpe: rpeSets ? rpeSum / rpeSets : undefined,
     rpeSets,
+    intensity,
     topExercise: topEx && { exerciseId: topEx[0], sets: topEx[1] },
     topMuscle: topMuscleEntry && topMuscleEntry[1] > 0 ? { muscle: topMuscleEntry[0], sets: topMuscleEntry[1] } : undefined,
     favouriteDay: argmax(days)?.[0],

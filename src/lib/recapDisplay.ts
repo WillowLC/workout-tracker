@@ -10,6 +10,8 @@ import type { CompareRow, PushPullView, RecapDisplay } from '../components/Recap
 import { formatDate, formatKg, formatSet } from './format';
 import { topTrendLifts } from '../domain/trends';
 import { liftTrendView, muscleTrendViews, trendMonthLabels } from './trendDisplay';
+import { formatIntensity, intensityLabel } from '../domain/intensity';
+import type { IntensityStats } from '../domain/recap';
 
 const TIME_LABEL = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' } as const;
 
@@ -122,7 +124,51 @@ export function highlightText(h: Highlight, d: Pick<RecapData, 'ref'>, unit: Uni
       return { text: `Trained every single week: ${h.weeks} of ${h.weeks}`, tone: 'up' };
     case 'newExercises':
       return { text: `Tried ${h.count} new exercises`, tone: 'up' };
+    case 'intensity':
+      return {
+        text: `Sessions felt ${h.delta > 0 ? 'harder' : 'easier'}: average intensity ${formatIntensity(h.avg)}/10, ${h.delta > 0 ? 'up' : 'down'} ${formatIntensity(Math.abs(h.delta))} on ${prevName}`,
+        tone: 'up',
+      };
   }
+}
+
+const WEEKDAY_PLURAL = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+const WEEKDAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** Short sentences about what the hard sessions had in common. Only the ones with a real difference. */
+export function intensityInsights(x: IntensityStats): string[] {
+  const out: string[] = [];
+  const f = formatIntensity;
+  const days = x.byWeekday.map((d, i) => ({ ...d, i })).filter((d): d is { avg: number; n: number; i: number } => d.avg !== undefined);
+  if (days.length >= 2) {
+    const hi = days.reduce((a, d) => (d.avg > a.avg ? d : a));
+    const lo = days.reduce((a, d) => (d.avg < a.avg ? d : a));
+    if (hi.avg - lo.avg >= 0.5) out.push(`${WEEKDAY_PLURAL[hi.i]} felt hardest (${f(hi.avg)}), ${WEEKDAY_PLURAL[lo.i]} easiest (${f(lo.avg)}).`);
+  }
+  if (x.byName.length >= 2) {
+    const hi = x.byName[0];
+    const lo = x.byName[x.byName.length - 1];
+    if (hi.avg - lo.avg >= 0.5) out.push(`${hi.name} was your toughest workout (${f(hi.avg)} on average); ${lo.name} the gentlest (${f(lo.avg)}).`);
+  }
+  const times = (Object.entries(x.byTime) as [string, { avg?: number; n: number }][]).filter(([, t]) => t.avg !== undefined && t.n >= 2);
+  if (times.length >= 2) {
+    const hi = times.reduce((a, t) => (t[1].avg! > a[1].avg! ? t : a));
+    const lo = times.reduce((a, t) => (t[1].avg! < a[1].avg! ? t : a));
+    if (hi[1].avg! - lo[1].avg! >= 0.5) out.push(`${hi[0][0].toUpperCase()}${hi[0].slice(1)} sessions felt harder than ${lo[0]} ones: ${f(hi[1].avg!)} vs ${f(lo[1].avg!)}.`);
+  }
+  if (x.prDays && Math.abs(x.prDays.withPR - x.prDays.without) >= 0.3) {
+    out.push(x.prDays.withPR > x.prDays.without
+      ? `PR days felt harder: ${f(x.prDays.withPR)} vs ${f(x.prDays.without)} on days without one.`
+      : `Your PRs came on easier days: ${f(x.prDays.withPR)} vs ${f(x.prDays.without)} without one.`);
+  }
+  const h = x.harderSessions;
+  if (h) {
+    const parts: string[] = [];
+    if (h.volumePct !== null && Math.abs(h.volumePct) >= 5) parts.push(`moved ${Math.abs(Math.round(h.volumePct))}% ${h.volumePct > 0 ? 'more' : 'less'} volume`);
+    if (h.minutesPct !== null && Math.abs(h.minutesPct) >= 5) parts.push(`ran ${Math.abs(Math.round(h.minutesPct))}% ${h.minutesPct > 0 ? 'longer' : 'shorter'}`);
+    if (parts.length) out.push(`Sessions you rated above your average ${parts.join(' and ')}.`);
+  }
+  return out;
 }
 
 const REGION_ORDER: Region[] = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
@@ -131,6 +177,7 @@ const REGION_ORDER: Region[] = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'C
 export const PERSONA_NAMES = [
   'The Metronome', 'The Record Breaker', 'The Powerhouse', 'The Pump Chaser', 'The Leg Day Loyalist', 'The Upper-Body Specialist',
   'The Volume Machine', 'The Explorer', 'The Early Bird', 'The Night Owl', 'The Balanced Builder', 'The Steady Grinder',
+  'The Redliner', 'The Smooth Operator',
 ];
 
 export interface Persona {
@@ -185,6 +232,13 @@ export function lifterPersona(d: RecapData): Persona {
   }
   if (d.pushPull !== undefined && d.pushPull >= 0.85 && d.pushPull <= 1.18 && d.workouts >= 4) {
     options.push({ score: 45, p: { name: 'The Balanced Builder', blurb: 'Push, pull, legs, core: everything gets its turn.', traits: [`Push : pull ${ratioText2(d.pushPull)}`] } });
+  }
+  const x = d.intensity;
+  if (x && x.rated >= 4 && x.avg >= 8.3) {
+    options.push({ score: 64 + x.avg, p: { name: 'The Redliner', blurb: 'No easy days. Every session rated near the top of the scale.', traits: [`Average intensity ${formatIntensity(x.avg)}/10`, `${x.bands.hard} hard sessions`] } });
+  }
+  if (x && x.rated >= 4 && x.avg <= 4.5) {
+    options.push({ score: 48, p: { name: 'The Smooth Operator', blurb: 'Controlled, sustainable, always something left in the tank.', traits: [`Average intensity ${formatIntensity(x.avg)}/10`] } });
   }
   options.sort((a, b) => b.score - a.score);
   return options[0]?.p ?? { name: 'The Steady Grinder', blurb: 'No drama, no shortcuts. Just showing up and doing the work.', traits: [`${d.workouts} workout${d.workouts === 1 ? '' : 's'}`] };
@@ -288,6 +342,7 @@ function summaryCard(d: RecapData, persona: Persona, topLifts: string[], compari
   if (d.heaviestSet) moments.push({ label: 'Heaviest set', value: `${name(d.heaviestSet.exerciseId)} ${formatSet(d.heaviestSet.set, 'weight_reps', unit)}` });
   const compared = d.strength.up + d.strength.flat + d.strength.down;
   if (compared) moments.push({ label: 'Stronger on', value: `${d.strength.up} of ${compared} lifts` });
+  if (d.intensity) moments.push({ label: 'Intensity', value: `${formatIntensity(d.intensity.avg)}/10 · ${intensityLabel(d.intensity.avg)}` });
   if (d.longestWeekStreak > 1) moments.push({ label: 'Longest streak', value: `${d.longestWeekStreak} weeks in a row` });
   if (d.favouriteDay !== undefined && d.workouts >= 3) moments.push({ label: 'Favourite day', value: `${WEEK_DAYS[d.favouriteDay]}${d.favouriteTime ? ` ${TIME_LABEL[d.favouriteTime].toLowerCase()}s` : ''}` });
   if (d.longestSession && d.workouts > 1) moments.push({ label: 'Longest session', value: formatDuration(d.longestSession.ms) });
@@ -471,6 +526,7 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
     { label: 'Warm-up sets', value: String(d.setTypes.warmup) },
   ];
   if (d.avgRpe !== undefined) effortStats.push({ label: 'Average RPE', value: `${one(d.avgRpe)} (${d.rpeSets} sets)` });
+  if (d.intensity) effortStats.push({ label: 'Average intensity', value: `${formatIntensity(d.intensity.avg)}/10 (${d.intensity.rated} rated)` });
 
   // --- Habits
   const favourites: RecapDisplay['favourites'] = [];
@@ -483,6 +539,11 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
   }
   if (d.longestSession && d.workouts > 1) favourites.push({ label: 'Longest session', value: formatDuration(d.longestSession.ms) });
   if (d.topGym) favourites.push({ label: 'Top gym', value: `${d.topGym.name} · ${d.topGym.workouts} of ${d.workouts} workouts` });
+  const ratedDays = d.intensity?.byWeekday.map((x, i) => ({ ...x, i })).filter((x) => x.avg !== undefined) ?? [];
+  if (ratedDays.length >= 2) {
+    const tough = ratedDays.reduce((a, x) => (x.avg! > a.avg! ? x : a));
+    favourites.push({ label: 'Toughest day', value: `${WEEK_DAYS[tough.i]} · ${formatIntensity(tough.avg!)}/10` });
+  }
 
   const display: RecapDisplay = {
     title: recapTitle(d.ref, now),
@@ -497,7 +558,19 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
       { label: 'Volume per session', value: d.curRates.volumePerSession !== undefined ? compactWeight(d.curRates.volumePerSession, unit) : '–', change: pctChange(d.curRates.volumePerSession, d.prevRates.volumePerSession) },
     ],
     highlights: d.highlights.map((h) => highlightText(h, d, unit)),
-    perSession: (['volumePerSession', 'setsPerSession', 'repsPerSession', 'exercisesPerSession', 'setsPerExercise', 'minutesPerSession'] as MetricKey[]).map((k) => row(k, k === 'minutesPerSession' ? 'Duration' : undefined)),
+    perSession: [
+      ...(['volumePerSession', 'setsPerSession', 'repsPerSession', 'exercisesPerSession', 'setsPerExercise', 'minutesPerSession'] as MetricKey[]).map((k) => row(k, k === 'minutesPerSession' ? 'Duration' : undefined)),
+      ...(d.intensity ? [{
+        label: 'Intensity',
+        value: `${formatIntensity(d.intensity.avg)}/10`,
+        prev: d.intensity.prevAvg !== undefined ? `${formatIntensity(d.intensity.prevAvg)}/10` : '–',
+        // In points, not %: a 1-10 scale.
+        change: d.intensity.prevAvg !== undefined ? d.intensity.avg - d.intensity.prevAvg : null,
+        changeSuffix: '',
+        changeDecimals: 1,
+        neutral: true,
+      }] : []),
+    ],
     perWeek: (['sessionsPerWeek', 'trainingDaysPerWeek', 'setsPerWeek', 'repsPerWeek', 'volumePerWeek', 'minutesPerWeek'] as MetricKey[]).map((k) => row(k)),
     ...perMonthRows(d, unit, curLabel, prevLabel),
     perSet: [row('repsPerSet', 'Reps'), row('volumePerSet', 'Volume'), row('kgPerRep', 'Weight per rep'), row('kgPerMinute', 'Per minute')],
@@ -542,6 +615,37 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
     favourites,
     muscleLevels: volumeLevels(d.muscleSets, d.weeks, settings),
   };
+  // --- Intensity
+  if (d.intensity) {
+    const x = d.intensity;
+    const bar = (a: { avg?: number }, label: string) => ({ label, value: a.avg ?? 0, text: a.avg !== undefined ? formatIntensity(a.avg) : '–' });
+    const day = (ts: number) => formatDate(ts, { day: 'numeric', month: 'short' });
+    display.intensity = {
+      avg: formatIntensity(x.avg),
+      label: intensityLabel(x.avg),
+      change: x.prevAvg !== undefined ? x.avg - x.prevAvg : undefined,
+      prev: x.prevAvg !== undefined ? formatIntensity(x.prevAvg) : undefined,
+      rated: `${x.rated} of ${x.of} workout${x.of === 1 ? '' : 's'} rated`,
+      bands: (['easy', 'moderate', 'hard'] as const).map((b) => ({
+        label: b === 'easy' ? 'Easy' : b === 'moderate' ? 'Moderate' : 'Hard',
+        hint: b === 'easy' ? '1–4' : b === 'moderate' ? '5–7' : '8–10',
+        share: x.bands[b] / x.rated,
+        count: x.bands[b],
+      })),
+      hardest: x.hardest && { name: x.hardest.name, date: day(x.hardest.date), value: String(x.hardest.value) },
+      easiest: x.easiest && { name: x.easiest.name, date: day(x.easiest.date), value: String(x.easiest.value) },
+      weekdays: x.byWeekday.map((a, i) => bar(a, WEEKDAY_LETTER[i])),
+      buckets: {
+        label: d.ref.kind === 'month' ? 'By week' : 'By month',
+        bars: x.buckets.map((b, m) => bar(b, d.ref.kind === 'month' ? `${new Date(b.start).getDate()}–${new Date(b.end - 1).getDate()}` : monthShort(m).slice(0, 1))),
+      },
+      months: x.months && x.months.some((m, i) => i < 11 && m.avg !== undefined)
+        ? x.months.map((m) => bar(m, new Date(m.start).toLocaleDateString('en-US', { month: 'narrow' })))
+        : undefined,
+      insights: intensityInsights(x).slice(0, 4),
+    };
+  }
+
   // --- Story cards
   const persona = lifterPersona(d);
   const topLifts = (d.topExercises ?? []).map((e) => {

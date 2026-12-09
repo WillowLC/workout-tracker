@@ -16,6 +16,7 @@ import { formatDuration, formatVolume } from '../domain/units';
 import { formatDate, formatSet } from '../lib/format';
 import { exportJsonBackup } from '../lib/backupActions';
 import { HistoryCard } from '../components/HistoryCard';
+import { intensityOf } from '../domain/intensity';
 import { WeekdayHeader, WeekRows } from '../components/Calendar';
 import { IconCalendar, IconChevronRight, IconTrophy, IconBulb } from '../components/icons';
 import { BackupBanner } from '../components/shell';
@@ -45,6 +46,7 @@ export function HistoryScreen() {
             duration: formatDuration(workoutDurationMs(w)),
             volume: formatVolume(workoutVolume(w, trackingOf, settings.countWarmupsInStats), settings.unit),
             prCount: detectPRs(w, workouts, trackingOf, settings.countWarmupsInStats).size,
+            intensity: intensityOf(w) !== undefined ? `${intensityOf(w)}/10` : undefined,
             gym: gyms.find((g) => g.id === w.gymId)?.name,
             demo: w.demo,
             exercises: sortedExercises(w).map((we) => {

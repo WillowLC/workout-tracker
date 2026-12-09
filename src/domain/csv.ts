@@ -18,7 +18,7 @@ function isoLocal(ts: number): string {
 
 /** Strong-compatible-ish CSV: one row per completed set. Weight in the user's unit. */
 export function workoutsToCsv(workouts: Workout[], exercises: Map<string, Exercise>, unit: Settings['unit']): string {
-  const header = ['Date', 'Workout Name', 'Duration', 'Exercise Name', 'Set Order', 'Set Type', `Weight (${unit})`, 'Reps', 'Distance (m)', 'Seconds', 'RPE', 'Notes'];
+  const header = ['Date', 'Workout Name', 'Duration', 'Exercise Name', 'Set Order', 'Set Type', `Weight (${unit})`, 'Reps', 'Distance (m)', 'Seconds', 'RPE', 'Notes', 'Workout Intensity'];
   const rows = [header.join(',')];
   const finished = workouts.filter((w) => w.finishedAt).sort((a, b) => a.startedAt - b.startedAt);
   for (const w of finished) {
@@ -30,7 +30,7 @@ export function workoutsToCsv(workouts: Workout[], exercises: Map<string, Exerci
           [
             isoLocal(w.startedAt), w.name, `${durMin}m`, name, i + 1, SET_TYPE_LABEL[s.type],
             s.weight !== undefined ? toDisplayWeight(s.weight, unit) : undefined,
-            s.reps, s.distanceM, s.durationSec, s.rpe, we.sessionNote ?? w.note,
+            s.reps, s.distanceM, s.durationSec, s.rpe, we.sessionNote ?? w.note, w.intensity,
           ].map(esc).join(','),
         );
       });

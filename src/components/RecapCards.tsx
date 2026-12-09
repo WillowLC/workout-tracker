@@ -25,6 +25,17 @@ export interface CompareRow {
   change?: number | null;
   /** Neither direction is better (e.g. session length): the change is shown in grey. */
   neutral?: boolean;
+  /** The change is in points rather than %: '' (with decimals) for a 1-10 rating. */
+  changeSuffix?: string;
+  changeDecimals?: number;
+}
+
+/** Bars for an average rating, scaled to the 1-10 range. */
+export interface IntensityBar {
+  label: string;
+  /** Average, 0 = nothing rated. */
+  value: number;
+  text: string;
 }
 
 /** Push : pull, ready to show big. */
@@ -97,6 +108,27 @@ export interface RecapDisplay {
     stats: { label: string; value: string }[];
   };
   favourites: { label: string; value: string }[];
+  /** How hard the workouts felt (1-10). Undefined when none was rated. */
+  intensity?: {
+    avg: string;
+    /** "Hard" */
+    label: string;
+    /** Points vs the previous period. */
+    change?: number;
+    prev?: string;
+    /** "12 of 14 workouts rated" */
+    rated: string;
+    bands: { label: string; hint: string; share: number; count: number }[];
+    hardest?: { name: string; date: string; value: string };
+    easiest?: { name: string; date: string; value: string };
+    /** Monday first. */
+    weekdays: IntensityBar[];
+    /** Weeks of a month or months of a year. */
+    buckets: { label: string; bars: IntensityBar[] };
+    /** Months only: the 12 months ending with this one. */
+    months?: IntensityBar[];
+    insights: string[];
+  };
   muscleLevels: Partial<Record<Muscle, HeatLevel>>;
   /** The playful story cards. */
   story?: {
@@ -135,9 +167,10 @@ export interface RecapDisplay {
   };
 }
 
-export function ChangeBadge({ change, neutral = false, suffix = '%' }: { change?: number | null; neutral?: boolean; suffix?: string }) {
+export function ChangeBadge({ change, neutral = false, suffix = '%', decimals = 0 }: { change?: number | null; neutral?: boolean; suffix?: string; decimals?: number }) {
   if (change === undefined || change === null || !Number.isFinite(change)) return null;
-  const rounded = Math.round(change);
+  const f = 10 ** decimals;
+  const rounded = Math.round(change * f) / f;
   if (rounded === 0) return <span className="text-xs font-semibold tabular text-muted" aria-label="no change">0{suffix}</span>;
   const up = rounded > 0;
   const color = neutral ? 'text-muted' : up ? 'text-success' : 'text-danger';
@@ -213,7 +246,7 @@ function CompareTable({ rows, caption, cur, prev }: { rows: CompareRow[]; captio
             <th scope="row" className="text-left font-normal py-1.5 pr-1">{r.label}</th>
             <td className="text-right text-muted px-1 whitespace-nowrap">{r.prev && <Magnitude text={r.prev} />}</td>
             <td className="text-right font-semibold px-1 whitespace-nowrap"><Magnitude text={r.value} /></td>
-            <td className="text-right w-14"><ChangeBadge change={r.change} neutral={r.neutral} /></td>
+            <td className="text-right w-14"><ChangeBadge change={r.change} neutral={r.neutral} suffix={r.changeSuffix} decimals={r.changeDecimals} /></td>
           </tr>
         ))}
       </tbody>
@@ -221,17 +254,25 @@ function CompareTable({ rows, caption, cur, prev }: { rows: CompareRow[]; captio
   );
 }
 
-function Bars({ bars, height = 'h-24', label }: { bars: { label: string; value: number; text: string; sub?: string }[]; height?: string; label: string }) {
-  const max = Math.max(1, ...bars.map((b) => b.value));
+function Bars({ bars, height = 'h-24', label, max: fixedMax }: { bars: { label: string; value: number; text: string; sub?: string }[]; height?: string; label: string; max?: number }) {
+  const max = fixedMax ?? Math.max(1, ...bars.map((b) => b.value));
   return (
     <div className={`${height} flex items-end gap-1`} role="img" aria-label={`${label}: ${bars.map((b) => `${b.label} ${b.text}`).join(', ')}`}>
-      {bars.map((b, i) => (
-        <div key={i} className="flex-1 flex flex-col items-center gap-0.5 h-full justify-end min-w-0">
-          {b.sub !== undefined && <span className="text-[10px] text-muted tabular">{b.sub}</span>}
-          <span className="wrap-grow-y w-full rounded-t-md" style={{ height: `${(b.value / max) * 100}%`, minHeight: b.value ? 3 : 0, background: 'var(--heat-3)', ['--d' as string]: i }} />
-          <span className="text-[10px] text-muted tabular whitespace-nowrap">{b.label}</span>
-        </div>
-      ))}
+      {bars.map((b, i) => {
+        // Heights are a share of the plot area only (not of the labels), with headroom for the value on top.
+        const pct = (Math.min(b.value, max) / max) * 100;
+        return (
+          <div key={i} className="flex-1 flex flex-col items-center gap-0.5 h-full min-w-0">
+            <div className={`flex-1 w-full min-h-0 ${b.sub !== undefined ? 'pt-3.5' : ''}`}>
+              <div className="relative h-full w-full flex items-end">
+                <span className="wrap-grow-y w-full rounded-t-md" style={{ height: `${pct}%`, minHeight: b.value ? 3 : 0, background: 'var(--heat-3)', ['--d' as string]: i }} />
+                {b.sub !== undefined && <span className="absolute inset-x-0 text-center text-[10px] text-muted tabular leading-none" style={{ bottom: `calc(${pct}% + 3px)` }}>{b.sub}</span>}
+              </div>
+            </div>
+            <span className="text-[10px] text-muted tabular whitespace-nowrap">{b.label}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -728,6 +769,91 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
         <KeyValues items={e.stats} />
       </>
     ), 'ocean');
+  }
+
+  if (d.intensity) {
+    const x = d.intensity;
+    add('intensity', 'Intensity', (
+      <>
+        <p className="text-2xl font-extrabold">Your sessions felt</p>
+        <div className="flex items-end gap-3">
+          <Big text={x.avg} />
+          <p className="text-2xl font-extrabold pb-1">/10</p>
+        </div>
+        <div className="-mt-2">
+          <p className="text-[26px] font-black leading-tight text-accent">{x.label}</p>
+          {x.prev !== undefined && (
+            <p className="text-sm mt-1 flex items-center gap-1.5">
+              <ChangeBadge change={x.change} neutral suffix="" decimals={1} />
+              <span className="text-muted">vs {x.prev} in {d.prevLabel}</span>
+            </p>
+          )}
+          <p className="text-xs text-muted mt-1">{x.rated}. Rated 1 to 10 at the end of each workout.</p>
+        </div>
+        <div>
+          <Label>Easy, moderate, hard</Label>
+          <div className="wrap-grow-x flex h-4 rounded-full overflow-hidden mt-1.5 bg-surface-2" aria-hidden>
+            {x.bands.map((b, i) => <span key={b.label} style={{ width: `${b.share * 100}%`, background: `var(--heat-${i + 1})` }} />)}
+          </div>
+          <ul className="flex flex-col gap-1 mt-2 text-sm">
+            {x.bands.map((b, i) => (
+              <li key={b.label} className="flex items-center gap-2">
+                <span aria-hidden className="w-2.5 h-2.5 rounded-sm" style={{ background: `var(--heat-${i + 1})` }} />
+                <span className="flex-1">{b.label} <span className="text-muted">{b.hint}</span></span>
+                <span className="text-muted tabular text-xs">{b.count}×</span>
+                <span className="font-bold tabular w-10 text-right">{Math.round(b.share * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {(x.hardest || x.easiest) && (
+          <dl className="grid grid-cols-2 gap-2 mt-auto">
+            {x.hardest && (
+              <div className="bg-surface-2 rounded-xl px-3 py-2 min-w-0">
+                <dt className="text-[10px] text-muted uppercase font-bold tracking-wide">Hardest</dt>
+                <dd className="text-sm font-bold leading-snug truncate">{x.hardest.name}</dd>
+                <dd className="text-xs tabular"><b className="text-accent">{x.hardest.value}/10</b> · {x.hardest.date}</dd>
+              </div>
+            )}
+            {x.easiest && (
+              <div className="bg-surface-2 rounded-xl px-3 py-2 min-w-0">
+                <dt className="text-[10px] text-muted uppercase font-bold tracking-wide">Easiest</dt>
+                <dd className="text-sm font-bold leading-snug truncate">{x.easiest.name}</dd>
+                <dd className="text-xs tabular"><b>{x.easiest.value}/10</b> · {x.easiest.date}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+      </>
+    ), 'ember');
+
+    const bars = (label: string, b: IntensityBar[], height = 'h-20') => (
+      <div>
+        <Label>{label}</Label>
+        <div className="mt-1"><Bars label={`${label}, average intensity`} height={height} max={10} bars={b.map((x) => ({ ...x, sub: x.text }))} /></div>
+      </div>
+    );
+    add('intensity-patterns', 'Intensity patterns', (
+      <>
+        <div>
+          <Heading>When it felt hardest</Heading>
+          <p className="text-xs text-muted mt-1">Average intensity, out of 10.</p>
+        </div>
+        {bars('By day of the week', x.weekdays)}
+        {bars(x.buckets.label, x.buckets.bars)}
+        {x.months && bars('Last 12 months', x.months, 'h-16')}
+        {x.insights.length > 0 && (
+          <ul className="flex flex-col gap-1.5 text-sm" aria-label="What the hard days had in common">
+            {x.insights.map((t) => (
+              <li key={t} className="flex gap-2">
+                <span aria-hidden className="mt-[6px] w-2 h-2 shrink-0 rounded-full bg-accent" />
+                <span className="font-medium">{t}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    ), 'blush');
   }
 
   add('habits', 'Habits', (

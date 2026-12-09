@@ -162,6 +162,51 @@ export function calendarDaysBetween(from: number, to: number): number {
   return Math.round((b.getTime() - a.getTime()) / DAY_MS);
 }
 
+export interface TrainingRun {
+  /** From 00:00 on the first training day to 00:00 after the last. */
+  period: Period;
+  /** Calendar days in the run (all of them training days). */
+  days: number;
+  workouts: number;
+  /** The run reaches today or yesterday: no rest day since. */
+  ongoing: boolean;
+}
+
+/**
+ * "Since your last break": the latest run of consecutive training days, back
+ * to the most recent rest day (a calendar day without a finished workout),
+ * however long the run is. Today only becomes a rest day once it's over, so
+ * the run still holds the morning after training. Undefined without workouts.
+ */
+export function trainingRun(workouts: Workout[], now: number): TrainingRun | undefined {
+  const midnight = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
+  const days = new Map<number, number>();
+  for (const w of workouts) {
+    if (w.finishedAt === undefined || w.startedAt > now) continue;
+    const d = midnight(w.startedAt);
+    days.set(d, (days.get(d) ?? 0) + 1);
+  }
+  if (!days.size) return undefined;
+  const last = Math.max(...days.keys());
+  const shift = (d: number, n: number) => {
+    const x = new Date(d);
+    x.setDate(x.getDate() + n);
+    return x.getTime();
+  };
+  let first = last;
+  let count = days.get(last)!;
+  while (days.has(shift(first, -1))) {
+    first = shift(first, -1);
+    count += days.get(first)!;
+  }
+  return {
+    period: { start: first, end: shift(last, 1) },
+    days: calendarDaysBetween(first, last) + 1,
+    workouts: count,
+    ongoing: calendarDaysBetween(last, now) <= 1,
+  };
+}
+
 /** When each muscle was last trained (primary or secondary), in finished workouts before `before`. */
 export function lastTrained(workouts: Workout[], exMap: Map<string, Exercise>, before = Infinity): Partial<Record<Muscle, number>> {
   const out: Partial<Record<Muscle, number>> = {};

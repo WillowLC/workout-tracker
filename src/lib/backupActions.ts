@@ -1,12 +1,28 @@
 import { useAppStore } from '../store/appStore';
-import { makeBackup } from '../domain/backup';
+import { makeBackup, type Backup } from '../domain/backup';
 import { workoutsToCsv } from '../domain/csv';
 import { downloadFile, dateStamp } from './files';
 
+/** Everything the app keeps, as one backup. The workout in progress is included. */
+export function buildBackup(s: ReturnType<typeof useAppStore.getState>, now: number): Backup {
+  const workouts = s.active ? [...s.workouts, s.active] : s.workouts;
+  const { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed } = s.meta;
+  return makeBackup({
+    appVersion: __APP_VERSION__,
+    exercises: s.exercises,
+    workouts,
+    templates: s.templates,
+    settings: s.settings,
+    folders: s.folders,
+    gyms: s.gyms,
+    dayNotes: s.dayNotes,
+    appState: { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed },
+  }, now);
+}
+
 export async function exportJsonBackup() {
   const s = useAppStore.getState();
-  const workouts = s.active ? [...s.workouts, s.active] : s.workouts;
-  const backup = makeBackup({ appVersion: __APP_VERSION__, exercises: s.exercises, workouts, templates: s.templates, settings: s.settings, folders: s.folders, gyms: s.gyms, dayNotes: s.dayNotes }, Date.now());
+  const backup = buildBackup(s, Date.now());
   downloadFile(`jim-backup-${dateStamp()}.json`, JSON.stringify(backup, null, 1), 'application/json');
   await s.setMeta({ lastBackupAt: Date.now(), backupSnoozedUntil: undefined });
 }

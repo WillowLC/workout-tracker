@@ -7,7 +7,7 @@ import { useAppStore } from '../store/appStore';
 import { useExerciseMap } from '../store/selectors';
 import {
   calendarDaysBetween, exercisesForMuscle, lastTrained, monthPeriod, muscleSets, muscleTrend, MUSCLE_LABELS,
-  periodWeeks, recencyLevels, targetFor, volumeLevels, weekPeriod, weeklyRows, type Period,
+  periodWeeks, recencyLevels, targetFor, trainingRun, volumeLevels, weekPeriod, weeklyRows, type Period, type TrainingRun,
 } from '../domain/muscles';
 import { formatDate } from '../lib/format';
 import { MuscleMap, HeatLegend, RECENCY_LEGEND, VOLUME_LEGEND } from '../components/MuscleMap';
@@ -17,11 +17,12 @@ import { IconChevronLeft, IconChevronRight } from '../components/icons';
 import { MonthBars, MuscleTrendRow } from '../components/Trend';
 import { muscleTrendViews, trendMonthLabels } from '../lib/trendDisplay';
 
-type PeriodKey = 'this-week' | 'last-week' | 'last-4' | 'this-month' | `month:${number}-${number}`;
+type PeriodKey = 'this-week' | 'since-break' | 'last-4' | 'this-month' | `month:${number}-${number}`;
 
-function periodFor(key: PeriodKey, now: number): Period {
+function periodFor(key: PeriodKey, now: number, run: TrainingRun | undefined): Period {
   if (key === 'this-week') return weekPeriod(now);
-  if (key === 'last-week') return weekPeriod(now, -1);
+  // No workouts yet: an empty week.
+  if (key === 'since-break') return run?.period ?? weekPeriod(now);
   if (key === 'last-4') return { start: weekPeriod(now, -3).start, end: weekPeriod(now).end };
   const d = new Date(now);
   if (key === 'this-month') return monthPeriod(d.getFullYear(), d.getMonth());
@@ -46,7 +47,8 @@ export function MusclesView() {
   const [trendRange, setTrendRange] = useState<'weeks' | 'months'>('weeks');
   const [showAllTrends, setShowAllTrends] = useState(false);
 
-  const period = periodFor(periodKey, now);
+  const run = useMemo(() => trainingRun(workouts, now), [workouts]);
+  const period = periodFor(periodKey, now, run);
   // Weeks elapsed so far for the current week/month, so averages aren't diluted by the future.
   const effective: Period = { start: period.start, end: Math.min(period.end, Math.max(period.start + 1, now)) };
   const sets = useMemo(() => muscleSets(workouts, exMap, cw, period), [workouts, exMap, cw, period.start, period.end]);
@@ -81,11 +83,22 @@ export function MusclesView() {
       <Card className="p-3 flex flex-col gap-3">
         <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1" role="group" aria-label="Period">
           <Chip selected={periodKey === 'this-week'} onClick={() => setPeriodKey('this-week')}>This week</Chip>
-          <Chip selected={periodKey === 'last-week'} onClick={() => setPeriodKey('last-week')}>Last week</Chip>
+          <Chip selected={periodKey === 'since-break'} onClick={() => setPeriodKey('since-break')}>Since last break</Chip>
           <Chip selected={periodKey === 'last-4'} onClick={() => setPeriodKey('last-4')}>Last 4 weeks</Chip>
           <Chip selected={periodKey === 'this-month'} onClick={() => setPeriodKey('this-month')}>This month</Chip>
           <Chip selected={!!periodLabel} onClick={() => setPickMonth(true)}>{periodLabel ?? 'Pick a month…'}</Chip>
         </div>
+        {periodKey === 'since-break' && (
+          <p className="text-xs text-muted -mt-1" aria-live="polite">
+            {run ? <>
+              {run.workouts} workout{run.workouts === 1 ? '' : 's'}{' '}
+              {run.days === 1
+                ? `on ${formatDate(run.period.start, { weekday: 'short', day: 'numeric', month: 'short' })}`
+                : `over ${run.days} days in a row, ${formatDate(run.period.start, { weekday: 'short', day: 'numeric', month: 'short' })} – ${formatDate(run.period.end - 1, { weekday: 'short', day: 'numeric', month: 'short' })}`}.
+              {run.ongoing ? ' No rest day since.' : ' You have rested since.'}
+            </> : 'No workouts yet.'}
+          </p>
+        )}
         <Tabs value={mode} onChange={setMode} options={[{ value: 'volume', label: 'Volume' }, { value: 'recency', label: 'Recency' }]} />
         <MuscleMap levels={levels} selected={sel ?? undefined} onSelect={setSelected}
           describe={(m) => (mode === 'volume' ? `${fmt(sets[m].total)} sets` : last[m] ? `${calendarDaysBetween(last[m]!, now)} days ago` : 'never')} />

@@ -1,4 +1,4 @@
-import { IconPin, IconTimer, IconTrophy, IconWeight } from './icons';
+import { IconGauge, IconPin, IconTimer, IconTrophy, IconWeight } from './icons';
 
 export interface HistoryCardProps {
   name: string;
@@ -6,6 +6,8 @@ export interface HistoryCardProps {
   duration: string;
   volume: string;
   prCount: number;
+  /** How hard it felt, e.g. "7/10". */
+  intensity?: string;
   gym?: string;
   /** Demo workouts are labelled so they're easy to tell apart. */
   demo?: boolean;
@@ -25,6 +27,7 @@ export function HistoryCard(p: HistoryCardProps) {
       <p className="text-xs text-muted flex gap-3 items-center">
         <span className="inline-flex items-center gap-1"><IconTimer size={14} /> {p.duration}</span>
         <span className="inline-flex items-center gap-1"><IconWeight size={14} /> {p.volume}</span>
+        {p.intensity && <span className="inline-flex items-center gap-1" aria-label={`Intensity ${p.intensity}`}><IconGauge size={14} /> {p.intensity}</span>}
         {p.prCount > 0 && <span className="text-pr font-semibold inline-flex items-center gap-1"><IconTrophy size={14} /> {p.prCount} PR{p.prCount > 1 ? 's' : ''}</span>}
       </p>
       <div className="grid grid-cols-[1fr_auto] gap-x-3 text-sm">

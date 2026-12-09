@@ -3,8 +3,8 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../../store/appStore';
 import { useUiStore } from '../../store/uiStore';
 import { usePwaStore } from '../../store/pwaStore';
-import { pendingSetsWithValues } from '../../domain/workoutOps';
-import { staleWorkout } from '../../domain/duration';
+import { completePendingSets, pendingSetsWithValues } from '../../domain/workoutOps';
+import { BACKFILL_SET_MS, backfillFinishAt, backfillTime, lastActivityAt, staleWorkout } from '../../domain/duration';
 import { calendarDaysBetween } from '../../domain/muscles';
 import { formatDuration } from '../../domain/units';
 import { formatDate } from '../../lib/format';
@@ -42,7 +42,8 @@ export function ActiveWorkoutScreen() {
 
   if (!active) return <Navigate to="/" replace />;
   // Left open for hours (e.g. overnight): offer to finish it when the last set was done.
-  const stale = staleDismissedId === active.id ? undefined : staleWorkout(active, now);
+  const catchingUp = active.backfillFrom !== undefined;
+  const stale = staleDismissedId === active.id || catchingUp ? undefined : staleWorkout(active, now);
   const clock = (ts: number) => new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const dayWord = (ts: number) => {
     const days = calendarDaysBetween(ts, now);
@@ -54,7 +55,15 @@ export function ActiveWorkoutScreen() {
   const complete = async (mode: 'complete' | 'discard', at = Date.now()) => {
     setDialog(null);
     setHighlight(null);
-    const finished = await finishWorkout(active, { mode, at, placeholderOf: (_we, setId) => ctx.rows.get(setId)?.placeholder });
+    const placeholderOf = (_we: string, setId: string) => ctx.rows.get(setId)?.placeholder;
+    let w = active;
+    if (catchingUp) {
+      // Sets still to check off follow on 2 minutes apart; the workout ends a minute after the last one.
+      if (mode === 'complete') w = completePendingSets(active, ctx.trackingOf, placeholderOf, backfillTime(active), BACKFILL_SET_MS);
+      at = backfillFinishAt(w, Date.now());
+      mode = 'discard';
+    }
+    const finished = await finishWorkout(w, { mode, at, placeholderOf });
     if (!finished) {
       setDialog('empty');
       return;
@@ -84,7 +93,11 @@ export function ActiveWorkoutScreen() {
         <div className="flex items-center gap-2 px-3 h-[52px] max-w-2xl mx-auto">
           <button type="button" aria-label="Minimise workout" onClick={() => navigate('/')} className="w-11 h-11 flex items-center justify-center text-muted"><IconChevronDown size={22} /></button>
           <div className="flex-1 flex flex-col items-center min-w-0">
-            <p className="tabular text-[17px] font-semibold text-accent leading-tight" aria-label="Elapsed time">{formatClock((now - active.startedAt) / 1000)}</p>
+            {catchingUp ? (
+              <p className="tabular text-[17px] font-semibold text-accent leading-tight" aria-label="Workout length when finished">{formatClock((backfillFinishAt(active, now) - active.startedAt) / 1000)}</p>
+            ) : (
+              <p className="tabular text-[17px] font-semibold text-accent leading-tight" aria-label="Elapsed time">{formatClock((now - active.startedAt) / 1000)}</p>
+            )}
             <button type="button" onClick={() => setGymSheet('pick')} className="text-[11px] text-muted inline-flex items-center gap-0.5 max-w-full" aria-label={`Gym for this workout: ${gymName ?? 'none'}. Change`}>
               <IconPin size={11} /><span className="truncate">{gymName ?? 'No gym'}</span>
             </button>
@@ -93,6 +106,19 @@ export function ActiveWorkoutScreen() {
         </div>
       </header>
       <main className="px-3 pt-3 max-w-2xl mx-auto">
+        {catchingUp && (
+          <section aria-label="Catching up" className="mb-3 rounded-lg border border-accent-line bg-accent-tint p-3 flex flex-col gap-2">
+            <p className="text-sm">
+              <b>Catching up.</b> Check off the sets you forgot: each one counts as 2 minutes after the one before
+              {lastActivityAt(active) !== undefined ? <> (last: {when(lastActivityAt(active)!)})</> : null}.
+              Finish saves it ending {when(backfillFinishAt(active, now))}.
+            </p>
+            <button type="button" className="self-start text-sm font-semibold text-accent min-h-[36px]"
+              onClick={() => updateActive((w) => { const { backfillFrom: _done, ...rest } = w; return rest; })}>
+              Use real time instead
+            </button>
+          </section>
+        )}
         <WorkoutEditor workout={active} onChange={updateActive} mode="active" template={template} />
         <button type="button" className="w-full h-11 mt-3 text-[15px] font-medium text-danger" onClick={() => setDialog('cancel')}>Cancel Workout</button>
       </main>
@@ -110,12 +136,19 @@ export function ActiveWorkoutScreen() {
         open={!!stale && dialog === null && !gymSheet}
         title="Forgot to finish?"
         message={stale && (stale.lastActivityAt !== undefined
-          ? <>“{active.name}” started {when(active.startedAt)}. Your last set was checked off {when(stale.lastActivityAt)}, {formatDuration(stale.idleMs)} ago. Finish it then, so your stats show the real length?</>
+          ? <>“{active.name}” started {when(active.startedAt)}. Your last set was checked off {when(stale.lastActivityAt)}, {formatDuration(stale.idleMs)} ago. Finish it then, so your stats show the real length? Forgot to check off your last sets? Log them first: each counts as 2 minutes after the one before.</>
           : <>“{active.name}” started {when(active.startedAt)} ({formatDuration(stale.idleMs)} ago) and has no checked-off sets.</>)}
         onClose={() => dismissStale(active.id)}
         cancelLabel="Keep going"
         actions={[
           ...(stale?.finishAt !== undefined ? [{ label: `Finish ${when(stale.finishAt)}`, variant: 'primary' as const, onClick: () => void complete('discard', stale.finishAt) }] : []),
+          {
+            label: 'Log missed sets, then finish',
+            onClick: () => {
+              dismissStale(active.id);
+              updateActive((w) => ({ ...w, backfillFrom: lastActivityAt(w) ?? w.startedAt }));
+            },
+          },
           { label: 'Discard workout', variant: 'danger' as const, onClick: () => { dismissStale(active.id); setDialog('cancel'); } },
         ]}
       />

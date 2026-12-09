@@ -11,6 +11,8 @@ export const IDLE_TAIL_MS = 60 * 60_000;
 export const FINISH_GRACE_MS = 60_000;
 /** An open workout with no checked-off set for this long counts as forgotten. */
 export const STALE_AFTER_MS = 3 * 60 * 60_000;
+/** Gap between sets checked off while catching up a forgotten workout. */
+export const BACKFILL_SET_MS = 2 * 60_000;
 
 /** When the last set was checked off, or undefined if none was (or the times are unusable). */
 export function lastActivityAt(w: Workout): number | undefined {
@@ -42,6 +44,21 @@ export interface StaleWorkout {
   lastActivityAt?: number;
   /** Suggested finish time: just after the last set. Undefined when no set was checked off. */
   finishAt?: number;
+}
+
+/**
+ * Catching up a forgotten workout (Workout.backfillFrom is set): the time to
+ * stamp on the next set checked off, 2 minutes after the latest set so far
+ * (or after the point catching up started from). So sets you forgot to log
+ * read as if you did them right after the last one you did log.
+ */
+export function backfillTime(w: Workout): number {
+  return Math.max(w.backfillFrom ?? w.startedAt, lastActivityAt(w) ?? w.startedAt) + BACKFILL_SET_MS;
+}
+
+/** When a workout being caught up ends: 1 minute after its last set (never in the future). */
+export function backfillFinishAt(w: Workout, now: number): number {
+  return Math.min(now, (lastActivityAt(w) ?? w.backfillFrom ?? w.startedAt) + FINISH_GRACE_MS);
 }
 
 /** An open workout that looks forgotten, or undefined if it still looks active. */

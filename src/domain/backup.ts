@@ -4,6 +4,27 @@ import { sanitizeDayNotes } from './dayNotes';
 export const BACKUP_FORMAT = 'jim-backup';
 export const BACKUP_VERSION = 1;
 
+/**
+ * App state kept between sessions that isn't a workout, template or setting,
+ * so a restore on a new device carries on exactly where you left off. Only
+ * device-specific rows stay out (storage permission, install hint, backup
+ * reminder timing), and the PR history, which is rebuilt from the workouts
+ * and comes out identical.
+ */
+export interface BackupAppState {
+  /** Remaining shuffle bag of post-workout quotes and facts, and the last one shown. */
+  inspirationDeck?: number[];
+  lastInspiration?: number;
+  /** Plateau alerts dismissed until (ms), by exercise ID. */
+  plateauSnoozes?: Record<string, number>;
+  /** Dismissed recap cards on the Workout tab. */
+  dismissedRecaps?: string[];
+  /** Volume comparisons used most recently, to avoid repeats. */
+  recentComparisons?: string[];
+  /** The one-time "Tag your custom exercises" card was dismissed. */
+  tagPromptDismissed?: boolean;
+}
+
 export interface Backup {
   format: typeof BACKUP_FORMAT;
   version: number;
@@ -18,6 +39,41 @@ export interface Backup {
   gyms?: Gym[];
   /** Calendar notes on day ranges; older backups have none. */
   dayNotes?: DayNote[];
+  /** Older backups have none. */
+  appState?: BackupAppState;
+}
+
+const isNumArr = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/** Keep only well-formed app-state fields (anything else is dropped, never fatal). */
+export function sanitizeAppState(raw: unknown): BackupAppState | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: BackupAppState = {};
+  if (isNumArr(r.inspirationDeck)) out.inspirationDeck = r.inspirationDeck;
+  if (typeof r.lastInspiration === 'number' && Number.isFinite(r.lastInspiration)) out.lastInspiration = r.lastInspiration;
+  if (typeof r.plateauSnoozes === 'object' && r.plateauSnoozes !== null && !Array.isArray(r.plateauSnoozes)) {
+    const s = Object.entries(r.plateauSnoozes as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]));
+    out.plateauSnoozes = Object.fromEntries(s);
+  }
+  if (isStrArr(r.dismissedRecaps)) out.dismissedRecaps = r.dismissedRecaps;
+  if (isStrArr(r.recentComparisons)) out.recentComparisons = r.recentComparisons;
+  if (typeof r.tagPromptDismissed === 'boolean') out.tagPromptDismissed = r.tagPromptDismissed;
+  return out;
+}
+
+/** Merge mode: keep both sides' dismissals and the later snooze of each plateau. */
+export function mergeAppState(cur: BackupAppState, inc: BackupAppState | undefined): BackupAppState {
+  if (!inc) return cur;
+  const snoozes = { ...cur.plateauSnoozes };
+  for (const [k, v] of Object.entries(inc.plateauSnoozes ?? {})) snoozes[k] = Math.max(snoozes[k] ?? 0, v);
+  return {
+    ...cur,
+    plateauSnoozes: snoozes,
+    dismissedRecaps: [...new Set([...(cur.dismissedRecaps ?? []), ...(inc.dismissedRecaps ?? [])])],
+    tagPromptDismissed: cur.tagPromptDismissed || inc.tagPromptDismissed || undefined,
+  };
 }
 
 export function makeBackup(data: Omit<Backup, 'format' | 'version' | 'exportedAt'>, now: number): Backup {
@@ -61,7 +117,8 @@ export function validateBackup(raw: unknown): ValidationResult {
   if (raw.dayNotes !== undefined && !Array.isArray(raw.dayNotes)) return { ok: false, error: 'Invalid "dayNotes" list.' };
   // Malformed calendar notes are dropped rather than failing the whole import.
   const dayNotes = raw.dayNotes === undefined ? undefined : sanitizeDayNotes(raw.dayNotes);
-  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes } };
+  const appState = raw.appState === undefined ? undefined : sanitizeAppState(raw.appState);
+  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes, appState } };
 }
 
 export interface MergeResult<T> {

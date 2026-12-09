@@ -1,4 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+/**
+ * The text with the magnitude letter of a compact number ("110.9k kg",
+ * "1.24M kg") in the accent colour, so big numbers pop.
+ */
+export function Magnitude({ text }: { text: string }) {
+  const out: ReactNode[] = [];
+  const re = /(\d)([kM])(?=\s|$)/g;
+  let last = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const at = m.index + 1;
+    out.push(text.slice(last, at), <span key={at} data-magnitude className="text-accent">{m[2]}</span>);
+    last = at + 1;
+  }
+  if (!out.length) return <>{text}</>;
+  out.push(text.slice(last));
+  return <>{out}</>;
+}
 
 // "1,128", "110.9k kg", "+22.4%": prefix, number, suffix. Only a suffix
 // without digits counts ("9h 46m" and "4/4" are shown as they are).
@@ -55,7 +73,7 @@ export function CountUp({ text, ms = 900 }: { text: string; ms?: number }) {
   }, [text, ms]);
   return (
     <>
-      <span ref={ref} aria-hidden>{shown}</span>
+      <span ref={ref} aria-hidden><Magnitude text={shown} /></span>
       <span className="sr-only">{text}</span>
     </>
   );

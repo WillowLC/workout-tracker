@@ -157,7 +157,7 @@ assert(await page.getByText(/\d+ workouts · [\d.,]+k? kg/).count() > 3, 'months
 await page.getByRole('button', { name: /November 2026/ }).first().click();
 await page.locator('[data-recap-card]').first().waitFor();
 assert(await page.locator('[data-recap-card]').count() >= 10, 'month recap has all cards');
-for (const title of ['Per session, per week', 'Strength', 'Totals', 'Records', 'Consistency', 'Balance', 'Effort']) {
+for (const title of ['Per session', 'Per week, per month', 'Strength', 'Totals', 'Records', 'Consistency', 'Balance', 'Effort']) {
   assert(await page.getByRole('heading', { name: title, exact: true }).count() === 1, `${title} card`);
 }
 assert(await page.getByRole('row', { name: /^Volume .* kg/ }).count() >= 2, 'volume per session and per week rows');

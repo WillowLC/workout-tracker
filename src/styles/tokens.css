@@ -188,6 +188,9 @@
   --color-accent: #ffa6e6; --color-accent-soft: rgba(255, 166, 230, 0.26); --color-accent-tint: rgba(255, 166, 230, 0.1); --color-pr: #ffa6e6; --color-warning: #ffa6e6;
   --heat-1: rgba(255, 166, 230, 0.3); --heat-2: rgba(255, 166, 230, 0.6); --heat-3: #ffa6e6; --heat-4: #ffffff;
 }
+/* Muscle map on a recap card: a dark body, so the muscles (worked or not) stand out from it. */
+.wrap-dark .wrap-map { --color-border-strong: rgba(6, 4, 24, 0.5); --heat-0: rgba(255, 255, 255, 0.26); }
+.wrap-light .wrap-map { --color-border-strong: rgba(0, 0, 0, 0.62); --heat-0: rgba(255, 255, 255, 0.55); }
 /* The long shareable poster behind the stacked cards. */
 .wrap-poster {
   --color-text: #ffffff;

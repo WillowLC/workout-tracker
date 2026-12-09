@@ -3,7 +3,7 @@ import { computeRecap } from '../domain/recap';
 import { buildPRHistory } from '../domain/prs';
 import { set, we, workout } from '../test/fixtures';
 import type { Exercise, Settings, Workout } from '../domain/types';
-import { buildRecapDisplay, lifterPersona, pushPullView, ratioText2 } from './recapDisplay';
+import { PERSONA_NAMES, buildRecapDisplay, lifterPersona, pushPullView, ratioText2, timeComparisons } from './recapDisplay';
 import { safePixelRatio } from './share';
 
 const exMap = new Map<string, Exercise>([
@@ -63,6 +63,60 @@ describe('recap story display', () => {
   it('has no trends without the workout list', () => {
     const ws = [workout(d(5, 3), [we('bench', [set(85, 5)])])];
     expect(buildRecapDisplay(recap(ws, 5), exMap, settings, d(11, 9)).trends).toBeUndefined();
+  });
+});
+
+describe('recap wording and extra data', () => {
+  it('fresh lifts show the sets logged the first time, not an estimated 1RM', () => {
+    const ws = [
+      workout(d(5, 3), [we('bench', [set(60, 8), set(70, 6), set(80, 5)])]),
+      workout(d(5, 10), [we('bench', [set(85, 5)])]),
+    ];
+    const v = buildRecapDisplay(recap(ws, 5), exMap, settings, d(11, 9));
+    expect(v.strength?.counts).toBeUndefined();
+    const bench = v.strength!.lifts[0];
+    expect(bench.e1rm).toBeUndefined();
+    expect(bench.first?.sets).toEqual(['60 kg × 8', '70 kg × 6', '80 kg × 5']);
+  });
+  it('compared lifts keep the e1RM, with no first sets', () => {
+    const ws = [workout(d(4, 3), [we('bench', [set(80, 5)])]), workout(d(5, 3), [we('bench', [set(85, 5)])])];
+    const lift = buildRecapDisplay(recap(ws, 5), exMap, settings, d(11, 9)).strength!.lifts[0];
+    expect(lift.first).toBeUndefined();
+    expect(lift.e1rm).toBeDefined();
+  });
+  it('labels PR kinds in the plural and adds per-week and per-month rows', () => {
+    const ws = [3, 10, 17, 24].flatMap((day) => [4, 5].map((m) => workout(d(m, day), [we('bench', [set(80, 5), set(80, 5)])])));
+    const all = [...ws, ...[3, 10].map((day) => workout(d(3, day), [we('bench', [set(75, 5)])]))];
+    const v = buildRecapDisplay(recap(all, 5), exMap, settings, d(11, 9));
+    expect(v.records?.byKind[0].label).toBe('Best sets');
+    expect(v.perWeek?.map((r) => r.label)).toEqual(['Workouts', 'Training days', 'Sets', 'Reps', 'Volume', 'Time training']);
+    expect(v.perMonth?.prev).toBe('Avg');
+    expect(v.perMonth?.rows.find((r) => r.label === 'Workouts')?.value).toBe('4');
+    expect(v.totals.map((r) => r.label)).toContain('Biggest session');
+  });
+  it('lists up to 10 top lifts', () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `ex${i}`);
+    const map = new Map(exMap);
+    for (const id of ids) map.set(id, { ...exMap.get('bench')!, id, name: id });
+    const ws = [workout(d(5, 3), ids.map((id, i) => we(id, Array.from({ length: 12 - i }, () => set(50, 10)))))];
+    const trackingOf = (id: string) => map.get(id)?.trackingType;
+    const r = computeRecap({ kind: 'month', year: 2026, month: 5 }, { workouts: ws, exMap: map, prs: buildPRHistory(ws, trackingOf, false), gyms: [], settings }, d(11, 9));
+    const v = buildRecapDisplay(r, map, settings, d(11, 9));
+    expect(v.story?.topLifts).toHaveLength(10);
+    expect(v.story?.topLifts[0].name).toBe('ex0');
+  });
+  it('compares training time with many things, not just movies', () => {
+    const lines = timeComparisons(14 * 3_600_000);
+    expect(lines.length).toBeGreaterThan(6);
+    expect(lines).toContain("That's about 7 movies back to back.");
+    expect(lines.every((l) => l.startsWith("That's about ") && l.endsWith('.'))).toBe(true);
+    expect(timeComparisons(0)).toEqual([]);
+  });
+  it('spins through the other lifter types before the reveal', () => {
+    const ws = [workout(d(5, 3), [we('bench', [set(60, 8)])])];
+    const p = buildRecapDisplay(recap(ws, 5), exMap, settings, d(11, 9)).story!.persona;
+    expect(p.decoys).not.toContain(p.name);
+    expect(p.decoys).toHaveLength(PERSONA_NAMES.length - 1);
   });
 });
 

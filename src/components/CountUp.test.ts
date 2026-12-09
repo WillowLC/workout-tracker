@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canCountUp, countUpFrame } from './CountUp';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Magnitude, canCountUp, countUpFrame } from './CountUp';
 
 describe('count-up', () => {
   it('counts the number and keeps its format', () => {
@@ -14,5 +16,17 @@ describe('count-up', () => {
     expect(canCountUp('4/4')).toBe(false);
     expect(canCountUp('Monday')).toBe(false);
     expect(countUpFrame('Monday', 0.5)).toBe('Monday');
+  });
+});
+
+describe('magnitude letter', () => {
+  const html = (text: string) => renderToStaticMarkup(createElement(Magnitude, { text }));
+  it('picks out the k or M of a compact weight', () => {
+    expect(html('110.9k kg')).toBe('110.9<span data-magnitude="true" class="text-accent">k</span> kg');
+    expect(html('1.24M kg')).toContain('>M</span> kg');
+  });
+  it('leaves other text alone', () => {
+    expect(html('8,450 kg')).toBe('8,450 kg');
+    expect(html('Kick 9km')).toBe('Kick 9km');
   });
 });

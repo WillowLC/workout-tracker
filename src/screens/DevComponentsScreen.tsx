@@ -70,6 +70,7 @@ const recapMock: RecapDisplay = {
   ],
   perWeek: [{ label: 'Workouts', prev: '2.8', value: '3', change: 7 }, { label: 'Volume', prev: '20.1k kg', value: '22.5k kg', change: 12 }],
   perSet: [{ label: 'Avg weight per rep', prev: '39.8 kg', value: '41.7 kg', change: 4.8 }],
+  perMonth: { cur: 'Sep', prev: 'Avg', note: 'Avg: your average month, over the 6 months before.', rows: [{ label: 'Workouts', prev: '12.4', value: '13', change: 4.8 }, { label: 'Volume', prev: '88.2k kg', value: '96.4k kg', change: 9.3 }] },
   baselineNote: 'Your 6-month average: 6,900 kg per session, 3.4 workouts per week.',
   totals: [{ label: 'Volume', prev: '86.1k kg', value: '96.4k kg', change: 12 }, { label: 'Sets', prev: '258', value: '248', change: -4 }, { label: 'Reps', prev: '2,280', value: '2,310', change: 1.3 }, { label: 'PRs', prev: '11', value: '9', change: -18 }],
   strength: {
@@ -80,7 +81,7 @@ const recapMock: RecapDisplay = {
       { name: 'Bench Press (Barbell)', detail: '5 sessions · best 85 kg × 6', e1rm: '102 kg', before: '103.3 kg', pct: -1.3, allTime: false },
     ],
   },
-  records: { prevPrCount: 11, byKind: [{ label: 'Best set', value: '4' }, { label: 'e1RM', value: '3' }, { label: 'Session volume', value: '2' }], prExercises: 6, newExercises: ['Bayesian Curl (Cable)'] },
+  records: { prevPrCount: 11, byKind: [{ label: 'Best sets', value: '4' }, { label: 'Estimated 1RMs', value: '3' }, { label: 'Session volumes', value: '2' }], prExercises: 6, newExercises: ['Bayesian Curl (Cable)'] },
   consistency: { barsLabel: 'Workouts per week', bars: [{ label: '1–7', value: 3, text: '3' }, { label: '8–14', value: 4, text: '4' }, { label: '15–21', value: 2, text: '2' }, { label: '22–30', value: 4, text: '4' }], stats: [{ label: 'Weeks trained', value: '4 of 4' }, { label: 'Longest break', value: '3 rest days' }] },
   balance: {
     regions: [{ label: 'Chest', share: 0.18, sets: '44', delta: 2 }, { label: 'Back', share: 0.22, sets: '54', delta: -1 }, { label: 'Legs', share: 0.3, sets: '74' }],

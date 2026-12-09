@@ -66,24 +66,41 @@ export interface PeriodStats {
   prs: number;
   /** Length of the period in days (to `now` while it's in progress). */
   days: number;
+  /** Days in the period without a workout. */
+  restDays: number;
+  /** Different exercises with at least one working set. */
+  distinctExercises: number;
+  /** The single workout with the most volume. */
+  bestSessionVolumeKg: number;
+  longestSessionMs: number;
 }
 
 export const RATE_KEYS = [
-  'volumePerSession', 'setsPerSession', 'repsPerSession', 'minutesPerSession', 'exercisesPerSession',
-  'sessionsPerWeek', 'setsPerWeek', 'volumePerWeek', 'repsPerSet', 'kgPerRep', 'kgPerMinute',
+  'volumePerSession', 'setsPerSession', 'repsPerSession', 'minutesPerSession', 'exercisesPerSession', 'setsPerExercise',
+  'sessionsPerWeek', 'trainingDaysPerWeek', 'setsPerWeek', 'repsPerWeek', 'volumePerWeek', 'minutesPerWeek',
+  'sessionsPerMonth', 'trainingDaysPerMonth', 'setsPerMonth', 'repsPerMonth', 'volumePerMonth', 'minutesPerMonth', 'prsPerMonth',
+  'repsPerSet', 'volumePerSet', 'kgPerRep', 'kgPerMinute',
 ] as const;
 export type RateKey = (typeof RATE_KEYS)[number];
-export type TotalKey = 'workouts' | 'trainingDays' | 'timeMs' | 'sets' | 'reps' | 'volumeKg' | 'prs';
+export type TotalKey =
+  | 'workouts' | 'trainingDays' | 'restDays' | 'timeMs' | 'sets' | 'reps' | 'volumeKg' | 'prs'
+  | 'distinctExercises' | 'bestSessionVolumeKg' | 'longestSessionMs';
 export type MetricKey = TotalKey | RateKey;
 export type Rates = Record<RateKey, number | undefined>;
 
 /** Metrics where neither direction is better (a longer session isn't progress). */
-export const NEUTRAL_METRICS: ReadonlySet<MetricKey> = new Set<MetricKey>(['minutesPerSession', 'exercisesPerSession', 'repsPerSet']);
+export const NEUTRAL_METRICS: ReadonlySet<MetricKey> = new Set<MetricKey>([
+  'minutesPerSession', 'exercisesPerSession', 'setsPerExercise', 'repsPerSet', 'restDays', 'distinctExercises', 'longestSessionMs',
+]);
 
 const div = (a: number, b: number) => (b > 0 ? a / b : undefined);
 
+/** Average month length in days, for per-month rates. */
+const MONTH_DAYS = 365.25 / 12;
+
 export function rates(s: PeriodStats): Rates {
   const weeks = Math.max(7, s.days) / 7;
+  const months = Math.max(7, s.days) / MONTH_DAYS;
   const minutes = s.timeMs / 60_000;
   return {
     volumePerSession: div(s.volumeKg, s.workouts),
@@ -91,10 +108,22 @@ export function rates(s: PeriodStats): Rates {
     repsPerSession: div(s.reps, s.workouts),
     minutesPerSession: div(minutes, s.workouts),
     exercisesPerSession: div(s.exercises, s.workouts),
+    setsPerExercise: div(s.sets, s.exercises),
     sessionsPerWeek: s.workouts / weeks,
+    trainingDaysPerWeek: s.trainingDays / weeks,
     setsPerWeek: s.sets / weeks,
+    repsPerWeek: s.reps / weeks,
     volumePerWeek: s.volumeKg / weeks,
+    minutesPerWeek: minutes / weeks,
+    sessionsPerMonth: s.workouts / months,
+    trainingDaysPerMonth: s.trainingDays / months,
+    setsPerMonth: s.sets / months,
+    repsPerMonth: s.reps / months,
+    volumePerMonth: s.volumeKg / months,
+    minutesPerMonth: minutes / months,
+    prsPerMonth: s.prs / months,
     repsPerSet: div(s.reps, s.sets),
+    volumePerSet: div(s.volumeKg, s.sets),
     kgPerRep: div(s.volumeKg, s.loadReps),
     kgPerMinute: minutes >= 1 ? s.volumeKg / minutes : undefined,
   };
@@ -110,24 +139,36 @@ interface Ctx {
 }
 
 function periodStats(ws: Workout[], prs: number, days: number, { trackingOf, cw }: Ctx): PeriodStats {
-  const s: PeriodStats = { workouts: ws.length, trainingDays: new Set(ws.map((w) => dayKey(w.startedAt))).size, timeMs: 0, sets: 0, reps: 0, volumeKg: 0, loadReps: 0, exercises: 0, prs, days };
+  const trainingDays = new Set(ws.map((w) => dayKey(w.startedAt))).size;
+  const s: PeriodStats = {
+    workouts: ws.length, trainingDays, timeMs: 0, sets: 0, reps: 0, volumeKg: 0, loadReps: 0, exercises: 0, prs, days,
+    restDays: Math.max(0, days - trainingDays), distinctExercises: 0, bestSessionVolumeKg: 0, longestSessionMs: 0,
+  };
+  const distinct = new Set<string>();
   for (const w of ws) {
-    s.timeMs += workoutDurationMs(w);
+    const ms = workoutDurationMs(w);
+    s.timeMs += ms;
+    s.longestSessionMs = Math.max(s.longestSessionMs, ms);
+    let sessionVolume = 0;
     for (const we of w.exercises) {
       const ss = statSets(we, cw);
       if (!ss.length) continue;
       s.exercises++;
+      distinct.add(we.exerciseId);
       s.sets += ss.length;
       const t = trackingOf(we.exerciseId);
       const load = !!t && hasLoadVolume(t);
       for (const set of ss) {
         s.reps += set.reps ?? 0;
         if (!load) continue;
-        s.volumeKg += setVolume(set, t);
+        sessionVolume += setVolume(set, t);
         if ((set.weight ?? 0) > 0) s.loadReps += set.reps ?? 0;
       }
     }
+    s.volumeKg += sessionVolume;
+    s.bestSessionVolumeKg = Math.max(s.bestSessionVolumeKg, sessionVolume);
   }
+  s.distinctExercises = distinct.size;
   return s;
 }
 
@@ -165,6 +206,8 @@ export interface LiftTrend {
   pct?: number;
   /** Beat every e1RM before the period. */
   allTimeBest: boolean;
+  /** When there's nothing to compare with (no `before`): the sets of the first session in the period. */
+  first?: { date: number; sets: SetValues[] };
   volumePerSession: number;
   prevVolumePerSession?: number;
 }
@@ -269,7 +312,7 @@ export interface RecapData {
   /** Only when more than one gym was used. */
   topGym?: { gymId: string; name: string; workouts: number };
   gymsUsed: number;
-  /** Most sets first, up to 5. */
+  /** Most sets first, up to 10. */
   topExercises?: { exerciseId: string; sets: number }[];
 
   // Year only
@@ -381,8 +424,8 @@ function bestE1RMs(ws: Workout[], { trackingOf, cw }: Ctx): Map<string, number> 
 const STRENGTH_FLAT_PCT = 1;
 
 function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx): LiftTrend[] {
-  const cur = new Map<string, { sessions: number; sets: number; volume: number; best?: SetValues }>();
-  for (const w of ws) {
+  const cur = new Map<string, { sessions: number; sets: number; volume: number; best?: SetValues; first?: { date: number; sets: SetValues[] } }>();
+  for (const w of [...ws].sort((a, b) => a.startedAt - b.startedAt)) {
     for (const we of w.exercises) {
       const t = c.trackingOf(we.exerciseId);
       if (!t || !hasLoadVolume(t)) continue;
@@ -391,6 +434,7 @@ function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx
       const e = cur.get(we.exerciseId) ?? { sessions: 0, sets: 0, volume: 0 };
       e.sessions++;
       e.sets += ss.length;
+      e.first ??= { date: w.startedAt, sets: ss.map((s) => ({ weight: s.weight, reps: s.reps })) };
       for (const s of ss) {
         e.volume += setVolume(s, t);
         if (!e.best || compareSets(s, e.best as never, t) > 0) e.best = { weight: s.weight, reps: s.reps };
@@ -433,6 +477,7 @@ function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx
         before,
         pct: pctChange(e1rm, before) ?? undefined,
         allTimeBest: e1rm !== undefined && allBefore.has(id) && e1rm > allBefore.get(id)!,
+        first: before === undefined ? e.first : undefined,
         volumePerSession: e.volume / e.sessions,
         prevVolumePerSession: pv ? pv.v / pv.n : undefined,
       };
@@ -739,7 +784,7 @@ export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): Rec
   };
 
   const ranked = [...exSets.entries()].sort((a, b) => b[1] - a[1]);
-  data.topExercises = ranked.slice(0, 5).map(([exerciseId, sets]) => ({ exerciseId, sets }));
+  data.topExercises = ranked.slice(0, 10).map(([exerciseId, sets]) => ({ exerciseId, sets }));
   if (ref.kind === 'year') {
     data.monthly = buckets.map((b, month) => ({ month, workouts: b.workouts, volumeKg: b.volumeKg, sets: b.sets }));
     data.monthlyVolume = data.monthly.map(({ month, volumeKg }) => ({ month, volumeKg }));

@@ -1,13 +1,13 @@
 // Monthly recap / Year in Lifting as a story: bold, colourful swipeable cards
 // (and the same cards stacked into one long poster for sharing). Everything
 // arrives pre-formatted through props.
-import { forwardRef, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Muscle } from '../domain/types';
 import { MuscleMap, HeatLegend, VOLUME_LEGEND, type HeatLevel } from './MuscleMap';
 import { Button } from './ui';
 import { IconChevronLeft, IconChevronRight } from './icons';
 import { JimLogo } from './JimLogo';
-import { CountUp } from './CountUp';
+import { CountUp, Magnitude } from './CountUp';
 import { LiftTrendRow, MuscleTrendRow, type LiftTrendView, type MuscleTrendView } from './Trend';
 
 export interface RecapStat {
@@ -54,6 +54,8 @@ export interface RecapDisplay {
   highlights?: { text: string; tone: 'up' | 'down' }[];
   perSession?: CompareRow[];
   perWeek?: CompareRow[];
+  /** Per month, with its own column headings (a month recap compares with your average month). */
+  perMonth?: { rows: CompareRow[]; cur: string; prev: string; note?: string };
   perSet?: CompareRow[];
   totals: CompareRow[];
   baselineNote?: string;
@@ -61,7 +63,16 @@ export interface RecapDisplay {
   strength?: {
     counts?: { up: number; flat: number; down: number };
     median?: number;
-    lifts: { name: string; detail: string; e1rm?: string; before?: string; pct?: number; allTime: boolean }[];
+    lifts: {
+      name: string;
+      detail: string;
+      e1rm?: string;
+      before?: string;
+      pct?: number;
+      allTime: boolean;
+      /** Nothing to compare with yet: the sets logged the first time, e.g. "80 kg × 5". */
+      first?: { date: string; sets: string[]; more: number };
+    }[];
   };
   prCount: number;
   records?: {
@@ -89,10 +100,16 @@ export interface RecapDisplay {
   muscleLevels: Partial<Record<Muscle, HeatLevel>>;
   /** The playful story cards. */
   story?: {
-    showedUp: { workouts: number; line: string; stats: { label: string; value: string }[] };
+    showedUp: {
+      workouts: number;
+      line: string;
+      /** "That's about 7 movies back to back.": the card cycles through them. */
+      comparisons?: string[];
+      stats: { label: string; value: string }[];
+    };
     lifted?: { volume: string; comparison?: string; stats: { label: string; value: string }[] };
     topLifts: { name: string; sets: number; detail?: string }[];
-    persona: { name: string; blurb: string; traits: string[] };
+    persona: { name: string; blurb: string; traits: string[]; /** Other types, spun through before the reveal. */ decoys?: string[] };
     day?: { day: string; line: string };
     summary: {
       persona: string;
@@ -171,7 +188,7 @@ function StatRow({ items }: { items: { label: string; value: string }[] }) {
     <dl className="grid gap-2" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map((s) => (
         <div key={s.label} className="bg-surface-2 rounded-xl px-3 py-2 min-w-0">
-          <dd className={`${items.length > 2 ? 'text-lg' : 'text-xl'} font-extrabold tabular leading-tight break-words`}><CountUp text={s.value} /></dd>
+          <dd className={`${items.length > 2 ? (s.value.length > 6 ? 'text-[15px]' : 'text-lg') : 'text-xl'} font-extrabold tabular leading-tight whitespace-nowrap`}><CountUp text={s.value} /></dd>
           <dt className="text-[11px] text-muted">{s.label}</dt>
         </div>
       ))}
@@ -198,8 +215,8 @@ function CompareTable({ rows, caption, cur, prev }: { rows: CompareRow[]; captio
         {rows.map((r) => (
           <tr key={r.label} className="border-t border-divider">
             <th scope="row" className="text-left font-normal py-1.5 pr-1">{r.label}</th>
-            <td className="text-right text-muted px-1 whitespace-nowrap">{r.prev}</td>
-            <td className="text-right font-semibold px-1 whitespace-nowrap">{r.value}</td>
+            <td className="text-right text-muted px-1 whitespace-nowrap">{r.prev && <Magnitude text={r.prev} />}</td>
+            <td className="text-right font-semibold px-1 whitespace-nowrap"><Magnitude text={r.value} /></td>
             <td className="text-right w-14"><ChangeBadge change={r.change} neutral={r.neutral} /></td>
           </tr>
         ))}
@@ -229,7 +246,7 @@ function KeyValues({ items }: { items: { label: string; value: string }[] }) {
       {items.map((f) => (
         <div key={f.label} className="min-w-0">
           <dt className="text-xs text-muted">{f.label}</dt>
-          <dd className="font-bold tabular">{f.value}</dd>
+          <dd className="font-bold tabular"><Magnitude text={f.value} /></dd>
         </div>
       ))}
     </dl>
@@ -280,6 +297,106 @@ function PushPullHero({ v }: { v: PushPullView }) {
   );
 }
 
+const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function shuffled<T>(xs: T[]): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * Runs `start` each time the story card holding `ref` becomes the active one,
+ * and its cleanup when the card stops being active. Never in the share poster.
+ */
+function useWhileActive(ref: { current: HTMLElement | null }, start: () => (() => void) | void, key: string) {
+  const startRef = useRef(start);
+  startRef.current = start;
+  useEffect(() => {
+    const el = ref.current;
+    const slide = el?.closest('[data-story-slide]');
+    if (!el || !slide || el.closest('.wrap-static')) return;
+    let stop: (() => void) | void;
+    let running = false;
+    const check = () => {
+      const active = slide.hasAttribute('data-active');
+      if (active && !running) {
+        running = true;
+        stop = startRef.current();
+      } else if (!active && running) {
+        running = false;
+        stop?.();
+      }
+    };
+    const watch = new MutationObserver(check);
+    watch.observe(slide, { attributes: true, attributeFilter: ['data-active'] });
+    check();
+    return () => {
+      watch.disconnect();
+      if (running) stop?.();
+    };
+  }, [ref, key]);
+}
+
+/** One line at a time from `items`, in a random order, changing every few seconds while the card is showing. */
+function Cycler({ items, className }: { items: string[]; className?: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [state, setState] = useState({ order: items, i: 0 });
+  useWhileActive(ref, () => {
+    if (items.length < 2) return;
+    setState({ order: shuffled(items), i: 0 });
+    const t = window.setInterval(() => setState((s) => ({ ...s, i: s.i + 1 })), 3400);
+    return () => window.clearInterval(t);
+  }, items.join('|'));
+  return (
+    <p ref={ref} className={className}>
+      <span key={state.i} className="wrap-swap block">{state.order[state.i % state.order.length]}</span>
+    </p>
+  );
+}
+
+const personaSize = (name: string) => (name.length > 20 ? 'text-[34px]' : name.length > 14 ? 'text-[40px]' : 'text-[46px]');
+
+/**
+ * The lifter type, revealed like a spin wheel: other types flick past, slowing
+ * down, until it lands on the real one; then `children` (blurb and traits)
+ * appear. Static in the share poster and with reduced motion.
+ */
+function PersonaReveal({ name, decoys, children }: { name: string; decoys: string[]; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState({ text: name, n: 0, landed: true });
+  useWhileActive(ref, () => {
+    if (!decoys.length || reducedMotion()) return;
+    const seq = [...shuffled(decoys), ...shuffled(decoys)].slice(0, 14);
+    setShown({ text: seq[0], n: 1, landed: false });
+    const timers: number[] = [];
+    let t = 120;
+    seq.forEach((text, i) => {
+      t += 60 + 300 * Math.pow(i / seq.length, 2.6);
+      if (i > 0) timers.push(window.setTimeout(() => setShown({ text, n: i + 1, landed: false }), t));
+    });
+    timers.push(window.setTimeout(() => setShown({ text: name, n: seq.length + 1, landed: true }), t + 460));
+    return () => {
+      timers.forEach((x) => window.clearTimeout(x));
+      setShown({ text: name, n: 0, landed: true });
+    };
+  }, `${name}|${decoys.join('|')}`);
+  return (
+    <div ref={ref} className="flex flex-col gap-4">
+      <p aria-hidden className="h-[88px] flex items-center overflow-hidden">
+        <span key={shown.n} className={`block font-black leading-[0.95] tracking-[-0.03em] ${personaSize(shown.text)} ${shown.landed ? 'text-accent' : 'wrap-slot opacity-70'} ${shown.landed && shown.n ? 'wrap-land' : ''}`}>
+          {shown.text}
+        </span>
+      </p>
+      <p className="sr-only">{name}</p>
+      <div className={`flex flex-col gap-4 transition-[opacity,transform] duration-500 ease-out ${shown.landed ? 'opacity-100' : 'opacity-0 translate-y-3'}`}>{children}</div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Themes and decorations
 
@@ -313,7 +430,7 @@ function RecapCard({ theme, deco, kicker, poster, children }: { theme: Theme; de
   return (
     <article
       data-recap-card
-      className={`wrap wrap-${THEMES[theme]} wrap-${theme} relative isolate overflow-hidden w-full ${poster ? '' : 'h-full min-h-[480px]'} rounded-[22px] p-6 flex flex-col gap-4`}
+      className={`wrap wrap-${THEMES[theme]} wrap-${theme} relative isolate overflow-hidden w-full ${poster ? '' : 'min-h-[440px]'} rounded-[22px] p-6 flex flex-col gap-4`}
     >
       <Deco n={deco} />
       <div className="wrap-stagger relative flex flex-col gap-4 flex-1">
@@ -349,7 +466,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
           {d.highlights.map((h) => (
             <li key={h.text} className="flex gap-2">
               <span aria-hidden className={`mt-[6px] w-2 h-2 shrink-0 rounded-full ${h.tone === 'up' ? 'bg-accent' : 'bg-surface-2'}`} />
-              <span className="font-medium">{h.text}</span>
+              <span className="font-medium"><Magnitude text={h.text} /></span>
             </li>
           ))}
         </ul>
@@ -364,6 +481,9 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
         <Big text={String(st.showedUp.workouts)} />
         <p className="text-2xl font-extrabold -mt-2">time{st.showedUp.workouts === 1 ? '' : 's'}</p>
         <p className="text-lg font-semibold leading-snug">{st.showedUp.line}</p>
+        {!!st.showedUp.comparisons?.length && (
+          <Cycler items={poster ? st.showedUp.comparisons.slice(0, 1) : st.showedUp.comparisons} className="text-[22px] font-black leading-tight text-accent min-h-[3.75em]" />
+        )}
         <div className="mt-auto"><StatRow items={st.showedUp.stats} /></div>
       </>
     ), 'night');
@@ -371,14 +491,14 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
     if (st.lifted) {
       add('lifted', 'Volume', (
         <>
-          <p className="text-2xl font-extrabold">Together, you moved</p>
+          <p className="text-2xl font-extrabold">In total, you lifted</p>
           <Big text={st.lifted.volume} />
           {st.lifted.comparison && (
             <p className="text-[26px] font-black leading-tight">
-              That's <span className="text-accent">{st.lifted.comparison}</span>.
+              That's as heavy as <span className="text-accent">{st.lifted.comparison}</span>.
             </p>
           )}
-          <p className="text-xs text-muted">Weights are approx.</p>
+          <p className="text-xs text-muted">Every rep counted: weight × reps, added up. Comparison weights are approximate.</p>
           <div className="mt-auto"><StatRow items={st.lifted.stats} /></div>
         </>
       ), 'lime');
@@ -387,14 +507,17 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
     if (st.topLifts.length) {
       add('top-lifts', 'Top lifts', (
         <>
-          <Heading>Your top lifts</Heading>
-          <ol className="flex flex-col gap-3">
+          <div>
+            <Heading>Your top {st.topLifts.length > 1 ? st.topLifts.length : ''} lifts</Heading>
+            <p className="text-xs text-muted mt-1">Ranked by working sets.</p>
+          </div>
+          <ol className="flex flex-col gap-2">
             {st.topLifts.map((l, i) => (
               <li key={l.name} className="flex items-center gap-3">
-                <span className={`w-11 shrink-0 font-black tabular leading-none ${i === 0 ? 'text-[46px] text-accent' : 'text-[34px]'}`}>{i + 1}</span>
+                <span className={`w-9 shrink-0 font-black tabular leading-none text-right ${i === 0 ? 'text-[38px] text-accent' : i < 3 ? 'text-[28px]' : 'text-xl opacity-80'}`}>{i + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block font-extrabold leading-tight ${i === 0 ? 'text-xl' : 'text-base'}`}>{l.name}</span>
-                  <span className="block text-xs text-muted tabular">{l.sets} sets{l.detail ? ` · ${l.detail}` : ''}</span>
+                  <span className={`block font-extrabold leading-tight truncate ${i === 0 ? 'text-lg' : 'text-[15px]'}`}>{l.name}</span>
+                  <span className="block text-[11px] text-muted tabular">{l.sets} sets{l.detail ? ` · ${l.detail}` : ''}</span>
                 </span>
               </li>
             ))}
@@ -414,16 +537,27 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
               Stronger on <span className="text-accent">{s.counts.up}</span> lift{s.counts.up === 1 ? '' : 's'}
             </Heading>
             <p className="text-sm mt-1">{s.counts.flat} steady · {s.counts.down} down</p>
-            <p className="text-xs text-muted mt-1">Best estimated 1RM per lift vs {d.prevLabel ?? 'last time'} (or your last session before it).{s.median !== undefined && <> Typical change: <ChangeBadge change={s.median} /></>}</p>
+            <p className="text-xs text-muted mt-1">Each lift's best estimated 1RM, compared with {d.prevLabel ?? 'last time'} (or the last time you trained it).{s.median !== undefined && <> Typical change: <ChangeBadge change={s.median} /></>}</p>
           </div>
         ) : (
           <>
             <Heading>Fresh starts</Heading>
-            <p className="text-sm text-muted">Nothing to compare yet: these are your first logged sessions of these lifts.</p>
+            <p className="text-sm text-muted">Nothing to compare with yet. Here's what you logged the first time: the numbers to beat.</p>
           </>
         )}
         <ul className="flex flex-col gap-2.5">
-          {s.lifts.map((l) => (
+          {s.lifts.map((l) => l.first ? (
+            <li key={l.name}>
+              <div className="flex justify-between gap-2 items-baseline">
+                <p className="font-bold leading-snug min-w-0">{l.name}</p>
+                <p className="text-[10px] font-black uppercase text-accent shrink-0">First logged {l.first.date}</p>
+              </div>
+              <ul className="flex flex-wrap gap-1.5 mt-1" aria-label={`First sets of ${l.name}`}>
+                {l.first.sets.map((x, i) => <li key={i} className="text-xs font-bold tabular px-2 py-0.5 rounded-full bg-surface-2">{x}</li>)}
+                {l.first.more > 0 && <li className="text-xs text-muted px-1 py-0.5">+{l.first.more} more</li>}
+              </ul>
+            </li>
+          ) : (
             <li key={l.name} className="flex justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold leading-snug">{l.name}</p>
@@ -512,7 +646,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
           <Bars label="Volume by month" height="h-36" bars={y.monthly.map((m) => ({ ...m, sub: m.workouts ? String(m.workouts) : '' }))} />
           <p className="text-[11px] text-muted mt-1">Numbers above the bars: workouts.</p>
         </div>
-        {y.bestMonth && <p className="text-sm">Best month: <b>{y.bestMonth}</b></p>}
+        {y.bestMonth && <p className="text-sm">Best month: <b><Magnitude text={y.bestMonth} /></b></p>}
         <p className="text-sm"><b className="tabular">{y.prTotal}</b> PRs this year</p>
       </>
     ), 'ember');
@@ -520,7 +654,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
       <>
         <Heading>You vs you, a year ago</Heading>
         {y.vsYearAgo.length === 0 && <p className="text-sm text-muted">Log weighted lifts to compare.</p>}
-        <p className="text-xs text-muted">Best estimated 1RM up to the end of the period vs 12 months earlier.</p>
+        <p className="text-xs text-muted">Your best estimated 1RM now, against where it stood 12 months earlier.</p>
         <ul className="flex flex-col gap-3">
           {y.vsYearAgo.map((v) => (
             <li key={v.name}>
@@ -530,7 +664,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
           ))}
         </ul>
         {y.lifetime && (
-          <p className="text-sm text-muted mt-auto">Lifetime: <b className="text-text tabular">{y.lifetime.volume}</b> ≈ {y.lifetime.text} (approx.)</p>
+          <p className="text-sm text-muted mt-auto">All-time volume: <b className="text-text tabular">{y.lifetime.volume}</b>, about as heavy as {y.lifetime.text}.</p>
         )}
       </>
     ), 'night');
@@ -553,8 +687,10 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
   add('muscles', 'Muscles', (
     <>
       <Heading>Where the work went</Heading>
-      <MuscleMap levels={d.muscleLevels} height={260} />
-      <HeatLegend labels={VOLUME_LEGEND} />
+      <div className="wrap-map flex flex-col gap-3">
+        <MuscleMap levels={d.muscleLevels} height={poster ? 260 : 330} />
+        <HeatLegend labels={VOLUME_LEGEND} />
+      </div>
       <p className="text-xs text-muted text-center">Average weekly sets vs your target.</p>
     </>
   ), 'night');
@@ -625,17 +761,17 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
     <>
       {st?.day ? (
         <div>
-          <p className="text-2xl font-extrabold">You're a</p>
-          <Big text={st.day.day} />
-          <p className="text-2xl font-extrabold">person.</p>
-          <p className="text-base font-semibold mt-1">{st.day.line}</p>
+          <p className="text-xl font-extrabold">You're a</p>
+          <p className="wrap-pop text-[52px] font-black leading-[0.95] tracking-[-0.03em]">{st.day.day}</p>
+          <p className="text-xl font-extrabold">person.</p>
+          <p className="text-sm font-semibold mt-1">{st.day.line}</p>
         </div>
       ) : <Heading>Your habits</Heading>}
-      <dl className="flex flex-col gap-3 mt-auto">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 mt-auto">
         {d.favourites.map((f) => (
-          <div key={f.label}>
-            <dt className="text-xs text-muted uppercase font-bold">{f.label}</dt>
-            <dd className="font-bold">{f.value}</dd>
+          <div key={f.label} className="min-w-0 bg-surface-2 rounded-xl px-3 py-2">
+            <dt className="text-[10px] text-muted uppercase font-bold tracking-wide">{f.label}</dt>
+            <dd className="text-sm font-bold leading-snug">{f.value}</dd>
           </div>
         ))}
       </dl>
@@ -644,26 +780,41 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
 
   if (st) {
     add('persona', 'Your lifter type', (
-      <div className="wrap-stagger flex flex-col gap-4 flex-1 justify-center">
-        <p className="text-lg font-bold">This {d.year ? 'year' : 'month'}, you were</p>
-        <p className="wrap-pop text-[46px] font-black leading-[0.95] tracking-[-0.03em] text-accent">{st.persona.name}</p>
-        <p className="text-xl font-bold leading-snug">{st.persona.blurb}</p>
-        <ul className="flex flex-wrap gap-2">
-          {st.persona.traits.map((t) => <li key={t} className="text-xs font-bold px-2.5 py-1 rounded-full bg-surface-2">{t}</li>)}
-        </ul>
+      // pb-10 balances the kicker above, so the reveal sits in the middle of the card.
+      <div className="flex flex-col gap-4 flex-1 justify-center pb-10">
+        <p className="text-lg font-bold">{d.partialNote ? `So far this ${d.year ? 'year' : 'month'}, you're` : `This ${d.year ? 'year' : 'month'}, you were`}</p>
+        <PersonaReveal name={st.persona.name} decoys={poster ? [] : st.persona.decoys ?? []}>
+          <p className="text-xl font-bold leading-snug">{st.persona.blurb}</p>
+          <ul className="flex flex-wrap gap-2">
+            {st.persona.traits.map((t) => <li key={t} className="text-xs font-bold px-2.5 py-1 rounded-full bg-surface-2">{t}</li>)}
+          </ul>
+        </PersonaReveal>
       </div>
     ), 'violet');
   }
 
   if (d.perSession?.length) {
-    add('relative', 'Per session, per week', (
+    add('relative', 'Per session', (
       <>
         <CompareTable rows={d.perSession} caption="Per session" cur={d.curLabel} prev={d.prevLabel} />
-        {d.perWeek && <CompareTable rows={d.perWeek} caption="Per week" />}
-        {d.perSet && <CompareTable rows={d.perSet} caption="Intensity" />}
-        {d.baselineNote && <p className="text-xs text-muted mt-auto">{d.baselineNote}</p>}
+        {d.perSet && <CompareTable rows={d.perSet} caption="Per set and intensity" cur={d.curLabel} prev={d.prevLabel} />}
+        <p className="text-xs text-muted mt-auto">Rates, so a short {d.year ? 'year' : 'month'} and a long one compare fairly.</p>
       </>
     ), 'cream');
+  }
+  if (d.perWeek?.length || d.perMonth) {
+    add('rates', 'Per week, per month', (
+      <>
+        {d.perWeek && <CompareTable rows={d.perWeek} caption="Per week" cur={d.curLabel} prev={d.prevLabel} />}
+        {d.perMonth && <CompareTable rows={d.perMonth.rows} caption="Per month" cur={d.perMonth.cur} prev={d.perMonth.prev} />}
+        {(d.perMonth?.note || d.baselineNote) && (
+          <div className="text-xs text-muted mt-auto flex flex-col gap-1">
+            {d.perMonth?.note && <p>{d.perMonth.note}</p>}
+            {d.baselineNote && <p>{d.baselineNote}</p>}
+          </div>
+        )}
+      </>
+    ), 'ocean');
   }
 
   add('totals', 'Totals', (
@@ -671,8 +822,8 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
       <CompareTable rows={d.totals} cur={d.curLabel} prev={d.prevLabel} />
       {d.comparison && !st?.lifted && (
         <p className="text-base">
-          <b className="tabular">{d.comparison.volume}</b> lifted: that’s <b>{d.comparison.text}</b>
-          <span className="block text-xs text-muted">Weights are approx.</span>
+          <b className="tabular">{d.comparison.volume}</b> lifted. That’s as heavy as <b>{d.comparison.text}</b>.
+          <span className="block text-xs text-muted">Comparison weights are approximate.</span>
         </p>
       )}
     </>
@@ -745,7 +896,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
             </div>
           ))}
         </dl>
-        {sum.comparison && <p className="text-sm font-semibold -mt-1">That's <span className="text-accent font-black">{sum.comparison}</span> lifted.</p>}
+        {sum.comparison && <p className="text-sm font-semibold -mt-1">All that weight: as heavy as <span className="text-accent font-black">{sum.comparison}</span>.</p>}
       </>
     ), 'ember');
   }
@@ -755,7 +906,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
 // ---------------------------------------------------------------------------
 // Carousel and poster
 
-/** Swipeable story cards with progress segments, and Share buttons. */
+/** Story cards with progress segments, and Share buttons. A swipe or tap moves exactly one card. */
 export function RecapCards({ display, onShare, onShareAll, sharingAll }: {
   display: RecapDisplay;
   onShare?: (card: HTMLElement) => void;
@@ -763,17 +914,33 @@ export function RecapCards({ display, onShare, onShareAll, sharingAll }: {
   onShareAll?: () => void;
   sharingAll?: boolean;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [height, setHeight] = useState<number>();
+  const gesture = useRef<{ id: number; x: number; y: number; t: number; axis?: 'x' | 'y' } | null>(null);
+  const dragged = useRef(false);
   const cards = recapCards(display);
-  const go = (i: number) => {
-    const el = scroller.current;
-    const to = Math.max(0, Math.min(cards.length - 1, i));
-    if (el && to !== index) el.scrollTo({ left: to * el.clientWidth, behavior: 'smooth' });
-  };
+  const last = cards.length - 1;
+  const go = (i: number) => setIndex(Math.max(0, Math.min(last, i)));
+
+  // The viewport takes the active card's height, so the buttons sit right under it.
+  useLayoutEffect(() => {
+    const slide = viewport.current?.querySelectorAll<HTMLElement>('[data-story-slide]')[index];
+    if (!slide) return;
+    const measure = () => setHeight(slide.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(slide);
+    return () => ro.disconnect();
+  }, [index, cards.length]);
+
   // Story-style taps: the left third goes back, the rest goes forward.
-  // Swiping scrolls natively (a swipe doesn't fire a click).
   const tap = (e: MouseEvent<HTMLDivElement>) => {
+    if (dragged.current) {
+      dragged.current = false;
+      return;
+    }
     if ((e.target as Element).closest('button, a, input, select, textarea') || window.getSelection()?.toString()) return;
     const r = e.currentTarget.getBoundingClientRect();
     go(e.clientX - r.left < r.width / 3 ? index - 1 : index + 1);
@@ -784,38 +951,82 @@ export function RecapCards({ display, onShare, onShareAll, sharingAll }: {
       go(index + (e.key === 'ArrowLeft' ? -1 : 1));
     }
   };
+  // Swipes: the card follows the finger; letting go moves one card at most, however hard the flick.
+  const down = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragged.current = false;
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
+  };
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (!g.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (g.axis === 'x') e.currentTarget.setPointerCapture?.(e.pointerId);
+    }
+    if (g.axis !== 'x') return;
+    dragged.current = true;
+    const atEdge = (index === 0 && dx > 0) || (index === last && dx < 0);
+    setDrag(atEdge ? dx / 3 : dx);
+  };
+  const up = (e: PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const g = gesture.current;
+    gesture.current = null;
+    if (!g || g.id !== e.pointerId || g.axis !== 'x') return;
+    setDrag(null);
+    if (cancelled) return;
+    const dx = e.clientX - g.x;
+    const speed = dx / Math.max(1, e.timeStamp - g.t);
+    const w = viewport.current?.clientWidth ?? 360;
+    if (dx < -w * 0.18 || (dx < -24 && speed < -0.3)) go(index + 1);
+    else if (dx > w * 0.18 || (dx > 24 && speed > 0.3)) go(index - 1);
+  };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex gap-1" aria-label={`Card ${index + 1} of ${cards.length}`}>
         {cards.map((c, i) => (
           <button key={c.key} type="button" aria-label={`Card ${i + 1}`} aria-current={i === index ? 'step' : undefined} onClick={() => go(i)} className="flex-1 py-2">
-            <span className={`block h-1 rounded-full ${i <= index ? 'bg-accent' : 'bg-border-strong opacity-50'}`} />
+            <span className={`block h-1 rounded-full transition-colors ${i <= index ? 'bg-accent' : 'bg-border-strong opacity-50'}`} />
           </button>
         ))}
       </div>
       <div
-        ref={scroller}
-        className="flex overflow-x-auto snap-x snap-mandatory gap-0 [scrollbar-width:none] cursor-pointer select-none outline-none"
+        ref={viewport}
+        className="wrap-viewport overflow-hidden touch-pan-y cursor-pointer select-none outline-none"
+        style={{ height }}
         tabIndex={0}
-        aria-label="Recap cards. Tap the left side to go back, the right side to go forward, or use the arrow keys."
+        aria-label="Recap cards. Swipe, tap the left side to go back or the right side to go forward, or use the arrow keys."
+        aria-roledescription="carousel"
         onClick={tap}
         onKeyDown={key}
-        onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
-        aria-roledescription="carousel"
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={(e) => up(e)}
+        onPointerCancel={(e) => up(e, true)}
       >
-        {cards.map((c, i) => <div key={c.key} data-story-slide data-active={i === index ? '' : undefined} className="snap-center shrink-0 w-full px-0.5">{c.node}</div>)}
+        <div
+          className={`wrap-track flex items-start ${drag === null ? 'wrap-track-settle' : ''}`}
+          style={{ transform: `translate3d(calc(${-index * 100}% + ${drag ?? 0}px), 0, 0)` }}
+        >
+          {cards.map((c, i) => (
+            <div key={c.key} data-story-slide data-active={i === index ? '' : undefined} className="shrink-0 w-full px-0.5 flex min-h-[var(--story-h)]">{c.node}</div>
+          ))}
+        </div>
       </div>
       <div className="flex items-center gap-2">
         <Button size="sm" variant="ghost" aria-label="Previous card" disabled={index === 0} onClick={() => go(index - 1)}><IconChevronLeft size={18} /></Button>
         <p className="flex-1 text-center text-xs text-muted tabular">{index + 1} / {cards.length}</p>
-        <Button size="sm" variant="ghost" aria-label="Next card" disabled={index === cards.length - 1} onClick={() => go(index + 1)}><IconChevronRight size={18} /></Button>
+        <Button size="sm" variant="ghost" aria-label="Next card" disabled={index === last} onClick={() => go(index + 1)}><IconChevronRight size={18} /></Button>
       </div>
       {(onShare || onShareAll) && (
         <div className="grid grid-cols-2 gap-2">
           {onShareAll && <Button variant="primary" disabled={sharingAll} onClick={onShareAll}>{sharingAll ? 'Creating image…' : 'Share full recap'}</Button>}
           {onShare && (
             <Button className={onShareAll ? '' : 'col-span-2'} onClick={() => {
-              const card = scroller.current?.querySelectorAll<HTMLElement>('[data-recap-card]')[index];
+              const card = viewport.current?.querySelectorAll<HTMLElement>('[data-recap-card]')[index];
               if (card) onShare(card);
             }}>Share this card</Button>
           )}

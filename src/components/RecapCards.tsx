@@ -1,10 +1,13 @@
-// Monthly recap / Year in Lifting as a row of swipeable cards. Functional
-// styling only; everything arrives pre-formatted through props.
-import { useRef, useState, type ReactNode } from 'react';
+// Monthly recap / Year in Lifting as a story: bold, colourful swipeable cards
+// (and the same cards stacked into one long poster for sharing). Everything
+// arrives pre-formatted through props.
+import { forwardRef, useRef, useState, type ReactNode } from 'react';
 import type { Muscle } from '../domain/types';
 import { MuscleMap, HeatLegend, VOLUME_LEGEND, type HeatLevel } from './MuscleMap';
 import { Button } from './ui';
 import { IconChevronLeft, IconChevronRight } from './icons';
+import { JimLogo } from './JimLogo';
+import { LiftTrendRow, MuscleTrendRow, type LiftTrendView, type MuscleTrendView } from './Trend';
 
 export interface RecapStat {
   label: string;
@@ -67,6 +70,17 @@ export interface RecapDisplay {
   };
   favourites: { label: string; value: string }[];
   muscleLevels: Partial<Record<Muscle, HeatLevel>>;
+  /** The playful story cards. */
+  story?: {
+    showedUp: { workouts: number; line: string; stats: { label: string; value: string }[] };
+    lifted?: { volume: string; comparison?: string; stats: { label: string; value: string }[] };
+    topLifts: { name: string; sets: number; detail?: string }[];
+    persona: { name: string; blurb: string; traits: string[] };
+    day?: { day: string; line: string };
+    summary: { persona: string; topLifts: string[]; topMuscle?: string; stats: { label: string; value: string }[] };
+  };
+  /** 12 months ending with this period. */
+  trends?: { months: string[]; lifts: LiftTrendView[]; muscles: MuscleTrendView[] };
   year?: {
     monthly: { label: string; value: number; text: string; workouts?: number }[];
     bestMonth?: string;
@@ -90,13 +104,16 @@ export function ChangeBadge({ change, neutral = false, suffix = '%' }: { change?
   );
 }
 
+// ---------------------------------------------------------------------------
+// Building blocks
+
 function StatGrid({ stats }: { stats: RecapStat[] }) {
   return (
     <dl className="grid grid-cols-2 gap-2">
       {stats.map((s) => (
-        <div key={s.label} className="bg-surface-2 rounded p-3 flex flex-col gap-0.5 min-w-0">
+        <div key={s.label} className="bg-surface-2 rounded-xl p-3 flex flex-col gap-0.5 min-w-0">
           <dt className="text-xs text-muted">{s.label}</dt>
-          <dd className="text-xl font-bold tabular truncate">{s.value}</dd>
+          <dd className="text-xl font-extrabold tabular truncate">{s.value}</dd>
           <ChangeBadge change={s.change} />
         </div>
       ))}
@@ -105,14 +122,37 @@ function StatGrid({ stats }: { stats: RecapStat[] }) {
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-muted uppercase font-semibold">{children}</p>;
+  return <p className="text-xs text-muted uppercase font-bold tracking-wide">{children}</p>;
+}
+
+/** Huge story number; long values step down a size so they fit the card. */
+function Big({ children, text }: { children: ReactNode; text: string }) {
+  const size = text.length > 9 ? 'text-[44px]' : text.length > 6 ? 'text-[56px]' : 'text-[84px]';
+  return <p className={`wrap-pop ${size} font-black leading-[0.9] tracking-[-0.04em] tabular`}>{children}</p>;
+}
+
+function Heading({ children }: { children: ReactNode }) {
+  return <p className="text-[28px] font-black leading-[1.05] tracking-[-0.02em]">{children}</p>;
+}
+
+function StatRow({ items }: { items: { label: string; value: string }[] }) {
+  return (
+    <dl className="grid gap-2" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      {items.map((s) => (
+        <div key={s.label} className="bg-surface-2 rounded-xl px-3 py-2 min-w-0">
+          <dd className={`${items.length > 2 ? 'text-lg' : 'text-xl'} font-extrabold tabular leading-tight break-words`}>{s.value}</dd>
+          <dt className="text-[11px] text-muted">{s.label}</dt>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /** Metric | previous | this | change. */
 function CompareTable({ rows, caption, cur, prev }: { rows: CompareRow[]; caption?: string; cur?: string; prev?: string }) {
   return (
     <table className="w-full text-sm tabular">
-      {caption && <caption className="text-left text-xs text-muted uppercase font-semibold pb-1">{caption}</caption>}
+      {caption && <caption className="text-left text-xs text-muted uppercase font-bold pb-1">{caption}</caption>}
       {(cur || prev) && (
         <thead>
           <tr className="text-[11px] text-muted">
@@ -144,7 +184,7 @@ function Bars({ bars, height = 'h-24', label }: { bars: { label: string; value: 
       {bars.map((b, i) => (
         <div key={i} className="flex-1 flex flex-col items-center gap-0.5 h-full justify-end min-w-0">
           {b.sub !== undefined && <span className="text-[10px] text-muted tabular">{b.sub}</span>}
-          <span className="w-full rounded-t-sm" style={{ height: `${(b.value / max) * 100}%`, minHeight: b.value ? 2 : 0, background: 'var(--heat-3)' }} />
+          <span className="w-full rounded-t-md" style={{ height: `${(b.value / max) * 100}%`, minHeight: b.value ? 3 : 0, background: 'var(--heat-3)' }} />
           <span className="text-[10px] text-muted tabular whitespace-nowrap">{b.label}</span>
         </div>
       ))}
@@ -158,7 +198,7 @@ function KeyValues({ items }: { items: { label: string; value: string }[] }) {
       {items.map((f) => (
         <div key={f.label} className="min-w-0">
           <dt className="text-xs text-muted">{f.label}</dt>
-          <dd className="font-semibold tabular">{f.value}</dd>
+          <dd className="font-bold tabular">{f.value}</dd>
         </div>
       ))}
     </dl>
@@ -176,159 +216,216 @@ function MuscleList({ title, items }: { title: string; items: { name: string; va
   );
 }
 
-function RecapCard({ title, children }: { title?: string; children: ReactNode }) {
+// ---------------------------------------------------------------------------
+// Themes and decorations
+
+const THEMES = {
+  ember: 'dark', night: 'dark', ocean: 'dark', violet: 'dark',
+  lime: 'light', blush: 'light', cream: 'light',
+} as const;
+type Theme = keyof typeof THEMES;
+
+/** Soft shapes behind a card's content. Decorative only. */
+function Deco({ n }: { n: number }) {
+  const v = n % 5;
+  // Paint set on every shape (image export doesn't carry inherited SVG fills),
+  // and a solid colour with element opacity (it drops the alpha of rgba() fills).
+  const fill = { fill: 'var(--wrap-deco)', stroke: 'none' };
+  const line = { fill: 'none', stroke: 'var(--wrap-deco)' };
   return (
-    <article data-recap-card className="w-full h-full min-h-[440px] bg-surface border border-border rounded-lg p-5 flex flex-col gap-4">
-      {title && <h3 className="text-xs font-bold uppercase tracking-[.08em] text-accent">{title}</h3>}
-      {children}
+    <svg aria-hidden className="absolute inset-0 w-full h-full pointer-events-none -z-0" preserveAspectRatio="xMidYMid slice" viewBox="0 0 400 600" style={{ opacity: 'var(--wrap-deco-opacity)' }}>
+      <g className="wrap-drift" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+        {v === 0 && <><circle cx="360" cy="40" r="130" style={fill} /><circle cx="40" cy="560" r="46" style={fill} /></>}
+        {v === 1 && [70, 110, 150, 190].map((r) => <circle key={r} cx="380" cy="590" r={r} strokeWidth="14" style={line} />)}
+        {v === 2 && [0, 1, 2, 3, 4].map((i) => <rect key={i} x={-120 + i * 46} y="-60" width="22" height="300" transform="rotate(-35 0 0)" style={fill} />)}
+        {v === 3 && Array.from({ length: 30 }, (_, i) => <circle key={i} cx={250 + (i % 6) * 26} cy={430 + Math.floor(i / 6) * 26} r="5" style={fill} />)}
+        {v === 4 && <path d="M-20 520 Q 40 470 100 520 T 220 520 T 340 520 T 460 520" strokeWidth="26" strokeLinecap="round" style={line} />}
+      </g>
+    </svg>
+  );
+}
+
+function RecapCard({ theme, deco, kicker, poster, children }: { theme: Theme; deco: number; kicker?: string; poster?: boolean; children: ReactNode }) {
+  return (
+    <article
+      data-recap-card
+      className={`wrap wrap-${THEMES[theme]} wrap-${theme} relative isolate overflow-hidden w-full ${poster ? '' : 'h-full min-h-[480px]'} rounded-[22px] p-6 flex flex-col gap-4`}
+    >
+      <Deco n={deco} />
+      <div className="relative flex flex-col gap-4 flex-1">
+        {kicker && <h3 className="self-start text-[11px] font-extrabold uppercase tracking-[.12em] px-2.5 py-1 rounded-full bg-surface-2">{kicker}</h3>}
+        {children}
+      </div>
     </article>
   );
 }
 
-export function recapCards(d: RecapDisplay): { key: string; node: ReactNode }[] {
-  const cards: { key: string; node: ReactNode }[] = [];
-  const add = (key: string, node: ReactNode) => cards.push({ key, node });
+// ---------------------------------------------------------------------------
+// The cards
 
-  add('intro', (
-    <RecapCard>
+export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boolean } = {}): { key: string; node: ReactNode }[] {
+  const cards: { key: string; node: ReactNode }[] = [];
+  const ORDER: Theme[] = ['ember', 'night', 'lime', 'blush', 'ocean', 'cream', 'violet'];
+  const add = (key: string, kicker: string | undefined, body: ReactNode, theme?: Theme) => {
+    const i = cards.length;
+    cards.push({ key, node: <RecapCard theme={theme ?? ORDER[i % ORDER.length]} deco={i} kicker={kicker} poster={poster}>{body}</RecapCard> });
+  };
+  const st = d.story;
+
+  add('intro', undefined, (
+    <>
       <div>
-        <p className="text-sm text-muted">{d.subtitle}</p>
-        <h2 className="text-[28px] leading-tight font-extrabold">{d.title}</h2>
-        {d.partialNote && <p className="text-xs text-muted mt-1">{d.partialNote}</p>}
+        <p className="text-[11px] font-extrabold uppercase tracking-[.14em] text-muted">{d.subtitle}</p>
+        <h2 className="wrap-pop text-[40px] leading-[0.95] font-black tracking-[-0.03em] mt-2">{d.title}</h2>
+        {d.partialNote && <p className="text-xs text-muted mt-2">{d.partialNote}</p>}
       </div>
       <StatGrid stats={d.headline} />
       {!!d.highlights?.length && (
         <ul className="flex flex-col gap-1.5 text-sm" aria-label="Highlights">
           {d.highlights.map((h) => (
             <li key={h.text} className="flex gap-2">
-              <span aria-hidden className={`mt-[7px] w-1.5 h-1.5 shrink-0 rounded-full ${h.tone === 'up' ? 'bg-success' : 'bg-warning'}`} />
-              <span>{h.text}</span>
+              <span aria-hidden className={`mt-[6px] w-2 h-2 shrink-0 rounded-full ${h.tone === 'up' ? 'bg-accent' : 'bg-surface-2'}`} />
+              <span className="font-medium">{h.text}</span>
             </li>
           ))}
         </ul>
       )}
-    </RecapCard>
-  ));
+    </>
+  ), 'ember');
 
-  if (d.perSession?.length) {
-    add('relative', (
-      <RecapCard title="Per session, per week">
-        <CompareTable rows={d.perSession} caption="Per session" cur={d.curLabel} prev={d.prevLabel} />
-        {d.perWeek && <CompareTable rows={d.perWeek} caption="Per week" />}
-        {d.perSet && <CompareTable rows={d.perSet} caption="Intensity" />}
-        {d.baselineNote && <p className="text-xs text-muted mt-auto">{d.baselineNote}</p>}
-      </RecapCard>
-    ));
+  if (st) {
+    add('showed-up', 'Showing up', (
+      <>
+        <p className="text-2xl font-extrabold">You showed up</p>
+        <Big text={String(st.showedUp.workouts)}>{st.showedUp.workouts}</Big>
+        <p className="text-2xl font-extrabold -mt-2">time{st.showedUp.workouts === 1 ? '' : 's'}</p>
+        <p className="text-lg font-semibold leading-snug">{st.showedUp.line}</p>
+        <div className="mt-auto"><StatRow items={st.showedUp.stats} /></div>
+      </>
+    ), 'night');
+
+    if (st.lifted) {
+      add('lifted', 'Volume', (
+        <>
+          <p className="text-2xl font-extrabold">Together, you moved</p>
+          <Big text={st.lifted.volume}>{st.lifted.volume}</Big>
+          {st.lifted.comparison && (
+            <p className="text-[26px] font-black leading-tight">
+              That's <span className="text-accent">{st.lifted.comparison}</span>.
+            </p>
+          )}
+          <p className="text-xs text-muted">Weights are approx.</p>
+          <div className="mt-auto"><StatRow items={st.lifted.stats} /></div>
+        </>
+      ), 'lime');
+    }
+
+    if (st.topLifts.length) {
+      add('top-lifts', 'Top lifts', (
+        <>
+          <Heading>Your top lifts</Heading>
+          <ol className="flex flex-col gap-3">
+            {st.topLifts.map((l, i) => (
+              <li key={l.name} className="flex items-center gap-3">
+                <span className={`w-11 shrink-0 font-black tabular leading-none ${i === 0 ? 'text-[46px] text-accent' : 'text-[34px]'}`}>{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block font-extrabold leading-tight ${i === 0 ? 'text-xl' : 'text-base'}`}>{l.name}</span>
+                  <span className="block text-xs text-muted tabular">{l.sets} sets{l.detail ? ` · ${l.detail}` : ''}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </>
+      ), 'blush');
+    }
   }
 
   if (d.strength) {
-    const st = d.strength;
-    add('strength', (
-      <RecapCard title="Strength">
-        {st.counts ? (
+    const s = d.strength;
+    add('strength', 'Strength', (
+      <>
+        {s.counts ? (
           <div>
-            <p className="text-base">
-              <b className="text-success tabular">{st.counts.up}</b> up · <b className="tabular">{st.counts.flat}</b> steady · <b className="text-danger tabular">{st.counts.down}</b> down
-            </p>
-            <p className="text-xs text-muted">Best estimated 1RM per lift vs {d.prevLabel ?? 'last time'} (or your last session before it).{st.median !== undefined && <> Typical change: <ChangeBadge change={st.median} /></>}</p>
+            <Heading>
+              Stronger on <span className="text-accent">{s.counts.up}</span> lift{s.counts.up === 1 ? '' : 's'}
+            </Heading>
+            <p className="text-sm mt-1">{s.counts.flat} steady · {s.counts.down} down</p>
+            <p className="text-xs text-muted mt-1">Best estimated 1RM per lift vs {d.prevLabel ?? 'last time'} (or your last session before it).{s.median !== undefined && <> Typical change: <ChangeBadge change={s.median} /></>}</p>
           </div>
         ) : (
-          <p className="text-sm text-muted">Nothing to compare yet: these are your first logged sessions of these lifts.</p>
+          <>
+            <Heading>Fresh starts</Heading>
+            <p className="text-sm text-muted">Nothing to compare yet: these are your first logged sessions of these lifts.</p>
+          </>
         )}
         <ul className="flex flex-col gap-2.5">
-          {st.lifts.map((l) => (
+          {s.lifts.map((l) => (
             <li key={l.name} className="flex justify-between gap-2">
               <div className="min-w-0">
-                <p className="font-semibold leading-snug">{l.name}</p>
+                <p className="font-bold leading-snug">{l.name}</p>
                 <p className="text-xs text-muted">{l.detail}</p>
               </div>
               <div className="text-right shrink-0">
                 {l.e1rm && <p className="text-sm tabular">{l.before ? <span className="text-muted">{l.before} → </span> : null}<b>{l.e1rm}</b></p>}
                 <p className="flex gap-1.5 justify-end items-center">
-                  {l.allTime && <span className="text-[10px] font-bold uppercase text-pr">All-time best</span>}
+                  {l.allTime && <span className="text-[10px] font-black uppercase text-pr">All-time best</span>}
                   <ChangeBadge change={l.pct} />
                 </p>
               </div>
             </li>
           ))}
         </ul>
-        {!st.lifts.length && <p className="text-sm text-muted">Log weighted lifts to see strength trends.</p>}
-      </RecapCard>
-    ));
+        {!s.lifts.length && <p className="text-sm text-muted">Log weighted lifts to see strength trends.</p>}
+      </>
+    ), 'ocean');
   }
 
-  add('totals', (
-    <RecapCard title="Totals">
-      <CompareTable rows={d.totals} cur={d.curLabel} prev={d.prevLabel} />
-      {d.comparison && (
-        <p className="text-base">
-          <b className="tabular">{d.comparison.volume}</b> lifted: that’s <b>{d.comparison.text}</b>
-          <span className="block text-xs text-muted">Weights are approx.</span>
-        </p>
-      )}
-    </RecapCard>
-  ));
-
-  if (d.year) {
-    const y = d.year;
-    add('year', (
-      <RecapCard title="Month by month">
-        <div>
-          <Label>Volume</Label>
-          <Bars label="Volume by month" height="h-32" bars={y.monthly.map((m) => ({ ...m, sub: m.workouts ? String(m.workouts) : '' }))} />
-          <p className="text-[11px] text-muted mt-1">Numbers above the bars: workouts.</p>
-        </div>
-        {y.bestMonth && <p className="text-sm">Best month: <b>{y.bestMonth}</b></p>}
-        <div>
-          <Label>Top exercises</Label>
-          <ol className="text-sm flex flex-col gap-0.5 mt-1">
-            {y.topExercises.map((e, i) => <li key={e.name} className="flex justify-between gap-2"><span className="truncate">{i + 1}. {e.name}</span><span className="text-muted tabular">{e.sets} sets</span></li>)}
-          </ol>
-        </div>
-        <p className="text-sm"><b className="tabular">{y.prTotal}</b> PRs this year</p>
-      </RecapCard>
-    ));
-    add('vs', (
-      <RecapCard title="You vs a year ago">
-        {y.vsYearAgo.length === 0 && <p className="text-sm text-muted">Log weighted lifts to compare.</p>}
-        <p className="text-xs text-muted">Best estimated 1RM up to the end of the period vs 12 months earlier.</p>
-        <ul className="flex flex-col gap-3">
-          {y.vsYearAgo.map((v) => (
-            <li key={v.name}>
-              <p className="font-semibold">{v.name}</p>
-              <p className="text-sm tabular">e1RM {v.then ?? 'new'} → <b>{v.now}</b> {v.pct !== undefined && <ChangeBadge change={v.pct} />}</p>
-            </li>
-          ))}
-        </ul>
-        {y.lifetime && (
-          <p className="text-sm text-muted mt-auto">Lifetime: <b className="text-text tabular">{y.lifetime.volume}</b> ≈ {y.lifetime.text} (approx.)</p>
+  if (d.trends) {
+    const t = d.trends;
+    add('trends', 'Trends', (
+      <>
+        <Heading>12 months of progress</Heading>
+        {t.lifts.length > 0 && (
+          <div>
+            <Label>Best estimated 1RM per month</Label>
+            <div className="flex flex-col mt-1">
+              {t.lifts.map((l) => <LiftTrendRow key={l.name} t={l} months={t.months} />)}
+            </div>
+          </div>
         )}
-      </RecapCard>
-    ));
+        {t.muscles.length > 0 && (
+          <div>
+            <Label>Weekly sets per muscle, by month</Label>
+            <div className="flex flex-col mt-1">
+              {t.muscles.map((m) => <MuscleTrendRow key={m.name} t={m} months={t.months} />)}
+            </div>
+            <p className="text-[11px] text-muted mt-1">Shaded band: your weekly target.</p>
+          </div>
+        )}
+      </>
+    ), 'cream');
   }
 
-  add('prs', (
-    <RecapCard title="Records">
-      <p>
-        <span className="text-4xl font-extrabold tabular">{d.prCount}</span> <span className="text-muted">new PR{d.prCount === 1 ? '' : 's'}</span>
-        {d.records?.prevPrCount !== undefined && <span className="text-sm text-muted"> (vs {d.records.prevPrCount} in {d.prevLabel})</span>}
+  add('prs', 'Records', (
+    <>
+      <p className="text-2xl font-extrabold">You set</p>
+      <Big text={String(d.prCount)}>{d.prCount}</Big>
+      <p className="text-2xl font-extrabold -mt-2">
+        new PR{d.prCount === 1 ? '' : 's'}
+        {d.records?.prevPrCount !== undefined && <span className="block text-sm font-medium text-muted">vs {d.records.prevPrCount} in {d.prevLabel}</span>}
       </p>
-      {d.records && d.prCount > 0 && (
-        <>
-          <KeyValues items={[...d.records.byKind, { label: 'Exercises with a PR', value: String(d.records.prExercises) }]} />
-        </>
-      )}
+      {d.records && d.prCount > 0 && <KeyValues items={[...d.records.byKind, { label: 'Exercises with a PR', value: String(d.records.prExercises) }]} />}
       {d.biggestJump && (
-        <div>
+        <div className="bg-surface-2 rounded-xl p-3">
           <Label>Biggest jump</Label>
-          <p className="font-semibold">{d.biggestJump.exercise}</p>
-          <p className="text-sm tabular">e1RM {d.biggestJump.from} → {d.biggestJump.to} <span className="text-success font-semibold">+{d.biggestJump.pct.toFixed(1)}%</span></p>
+          <p className="font-extrabold">{d.biggestJump.exercise}</p>
+          <p className="text-sm tabular">e1RM {d.biggestJump.from} → {d.biggestJump.to} <span className="text-accent font-black">+{d.biggestJump.pct.toFixed(1)}%</span></p>
         </div>
       )}
       {d.heaviest && (
         <div>
           <Label>Heaviest set</Label>
-          <p className="font-semibold">{d.heaviest.exercise}</p>
+          <p className="font-extrabold">{d.heaviest.exercise}</p>
           <p className="text-sm tabular">{d.heaviest.set}</p>
         </div>
       )}
@@ -338,44 +435,87 @@ export function recapCards(d: RecapDisplay): { key: string; node: ReactNode }[] 
           <p className="text-sm">{d.records.newExercises.slice(0, 6).join(', ')}{d.records.newExercises.length > 6 ? ` and ${d.records.newExercises.length - 6} more` : ''}</p>
         </div>
       )}
-    </RecapCard>
-  ));
+    </>
+  ), 'violet');
+
+  if (d.year) {
+    const y = d.year;
+    add('year', 'Month by month', (
+      <>
+        <Heading>{y.bestMonth ? <>Peak month: <span className="text-accent">{y.bestMonth.split(' · ')[0]}</span></> : 'Month by month'}</Heading>
+        <div>
+          <Label>Volume</Label>
+          <Bars label="Volume by month" height="h-36" bars={y.monthly.map((m) => ({ ...m, sub: m.workouts ? String(m.workouts) : '' }))} />
+          <p className="text-[11px] text-muted mt-1">Numbers above the bars: workouts.</p>
+        </div>
+        {y.bestMonth && <p className="text-sm">Best month: <b>{y.bestMonth}</b></p>}
+        <p className="text-sm"><b className="tabular">{y.prTotal}</b> PRs this year</p>
+      </>
+    ), 'ember');
+    add('vs', 'You vs a year ago', (
+      <>
+        <Heading>You vs you, a year ago</Heading>
+        {y.vsYearAgo.length === 0 && <p className="text-sm text-muted">Log weighted lifts to compare.</p>}
+        <p className="text-xs text-muted">Best estimated 1RM up to the end of the period vs 12 months earlier.</p>
+        <ul className="flex flex-col gap-3">
+          {y.vsYearAgo.map((v) => (
+            <li key={v.name}>
+              <p className="font-extrabold">{v.name}</p>
+              <p className="text-sm tabular">e1RM {v.then ?? 'new'} → <b>{v.now}</b> {v.pct !== undefined && <ChangeBadge change={v.pct} />}</p>
+            </li>
+          ))}
+        </ul>
+        {y.lifetime && (
+          <p className="text-sm text-muted mt-auto">Lifetime: <b className="text-text tabular">{y.lifetime.volume}</b> ≈ {y.lifetime.text} (approx.)</p>
+        )}
+      </>
+    ), 'night');
+  }
 
   if (d.consistency) {
     const c = d.consistency;
-    add('consistency', (
-      <RecapCard title="Consistency">
+    add('consistency', 'Consistency', (
+      <>
+        <Heading>Your rhythm</Heading>
         <div>
           <Label>{c.barsLabel}</Label>
           <Bars label={c.barsLabel} bars={c.bars.map((b) => ({ ...b, sub: String(b.value) }))} />
         </div>
         <KeyValues items={c.stats} />
-      </RecapCard>
-    ));
+      </>
+    ), 'lime');
   }
+
+  add('muscles', 'Muscles', (
+    <>
+      <Heading>Where the work went</Heading>
+      <MuscleMap levels={d.muscleLevels} height={260} />
+      <HeatLegend labels={VOLUME_LEGEND} />
+      <p className="text-xs text-muted text-center">Average weekly sets vs your target.</p>
+    </>
+  ), 'night');
 
   if (d.balance) {
     const b = d.balance;
-    add('balance', (
-      <RecapCard title="Balance">
-        <div>
-          <Label>Share of sets by body part</Label>
-          <ul className="flex flex-col gap-1.5 mt-1.5">
-            {b.regions.map((r) => (
-              <li key={r.label} className="grid grid-cols-[72px_1fr_44px_56px] items-center gap-2 text-sm">
-                <span>{r.label}</span>
-                <span className="h-2 rounded-full bg-surface-2 overflow-hidden" aria-hidden><span className="block h-full rounded-full" style={{ width: `${r.share * 100}%`, background: 'var(--heat-3)' }} /></span>
-                <span className="text-right tabular font-semibold">{Math.round(r.share * 100)}%</span>
-                <span className="text-right"><ChangeBadge change={r.delta} neutral suffix=" pts" /></span>
-              </li>
-            ))}
-          </ul>
-        </div>
+    const top = [...b.regions].sort((x, y) => y.share - x.share)[0];
+    add('balance', 'Balance', (
+      <>
+        <Heading>{top && top.share > 0 ? <><span className="text-accent">{top.label}</span> got {Math.round(top.share * 100)}% of your sets</> : 'Balance'}</Heading>
+        <ul className="flex flex-col gap-1.5">
+          {b.regions.map((r) => (
+            <li key={r.label} className="grid grid-cols-[72px_1fr_44px_56px] items-center gap-2 text-sm">
+              <span>{r.label}</span>
+              <span className="h-2.5 rounded-full bg-surface-2 overflow-hidden" aria-hidden><span className="block h-full rounded-full" style={{ width: `${r.share * 100}%`, background: 'var(--heat-3)' }} /></span>
+              <span className="text-right tabular font-bold">{Math.round(r.share * 100)}%</span>
+              <span className="text-right"><ChangeBadge change={r.delta} neutral suffix=" pts" /></span>
+            </li>
+          ))}
+        </ul>
         {b.ratios.length > 0 && (
           <dl className="flex flex-col gap-1.5">
             {b.ratios.map((r) => (
               <div key={r.label}>
-                <div className="flex justify-between text-sm"><dt>{r.label}</dt><dd className="font-semibold tabular">{r.value}</dd></div>
+                <div className="flex justify-between text-sm"><dt>{r.label}</dt><dd className="font-bold tabular">{r.value}</dd></div>
                 <p className="text-[11px] text-muted">{r.hint}</p>
               </div>
             ))}
@@ -383,26 +523,28 @@ export function recapCards(d: RecapDisplay): { key: string; node: ReactNode }[] 
         )}
         {b.under.length > 0 && <MuscleList title="Below your weekly target" items={b.under} />}
         {b.over.length > 0 && <MuscleList title="Above your weekly target" items={b.over} />}
-      </RecapCard>
-    ));
+      </>
+    ), 'cream');
   }
 
   if (d.effort) {
     const e = d.effort;
-    add('effort', (
-      <RecapCard title="Effort">
+    const main = [...e.zones].sort((a, b) => b.share - a.share)[0];
+    add('effort', 'Effort', (
+      <>
+        <Heading>{main ? <>Mostly <span className="text-accent">{main.label.toLowerCase()}</span> sets</> : 'Effort'}</Heading>
         {e.zones.length > 0 && (
           <div>
             <Label>Weighted sets by rep range</Label>
-            <div className="flex h-3 rounded-full overflow-hidden mt-1.5" aria-hidden>
-              {e.zones.map((z, i) => <span key={z.label} style={{ width: `${z.share * 100}%`, background: `var(--heat-${4 - i})` }} />)}
+            <div className="flex h-4 rounded-full overflow-hidden mt-1.5" aria-hidden>
+              {e.zones.map((z, i) => <span key={z.label} style={{ width: `${z.share * 100}%`, background: `var(--heat-${3 - i})` }} />)}
             </div>
             <ul className="flex flex-col gap-1 mt-2 text-sm">
               {e.zones.map((z, i) => (
                 <li key={z.label} className="flex items-center gap-2">
-                  <span aria-hidden className="w-2.5 h-2.5 rounded-sm" style={{ background: `var(--heat-${4 - i})` }} />
+                  <span aria-hidden className="w-2.5 h-2.5 rounded-sm" style={{ background: `var(--heat-${3 - i})` }} />
                   <span className="flex-1">{z.label} <span className="text-muted">{z.hint}</span></span>
-                  <span className="font-semibold tabular">{Math.round(z.share * 100)}%</span>
+                  <span className="font-bold tabular">{Math.round(z.share * 100)}%</span>
                   <span className="w-14 text-right"><ChangeBadge change={z.prevShare !== undefined ? (z.share - z.prevShare) * 100 : undefined} neutral suffix=" pts" /></span>
                 </li>
               ))}
@@ -410,35 +552,119 @@ export function recapCards(d: RecapDisplay): { key: string; node: ReactNode }[] 
           </div>
         )}
         <KeyValues items={e.stats} />
-      </RecapCard>
-    ));
+      </>
+    ), 'ocean');
   }
 
-  add('habits', (
-    <RecapCard title="Your habits">
-      <dl className="flex flex-col gap-3">
+  add('habits', 'Habits', (
+    <>
+      {st?.day ? (
+        <div>
+          <p className="text-2xl font-extrabold">You're a</p>
+          <Big text={st.day.day}>{st.day.day}</Big>
+          <p className="text-2xl font-extrabold">person.</p>
+          <p className="text-base font-semibold mt-1">{st.day.line}</p>
+        </div>
+      ) : <Heading>Your habits</Heading>}
+      <dl className="flex flex-col gap-3 mt-auto">
         {d.favourites.map((f) => (
           <div key={f.label}>
-            <dt className="text-xs text-muted uppercase font-semibold">{f.label}</dt>
-            <dd className="font-semibold">{f.value}</dd>
+            <dt className="text-xs text-muted uppercase font-bold">{f.label}</dt>
+            <dd className="font-bold">{f.value}</dd>
           </div>
         ))}
       </dl>
-    </RecapCard>
-  ));
+    </>
+  ), 'lime');
 
-  add('muscles', (
-    <RecapCard title="Muscles trained">
-      <MuscleMap levels={d.muscleLevels} height={260} />
-      <HeatLegend labels={VOLUME_LEGEND} />
-      <p className="text-xs text-muted text-center">Average weekly sets vs your target.</p>
-    </RecapCard>
-  ));
+  if (st) {
+    add('persona', 'Your lifter type', (
+      <div className="flex flex-col gap-4 flex-1 justify-center">
+        <p className="text-lg font-bold">This {d.year ? 'year' : 'month'}, you were</p>
+        <p className="wrap-pop text-[46px] font-black leading-[0.95] tracking-[-0.03em] text-accent">{st.persona.name}</p>
+        <p className="text-xl font-bold leading-snug">{st.persona.blurb}</p>
+        <ul className="flex flex-wrap gap-2">
+          {st.persona.traits.map((t) => <li key={t} className="text-xs font-bold px-2.5 py-1 rounded-full bg-surface-2">{t}</li>)}
+        </ul>
+      </div>
+    ), 'violet');
+  }
+
+  if (d.perSession?.length) {
+    add('relative', 'Per session, per week', (
+      <>
+        <CompareTable rows={d.perSession} caption="Per session" cur={d.curLabel} prev={d.prevLabel} />
+        {d.perWeek && <CompareTable rows={d.perWeek} caption="Per week" />}
+        {d.perSet && <CompareTable rows={d.perSet} caption="Intensity" />}
+        {d.baselineNote && <p className="text-xs text-muted mt-auto">{d.baselineNote}</p>}
+      </>
+    ), 'cream');
+  }
+
+  add('totals', 'Totals', (
+    <>
+      <CompareTable rows={d.totals} cur={d.curLabel} prev={d.prevLabel} />
+      {d.comparison && !st?.lifted && (
+        <p className="text-base">
+          <b className="tabular">{d.comparison.volume}</b> lifted: that’s <b>{d.comparison.text}</b>
+          <span className="block text-xs text-muted">Weights are approx.</span>
+        </p>
+      )}
+    </>
+  ), 'blush');
+
+  if (st) {
+    const sum = st.summary;
+    add('summary', undefined, (
+      <>
+        <div className="flex items-center justify-between gap-3">
+          <JimLogo className="h-7 w-auto" />
+          <p className="text-[11px] font-extrabold uppercase tracking-[.14em] text-muted">{d.subtitle}</p>
+        </div>
+        <p className="text-[30px] font-black leading-[0.95] tracking-[-0.02em]">{d.title}</p>
+        <div className="bg-surface-2 rounded-xl p-3">
+          <Label>Lifter type</Label>
+          <p className="text-2xl font-black text-accent leading-tight">{sum.persona}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <Label>Top lifts</Label>
+            <ol className="mt-1 flex flex-col gap-0.5">
+              {sum.topLifts.map((n, i) => <li key={n} className="text-sm font-bold leading-snug"><span className="text-accent tabular">{i + 1}</span> {n}</li>)}
+            </ol>
+          </div>
+          {sum.topMuscle && (
+            <div className="min-w-0">
+              <Label>Top muscle</Label>
+              <p className="text-sm font-bold mt-1">{sum.topMuscle}</p>
+            </div>
+          )}
+        </div>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 mt-auto">
+          {sum.stats.map((s) => (
+            <div key={s.label}>
+              <dt className="text-xs text-muted uppercase font-bold">{s.label}</dt>
+              <dd className="text-[28px] font-black tabular leading-tight">{s.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </>
+    ), 'ember');
+  }
   return cards;
 }
 
-/** Horizontally swipeable recap cards with dots and a Share button for the current card. */
-export function RecapCards({ display, onShare }: { display: RecapDisplay; onShare?: (card: HTMLElement) => void }) {
+// ---------------------------------------------------------------------------
+// Carousel and poster
+
+/** Swipeable story cards with progress segments, and Share buttons. */
+export function RecapCards({ display, onShare, onShareAll, sharingAll }: {
+  display: RecapDisplay;
+  onShare?: (card: HTMLElement) => void;
+  /** Share every card as one long image. */
+  onShareAll?: () => void;
+  sharingAll?: boolean;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const cards = recapCards(display);
@@ -448,29 +674,52 @@ export function RecapCards({ display, onShare }: { display: RecapDisplay; onShar
   };
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex gap-1" aria-label={`Card ${index + 1} of ${cards.length}`}>
+        {cards.map((c, i) => (
+          <button key={c.key} type="button" aria-label={`Card ${i + 1}`} aria-current={i === index ? 'step' : undefined} onClick={() => go(i)} className="flex-1 py-2">
+            <span className={`block h-1 rounded-full ${i <= index ? 'bg-accent' : 'bg-border-strong opacity-50'}`} />
+          </button>
+        ))}
+      </div>
       <div
         ref={scroller}
         className="flex overflow-x-auto snap-x snap-mandatory gap-0 [scrollbar-width:none]"
         onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
         aria-roledescription="carousel"
       >
-        {cards.map((c) => <div key={c.key} className="snap-center shrink-0 w-full px-0.5">{c.node}</div>)}
+        {cards.map((c, i) => <div key={c.key} data-story-slide data-active={i === index ? '' : undefined} className="snap-center shrink-0 w-full px-0.5">{c.node}</div>)}
       </div>
       <div className="flex items-center gap-2">
         <Button size="sm" variant="ghost" aria-label="Previous card" disabled={index === 0} onClick={() => go(index - 1)}><IconChevronLeft size={18} /></Button>
-        <div className="flex-1 flex justify-center gap-1.5" aria-label={`Card ${index + 1} of ${cards.length}`}>
-          {cards.map((c, i) => (
-            <button key={c.key} type="button" aria-label={`Card ${i + 1}`} onClick={() => go(i)} className={`w-2 h-2 rounded-full ${i === index ? 'bg-accent' : 'bg-border-strong'}`} />
-          ))}
-        </div>
+        <p className="flex-1 text-center text-xs text-muted tabular">{index + 1} / {cards.length}</p>
         <Button size="sm" variant="ghost" aria-label="Next card" disabled={index === cards.length - 1} onClick={() => go(index + 1)}><IconChevronRight size={18} /></Button>
       </div>
-      {onShare && (
-        <Button onClick={() => {
-          const card = scroller.current?.querySelectorAll<HTMLElement>('[data-recap-card]')[index];
-          if (card) onShare(card);
-        }}>Share this card</Button>
+      {(onShare || onShareAll) && (
+        <div className="grid grid-cols-2 gap-2">
+          {onShareAll && <Button variant="primary" disabled={sharingAll} onClick={onShareAll}>{sharingAll ? 'Creating image…' : 'Share full recap'}</Button>}
+          {onShare && (
+            <Button className={onShareAll ? '' : 'col-span-2'} onClick={() => {
+              const card = scroller.current?.querySelectorAll<HTMLElement>('[data-recap-card]')[index];
+              if (card) onShare(card);
+            }}>Share this card</Button>
+          )}
+        </div>
       )}
     </div>
   );
 }
+
+/** Every card stacked into one tall poster, framed for sharing as a single image. */
+export const RecapPoster = forwardRef<HTMLDivElement, { display: RecapDisplay }>(function RecapPoster({ display }, ref) {
+  const cards = recapCards(display, { poster: true });
+  return (
+    <div ref={ref} className="wrap-poster wrap-static w-[420px] p-4 flex flex-col gap-3">
+      <header className="flex items-center justify-between px-1 pt-1">
+        <JimLogo className="h-8 w-auto" />
+        <p className="text-[11px] font-extrabold uppercase tracking-[.14em] text-muted">{display.subtitle}</p>
+      </header>
+      {cards.map((c) => <div key={c.key}>{c.node}</div>)}
+      <footer className="text-center text-xs text-muted py-2">Made with Jim</footer>
+    </div>
+  );
+});

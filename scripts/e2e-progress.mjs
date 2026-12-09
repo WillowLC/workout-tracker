@@ -141,6 +141,10 @@ await page.keyboard.press('Escape');
 await page.getByRole('tab', { name: 'Recency' }).click();
 await shot('7b-muscles-recency');
 
+step('Muscles: weekly sets across the last 12 months');
+await page.getByText('Weekly sets, last 12 months').waitFor();
+assert(await page.getByRole('img', { name: /average weekly sets by month/ }).count() >= 3, 'muscle month trends');
+
 step('History → Recaps: a month and a year open');
 await page.goto(BASE + 'history/recaps');
 await page.getByRole('button', { name: /in lifting|so far/ }).first().click();
@@ -158,7 +162,24 @@ for (const title of ['Per session, per week', 'Strength', 'Totals', 'Records', '
 }
 assert(await page.getByRole('row', { name: /^Volume .* kg/ }).count() >= 2, 'volume per session and per week rows');
 assert(await page.getByRole('list', { name: 'Highlights' }).getByRole('listitem').count() >= 1, 'highlights');
+for (const title of ['Top lifts', 'Trends', 'Your lifter type']) {
+  assert(await page.getByRole('heading', { name: title, exact: true }).count() === 1, `${title} card`);
+}
+assert(await page.getByRole('img', { name: /e1RM by month/ }).count() >= 1, 'lift trend lines');
+assert(await page.getByRole('img', { name: /average weekly sets by month/ }).count() >= 1, 'muscle trend bars');
 await shot('9-month-recap');
+
+step('share the full recap as one long image');
+const posterDownload = page.waitForEvent('download', { timeout: 30000 });
+await page.getByRole('button', { name: 'Share full recap' }).click();
+const poster = await posterDownload;
+assert(/jim-recap-2026-11-full-.*\.png$/.test(poster.suggestedFilename()), 'poster file name ' + poster.suggestedFilename());
+
+step('exercise page shows a 12-month 1RM trend');
+await page.goto(BASE + 'exercises');
+await page.getByRole('button', { name: /^Squat \(Barbell\)/ }).first().click();
+await page.getByRole('heading', { name: /Estimated 1RM, last 12 months/ }).waitFor();
+assert(await page.getByRole('img', { name: /e1RM by month over the last 12 months/ }).count() === 1, 'exercise trend line');
 
 step('calendar: months run oldest to newest, top to bottom');
 await page.goto(BASE + 'history/calendar');

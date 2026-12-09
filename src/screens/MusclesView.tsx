@@ -14,6 +14,8 @@ import { MuscleMap, HeatLegend, RECENCY_LEGEND, VOLUME_LEGEND } from '../compone
 import { MuscleTrend, WeeklySetsList } from '../components/WeeklySets';
 import { Button, Card, Chip, MenuList, Sheet, Tabs } from '../components/ui';
 import { IconChevronLeft, IconChevronRight } from '../components/icons';
+import { MonthBars, MuscleTrendRow } from '../components/Trend';
+import { muscleTrendViews, trendMonthLabels } from '../lib/trendDisplay';
 
 type PeriodKey = 'this-week' | 'last-week' | 'last-4' | 'this-month' | `month:${number}-${number}`;
 
@@ -41,6 +43,8 @@ export function MusclesView() {
   const [selected, setSelected] = useState<Muscle | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const [trendFor, setTrendFor] = useState<Muscle | null>(null);
+  const [trendRange, setTrendRange] = useState<'weeks' | 'months'>('weeks');
+  const [showAllTrends, setShowAllTrends] = useState(false);
 
   const period = periodFor(periodKey, now);
   // Weeks elapsed so far for the current week/month, so averages aren't diluted by the future.
@@ -67,6 +71,10 @@ export function MusclesView() {
   const selExercises = sel ? exercisesForMuscle(workouts, exMap, sel, cw, period) : [];
   const selDays = sel && last[sel] !== undefined ? calendarDaysBetween(last[sel]!, now) : undefined;
   const trend = trendFor ? muscleTrend(workouts, exMap, trendFor, cw, now) : [];
+  const yearTrends = useMemo(() => muscleTrendViews(workouts, exMap, settings, now), [workouts, exMap, settings]);
+  const shownTrends = showAllTrends ? yearTrends : yearTrends.slice(0, 8);
+  const monthLabels = trendMonthLabels(now);
+  const openTrend = (m: Muscle, range: 'weeks' | 'months') => { setTrendRange(range); setTrendFor(m); };
 
   return (
     <div className="flex flex-col gap-4">
@@ -95,8 +103,21 @@ export function MusclesView() {
           </h3>
           <Button size="sm" variant="ghost" aria-label="Next week" disabled={weekOffset >= 0} onClick={() => setWeekOffset((o) => Math.min(0, o + 1))}><IconChevronRight size={18} /></Button>
         </div>
-        <WeeklySetsList rows={weekRows} onSelect={setTrendFor} />
+        <WeeklySetsList rows={weekRows} onSelect={(m) => openTrend(m, 'weeks')} />
       </Card>
+
+      {yearTrends.length > 0 && (
+        <Card className="p-3 flex flex-col gap-1">
+          <h3 className="text-sm font-semibold">Weekly sets, last 12 months</h3>
+          <p className="text-xs text-muted mb-1">Average sets per week in each month. Shaded band: your weekly target.</p>
+          {shownTrends.map((t) => <MuscleTrendRow key={t.muscle} t={t} months={monthLabels} onClick={() => openTrend(t.muscle as Muscle, 'months')} />)}
+          {yearTrends.length > 8 && (
+            <button type="button" onClick={() => setShowAllTrends((v) => !v)} className="text-xs text-accent font-semibold min-h-[36px] text-left">
+              {showAllTrends ? 'Show fewer' : `Show all ${yearTrends.length}`}
+            </button>
+          )}
+        </Card>
+      )}
 
       <Sheet open={pickMonth} title="Pick a month" onClose={() => setPickMonth(false)}>
         <MenuList items={months.map(({ y, m }) => ({
@@ -127,11 +148,21 @@ export function MusclesView() {
         )}
       </Sheet>
 
-      <Sheet open={!!trendFor} title={trendFor ? `${MUSCLE_LABELS[trendFor]} · last 12 weeks` : ''} onClose={() => setTrendFor(null)}>
+      <Sheet open={!!trendFor} title={trendFor ? MUSCLE_LABELS[trendFor] : ''} onClose={() => setTrendFor(null)}>
         {trendFor && (
-          <div className="flex flex-col gap-2">
-            <MuscleTrend weeks={trend.map((t) => ({ label: formatDate(t.start, { day: 'numeric', month: 'numeric' }), sets: t.sets }))} target={targetFor(trendFor, settings)} />
-            <p className="text-xs text-muted">Dashed band: weekly target {targetFor(trendFor, settings).min}–{targetFor(trendFor, settings).max} sets.</p>
+          <div className="flex flex-col gap-3">
+            <Tabs value={trendRange} onChange={setTrendRange} options={[{ value: 'weeks', label: 'Last 12 weeks' }, { value: 'months', label: 'Last 12 months' }]} />
+            {trendRange === 'weeks' ? (
+              <MuscleTrend weeks={trend.map((t) => ({ label: formatDate(t.start, { day: 'numeric', month: 'numeric' }), sets: t.sets }))} target={targetFor(trendFor, settings)} />
+            ) : (() => {
+              const row = yearTrends.find((t) => t.muscle === trendFor);
+              return row
+                ? <MonthBars values={row.values} target={row.target} height={112} months={trendMonthLabels(now, 'narrow')} allLabels label={`${MUSCLE_LABELS[trendFor]}, average weekly sets by month`} />
+                : <p className="text-sm text-muted">Not trained in the last 12 months.</p>;
+            })()}
+            <p className="text-xs text-muted">
+              {trendRange === 'weeks' ? 'Sets each week.' : 'Average sets per week in each month.'} Dashed band: weekly target {targetFor(trendFor, settings).min}–{targetFor(trendFor, settings).max} sets.
+            </p>
           </div>
         )}
       </Sheet>

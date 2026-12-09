@@ -266,13 +266,14 @@ export interface RecapData {
   /** Only when more than one gym was used. */
   topGym?: { gymId: string; name: string; workouts: number };
   gymsUsed: number;
+  /** Most sets first, up to 5. */
+  topExercises?: { exerciseId: string; sets: number }[];
 
   // Year only
   monthly?: { month: number; workouts: number; volumeKg: number; sets: number }[];
   /** Kept for older callers: same as `monthly`, volume only. */
   monthlyVolume?: { month: number; volumeKg: number }[];
   bestMonth?: { month: number; volumeKg: number };
-  topExercises?: { exerciseId: string; sets: number }[];
   vsYearAgo?: { exerciseId: string; now?: number; then?: number }[];
 }
 
@@ -732,13 +733,13 @@ export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): Rec
     gymsUsed: gymCount.size,
   };
 
+  const ranked = [...exSets.entries()].sort((a, b) => b[1] - a[1]);
+  data.topExercises = ranked.slice(0, 5).map(([exerciseId, sets]) => ({ exerciseId, sets }));
   if (ref.kind === 'year') {
     data.monthly = buckets.map((b, month) => ({ month, workouts: b.workouts, volumeKg: b.volumeKg, sets: b.sets }));
     data.monthlyVolume = data.monthly.map(({ month, volumeKg }) => ({ month, volumeKg }));
     const best = data.monthly.reduce<RecapData['bestMonth']>((a, m) => (m.volumeKg > (a?.volumeKg ?? 0) ? { month: m.month, volumeKg: m.volumeKg } : a), undefined);
     data.bestMonth = best;
-    const ranked = [...exSets.entries()].sort((a, b) => b[1] - a[1]);
-    data.topExercises = ranked.slice(0, 5).map(([exerciseId, sets]) => ({ exerciseId, sets }));
     const yearAgo = new Date(period.end);
     yearAgo.setFullYear(yearAgo.getFullYear() - 1);
     const nowBest = bestE1RMs(finished.filter((w) => w.startedAt < period.end), c);

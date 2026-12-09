@@ -17,6 +17,8 @@ import { exerciseRepRange, formatRepRange } from '../domain/progression';
 import { effectiveStepKg } from '../domain/weightSteps';
 import { formatKg } from '../lib/format';
 import { IconChevronLeft, IconPin } from '../components/icons';
+import { Sparkline } from '../components/Trend';
+import { liftTrendView, trendMonthLabels } from '../lib/trendDisplay';
 
 type Tab = 'about' | 'history' | 'records' | 'charts';
 
@@ -39,6 +41,7 @@ export function ExerciseDetailScreen() {
     () => (ex ? computeRecords(ex.id, ex.trackingType, gymFilter ? workouts.filter((w) => w.gymId === gymFilter) : workouts, settings.countWarmupsInStats) : undefined),
     [ex, workouts, settings.countWarmupsInStats, gymFilter],
   );
+  const trend = useMemo(() => (ex ? liftTrendView(workouts, ex, settings, Date.now()) : undefined), [ex, workouts, settings]);
   const gymsUsed = useMemo(() => gyms.filter((g) => sessions.some((s) => s.workout.gymId === g.id)), [gyms, sessions]);
 
   if (!ex || !records) return <div><PageHeader title="Exercise" left={<Button variant="ghost" aria-label="Back" onClick={() => navigate(-1)}><IconChevronLeft size={20} /></Button>} /><EmptyState title="Exercise not found" /></div>;
@@ -81,6 +84,21 @@ export function ExerciseDetailScreen() {
           {(t === 'weight_reps' || t === 'weighted_bodyweight' || t === 'assisted_bodyweight') && ` · Step ${formatKg(effectiveStepKg(ex, settings), settings.unit)}`}
         </p>
         {ex.notes && <p className="text-sm flex gap-2"><IconPin size={16} className="text-muted mt-0.5" /> <span>{ex.notes}</span></p>}
+        {trend && trend.values.some((v) => v !== undefined) && (
+          <Card className="p-3 flex flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase text-muted">{trend.metric === 'e1RM' ? 'Estimated 1RM' : trend.metric}, last 12 months</h3>
+              {trend.pct !== undefined && (
+                <span className={`text-xs font-bold tabular ${trend.pct > 1 ? 'text-success' : trend.pct < -1 ? 'text-danger' : 'text-muted'}`}>
+                  {trend.pct > 0 ? '+' : trend.pct < 0 ? '−' : ''}{Math.abs(Math.round(trend.pct))}%
+                </span>
+              )}
+            </div>
+            <p className="text-2xl font-extrabold tabular leading-none">{trend.latest}</p>
+            <Sparkline values={trend.values} months={trendMonthLabels(Date.now())} height={56} label={`${ex.name}, ${trend.metric} by month over the last 12 months`} />
+            <p className="text-[11px] text-muted">Best per month. Change runs from your first month with data to your latest.</p>
+          </Card>
+        )}
         <Tabs<Tab> value={tab} onChange={setTab} options={[...(hasAbout ? [{ value: 'about' as Tab, label: 'About' }] : []), { value: 'history', label: 'History' }, { value: 'records', label: 'Records' }, { value: 'charts', label: 'Charts' }]} />
 
         {tab === 'about' && (

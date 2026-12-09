@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppStore } from '../store/appStore';
 import { useUiStore } from '../store/uiStore';
@@ -8,7 +9,7 @@ import { workoutVolume } from '../domain/records';
 import { buildRecapDisplay, compactWeight } from '../lib/recapDisplay';
 import { shareElementAsPng } from '../lib/share';
 import { formatDate } from '../lib/format';
-import { ChangeBadge, RecapCards } from '../components/RecapCards';
+import { ChangeBadge, RecapCards, RecapPoster } from '../components/RecapCards';
 import { Button, Card, EmptyState, MenuList, PageHeader } from '../components/ui';
 import { IconChevronLeft, IconChevronRight } from '../components/icons';
 
@@ -75,8 +76,28 @@ export function RecapScreen() {
     if (!ref) return undefined;
     const data = computeRecap(ref, { workouts, exMap, prs: personalRecords, gyms, settings }, now);
     const lifetime = ref.kind === 'year' ? workouts.reduce((a, w) => a + workoutVolume(w, trackingOf, settings.countWarmupsInStats), 0) : undefined;
-    return { data, view: buildRecapDisplay(data, exMap, settings, now, lifetime) };
+    return { data, view: buildRecapDisplay(data, exMap, settings, now, lifetime, workouts) };
   }, [key, workouts, personalRecords, gyms, settings, exMap, trackingOf]);
+
+  // "Share full recap": render every card stacked off-screen, capture it, then remove it.
+  const [poster, setPoster] = useState(false);
+  const posterRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!poster) return;
+    let cancelled = false;
+    (async () => {
+      // Two frames for layout (the trend charts measure their width), then fonts.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await document.fonts?.ready;
+      const el = posterRef.current;
+      const r = el ? await shareElementAsPng(el, `jim-recap-${key}-full`, { backgroundColor: '#0f0e13' }) : 'failed';
+      if (cancelled) return;
+      if (r === 'downloaded') showToast('Full recap saved as an image');
+      if (r === 'failed') showToast('Couldn’t create the image');
+      setPoster(false);
+    })();
+    return () => { cancelled = true; };
+  }, [poster, key, showToast]);
 
   return (
     <div className="min-h-full bg-bg pb-10">
@@ -85,13 +106,24 @@ export function RecapScreen() {
         {!display || display.data.workouts === 0 ? (
           <EmptyState title="Nothing to recap" message="No workouts in this period." />
         ) : (
-          <RecapCards display={display.view} onShare={async (card) => {
-            const r = await shareElementAsPng(card, `jim-recap-${key}`);
-            if (r === 'downloaded') showToast('Recap card saved as an image');
-            if (r === 'failed') showToast('Couldn’t create the image');
-          }} />
+          <RecapCards
+            display={display.view}
+            sharingAll={poster}
+            onShareAll={() => setPoster(true)}
+            onShare={async (card) => {
+              const r = await shareElementAsPng(card, `jim-recap-${key}`, { backgroundColor: 'rgba(0,0,0,0)' });
+              if (r === 'downloaded') showToast('Recap card saved as an image');
+              if (r === 'failed') showToast('Couldn’t create the image');
+            }}
+          />
         )}
       </main>
+      {poster && display && createPortal(
+        <div aria-hidden className="fixed top-0 pointer-events-none" style={{ left: -10000 }}>
+          <RecapPoster ref={posterRef} display={display.view} />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

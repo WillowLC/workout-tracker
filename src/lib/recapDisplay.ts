@@ -1,5 +1,5 @@
 // Turn RecapData (numbers) into the pre-formatted RecapDisplay the cards render.
-import type { Exercise, Settings } from '../domain/types';
+import type { Exercise, Settings, Workout } from '../domain/types';
 import type { Highlight, MetricKey, RecapData, Region } from '../domain/recap';
 import { NEUTRAL_METRICS, metricValue, pctChange, recapTitle } from '../domain/recap';
 import { MUSCLE_LABELS, volumeLevels } from '../domain/muscles';
@@ -8,6 +8,8 @@ import { comparisonPhrase, formatBigWeight, formatComparison, pickComparison, se
 import { formatDuration, toDisplayWeight } from '../domain/units';
 import type { CompareRow, RecapDisplay } from '../components/RecapCards';
 import { formatDate, formatKg, formatSet } from './format';
+import { topTrendLifts } from '../domain/trends';
+import { liftTrendView, muscleTrendViews, trendMonthLabels } from './trendDisplay';
 
 const TIME_LABEL = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' } as const;
 
@@ -109,7 +111,87 @@ export function highlightText(h: Highlight, d: Pick<RecapData, 'ref'>, unit: Uni
 
 const REGION_ORDER: Region[] = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'];
 
-export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, settings: Settings, now: number, lifetimeKg?: number): RecapDisplay {
+export interface Persona {
+  name: string;
+  blurb: string;
+  /** Short reasons, e.g. "52% heavy sets". */
+  traits: string[];
+}
+
+/**
+ * A playful "lifter type" for the period, picked from the strongest signal in
+ * the data. Deterministic: the same recap always gets the same type.
+ */
+export function lifterPersona(d: RecapData): Persona {
+  const zones = d.repZones.heavy + d.repZones.moderate + d.repZones.light;
+  const heavy = zones ? d.repZones.heavy / zones : 0;
+  const light = zones ? d.repZones.light / zones : 0;
+  const legs = d.regions.find((r) => r.region === 'Legs')?.share ?? 0;
+  const perSession = d.curRates.setsPerSession ?? 0;
+  const start = d.usualStart;
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const options: { score: number; p: Persona }[] = [];
+  if (d.weeksTotal >= 3 && d.weeksTrained === d.weeksTotal) {
+    options.push({ score: 70 + d.weeksTotal, p: { name: 'The Metronome', blurb: 'Not a single week missed. Rain, work, life: you still showed up.', traits: [`${d.weeksTrained} of ${d.weeksTotal} weeks`, `${d.workouts} workouts`] } });
+  }
+  if (d.prCount >= Math.max(5, d.workouts)) {
+    options.push({ score: 72 + d.prCount / 2, p: { name: 'The Record Breaker', blurb: 'PRs fell like dominoes. Your old numbers never stood a chance.', traits: [`${d.prCount} PRs`, `${d.prExercises} lifts improved`] } });
+  }
+  if (zones >= 20 && heavy >= 0.4) {
+    options.push({ score: 60 + heavy * 40, p: { name: 'The Powerhouse', blurb: 'Low reps, big plates. You came to move serious weight.', traits: [`${pct(heavy)} of sets at 1 to 5 reps`] } });
+  }
+  if (zones >= 20 && light >= 0.35) {
+    options.push({ score: 58 + light * 40, p: { name: 'The Pump Chaser', blurb: 'High reps, deep burn, sleeves feeling tight.', traits: [`${pct(light)} of sets at 13+ reps`] } });
+  }
+  if (legs >= 0.35 && d.sets >= 30) {
+    options.push({ score: 62 + legs * 30, p: { name: 'The Leg Day Loyalist', blurb: 'Others skip it. You built a whole personality around it.', traits: [`${pct(legs)} of sets on legs`] } });
+  }
+  if ((d.upperLower ?? 0) >= 3.5 && d.sets >= 30) {
+    options.push({ score: 55, p: { name: 'The Upper-Body Specialist', blurb: 'Chest, back, arms, repeat. Legs are a rumour.', traits: [`Upper : lower ${one(d.upperLower!)} : 1`] } });
+  }
+  if (perSession >= 22 && d.workouts >= 3) {
+    options.push({ score: 57 + perSession / 4, p: { name: 'The Volume Machine', blurb: 'Set after set after set. Your sessions are marathons.', traits: [`${one(perSession)} sets per session`] } });
+  }
+  if (d.newExercises.length >= 4) {
+    options.push({ score: 50 + d.newExercises.length, p: { name: 'The Explorer', blurb: 'New movements, new angles. Nothing stays boring for long.', traits: [`${d.newExercises.length} new exercises`] } });
+  }
+  if (start !== undefined && start < 8 * 60 && d.workouts >= 3) {
+    options.push({ score: 54, p: { name: 'The Early Bird', blurb: 'Lifting before most people find their keys.', traits: [`Usually starts before 8 am`] } });
+  }
+  if (start !== undefined && start >= 20 * 60 && d.workouts >= 3) {
+    options.push({ score: 54, p: { name: 'The Night Owl', blurb: 'When the gym empties out, you get to work.', traits: [`Usually starts after 8 pm`] } });
+  }
+  if (d.pushPull !== undefined && d.pushPull >= 0.85 && d.pushPull <= 1.18 && d.workouts >= 4) {
+    options.push({ score: 45, p: { name: 'The Balanced Builder', blurb: 'Push, pull, legs, core: everything gets its turn.', traits: [`Push : pull ${one(d.pushPull)} : 1`] } });
+  }
+  options.sort((a, b) => b.score - a.score);
+  return options[0]?.p ?? { name: 'The Steady Grinder', blurb: 'No drama, no shortcuts. Just showing up and doing the work.', traits: [`${d.workouts} workout${d.workouts === 1 ? '' : 's'}`] };
+}
+
+/** "6 hours under the bar: about 3 movies' worth." */
+function timeLine(ms: number): string {
+  const hours = ms / 3_600_000;
+  if (hours < 1) return 'Short and sharp. Every session counts.';
+  const movies = Math.round(hours / 2);
+  const h = hours < 10 ? one(hours) : int(hours);
+  if (movies >= 2) return `${h} hours under the bar. That's about ${movies} movies' worth.`;
+  return `${h} hour${h === '1' ? '' : 's'} under the bar.`;
+}
+
+function dayLine(day: number): string {
+  const lines = [
+    'Starting the week strong, every week.',
+    'Tuesdays are for lifting. Apparently.',
+    'Midweek is your moment.',
+    'Thursday: the day before the weekend, the day of the gains.',
+    'Ending the work week on a high.',
+    'Weekend warrior, reporting for duty.',
+    'Sunday reset, done properly.',
+  ];
+  return lines[day] ?? '';
+}
+
+export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, settings: Settings, now: number, lifetimeKg?: number, workouts?: Workout[]): RecapDisplay {
   const unit = settings.unit;
   const name = (id: string) => exMap.get(id)?.name ?? 'Unknown exercise';
   const key = d.ref.kind === 'month' ? `${d.ref.year}-${d.ref.month}` : String(d.ref.year);
@@ -258,6 +340,60 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
     favourites,
     muscleLevels: volumeLevels(d.muscleSets, d.weeks, settings),
   };
+  // --- Story cards
+  const persona = lifterPersona(d);
+  const topLifts = (d.topExercises ?? []).map((e) => {
+    const l = d.lifts.find((x) => x.exerciseId === e.exerciseId);
+    return { name: name(e.exerciseId), sets: e.sets, detail: l ? `best ${formatSet(l.bestSet, 'weight_reps', unit)}` : undefined };
+  });
+  const hours = d.totalTimeMs / 3_600_000;
+  display.story = {
+    showedUp: {
+      workouts: d.workouts,
+      line: timeLine(d.totalTimeMs),
+      stats: [
+        { label: 'Hours', value: hours < 10 ? one(hours) : int(hours) },
+        { label: 'Training days', value: String(d.cur.trainingDays) },
+        { label: 'Weeks trained', value: `${d.weeksTrained}/${d.weeksTotal}` },
+      ],
+    },
+    lifted: d.volumeKg > 0 ? {
+      volume: formatBigWeight(d.volumeKg, unit),
+      comparison: pick ? formatComparison(pick) : undefined,
+      stats: [
+        { label: 'Sets', value: int(d.sets) },
+        { label: 'Reps', value: int(d.reps) },
+        { label: 'Per session', value: d.curRates.volumePerSession !== undefined ? compactWeight(d.curRates.volumePerSession, unit) : '–' },
+      ],
+    } : undefined,
+    topLifts,
+    persona,
+    day: d.favouriteDay !== undefined && d.workouts >= 3 ? { day: WEEK_DAYS[d.favouriteDay], line: dayLine(d.favouriteDay) } : undefined,
+    summary: {
+      persona: persona.name,
+      topLifts: topLifts.slice(0, 3).map((l) => l.name),
+      topMuscle: d.topMuscle ? MUSCLE_LABELS[d.topMuscle.muscle] : undefined,
+      stats: [
+        { label: 'Workouts', value: String(d.workouts) },
+        { label: 'Hours', value: hours < 10 ? one(hours) : int(hours) },
+        { label: 'Volume', value: compactWeight(d.volumeKg, unit) },
+        { label: 'PRs', value: String(d.prCount) },
+      ],
+    },
+  };
+
+  // --- 12-month trends, ending with this period
+  if (workouts) {
+    const end = d.period.end;
+    const fromLifts = d.lifts.map((l) => l.exerciseId);
+    const ids = [...new Set([...fromLifts, ...topTrendLifts(workouts, exMap, settings.countWarmupsInStats, end, 8)])].slice(0, 5);
+    const lifts = ids.map((id) => exMap.get(id)).filter((e): e is Exercise => !!e).map((e) => liftTrendView(workouts, e, settings, end)).filter((t) => t.values.filter((v) => v !== undefined).length >= 1);
+    const muscles = muscleTrendViews(workouts, exMap, settings, end, 6);
+    if (lifts.length || muscles.length) {
+      display.trends = { months: trendMonthLabels(end), lifts, muscles };
+    }
+  }
+
   if (d.ref.kind === 'year') {
     const life = lifetimeKg ? pickComparison(lifetimeKg, [], seededRng('lifetime')) : undefined;
     display.year = {

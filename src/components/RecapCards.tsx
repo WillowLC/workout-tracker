@@ -70,8 +70,8 @@ export interface RecapDisplay {
       before?: string;
       pct?: number;
       allTime: boolean;
-      /** Nothing to compare with yet: the sets logged the first time, e.g. "80 kg × 5". */
-      first?: { date: string; sets: string[]; more: number };
+      /** Nothing to compare with yet: the best set the first time it was logged, vs the best set ever. */
+      first?: { date: string; set: string; best: { date: string; set: string }; stillBest: boolean };
     }[];
   };
   prCount: number;
@@ -103,8 +103,8 @@ export interface RecapDisplay {
     showedUp: {
       workouts: number;
       line: string;
-      /** "That's about 7 movies back to back.": the card cycles through them. */
-      comparisons?: string[];
+      /** "That's about 7 movies back to back.": a different one each time the recap is opened. */
+      comparison?: string;
       stats: { label: string; value: string }[];
     };
     lifted?: { volume: string; comparison?: string; stats: { label: string; value: string }[] };
@@ -341,23 +341,6 @@ function useWhileActive(ref: { current: HTMLElement | null }, start: () => (() =
   }, [ref, key]);
 }
 
-/** One line at a time from `items`, in a random order, changing every few seconds while the card is showing. */
-function Cycler({ items, className }: { items: string[]; className?: string }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [state, setState] = useState({ order: items, i: 0 });
-  useWhileActive(ref, () => {
-    if (items.length < 2) return;
-    setState({ order: shuffled(items), i: 0 });
-    const t = window.setInterval(() => setState((s) => ({ ...s, i: s.i + 1 })), 3400);
-    return () => window.clearInterval(t);
-  }, items.join('|'));
-  return (
-    <p ref={ref} className={className}>
-      <span key={state.i} className="wrap-swap block">{state.order[state.i % state.order.length]}</span>
-    </p>
-  );
-}
-
 const personaSize = (name: string) => (name.length > 20 ? 'text-[34px]' : name.length > 14 ? 'text-[40px]' : 'text-[46px]');
 
 /**
@@ -481,9 +464,7 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
         <Big text={String(st.showedUp.workouts)} />
         <p className="text-2xl font-extrabold -mt-2">time{st.showedUp.workouts === 1 ? '' : 's'}</p>
         <p className="text-lg font-semibold leading-snug">{st.showedUp.line}</p>
-        {!!st.showedUp.comparisons?.length && (
-          <Cycler items={poster ? st.showedUp.comparisons.slice(0, 1) : st.showedUp.comparisons} className="text-[22px] font-black leading-tight text-accent min-h-[3.75em]" />
-        )}
+        {st.showedUp.comparison && <p className="text-[24px] font-black leading-tight text-accent">{st.showedUp.comparison}</p>}
         <div className="mt-auto"><StatRow items={st.showedUp.stats} /></div>
       </>
     ), 'night');
@@ -514,7 +495,8 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
           <ol className="flex flex-col gap-2">
             {st.topLifts.map((l, i) => (
               <li key={l.name} className="flex items-center gap-3">
-                <span className={`w-9 shrink-0 font-black tabular leading-none text-right ${i === 0 ? 'text-[38px] text-accent' : i < 3 ? 'text-[28px]' : 'text-xl opacity-80'}`}>{i + 1}</span>
+                {/* Each rank a step smaller than the one above: 40px for #1 down to 22px for #10. */}
+                <span className={`w-10 shrink-0 font-black tabular leading-none text-right ${i === 0 ? 'text-accent' : ''}`} style={{ fontSize: 40 - i * 2 }}>{i + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className={`block font-extrabold leading-tight truncate ${i === 0 ? 'text-lg' : 'text-[15px]'}`}>{l.name}</span>
                   <span className="block text-[11px] text-muted tabular">{l.sets} sets{l.detail ? ` · ${l.detail}` : ''}</span>
@@ -542,20 +524,27 @@ export function recapCards(d: RecapDisplay, { poster = false }: { poster?: boole
         ) : (
           <>
             <Heading>Fresh starts</Heading>
-            <p className="text-sm text-muted">Nothing to compare with yet. Here's what you logged the first time: the numbers to beat.</p>
+            <p className="text-sm text-muted">Nothing to compare with yet. Your best set the first time you logged each lift, against your best set ever.</p>
           </>
         )}
         <ul className="flex flex-col gap-2.5">
           {s.lifts.map((l) => l.first ? (
             <li key={l.name}>
-              <div className="flex justify-between gap-2 items-baseline">
-                <p className="font-bold leading-snug min-w-0">{l.name}</p>
-                <p className="text-[10px] font-black uppercase text-accent shrink-0">First logged {l.first.date}</p>
-              </div>
-              <ul className="flex flex-wrap gap-1.5 mt-1" aria-label={`First sets of ${l.name}`}>
-                {l.first.sets.map((x, i) => <li key={i} className="text-xs font-bold tabular px-2 py-0.5 rounded-full bg-surface-2">{x}</li>)}
-                {l.first.more > 0 && <li className="text-xs text-muted px-1 py-0.5">+{l.first.more} more</li>}
-              </ul>
+              <p className="font-bold leading-snug">{l.name}</p>
+              <dl className="grid grid-cols-[1fr_auto_1fr] items-start gap-x-2 mt-1">
+                <div className="min-w-0">
+                  <dt className="text-[10px] font-bold uppercase text-muted">First logged</dt>
+                  <dd className="text-sm font-bold tabular">{l.first.set} <span className="block text-[11px] font-medium text-muted">{l.first.date}</span></dd>
+                </div>
+                <span aria-hidden className="text-muted self-center">→</span>
+                <div className="min-w-0 text-right">
+                  <dt className="text-[10px] font-bold uppercase text-muted">Best ever</dt>
+                  <dd className="text-sm font-black tabular text-accent">
+                    {l.first.stillBest ? 'Still this one' : l.first.best.set}
+                    {!l.first.stillBest && <span className="block text-[11px] font-medium text-muted">{l.first.best.date}</span>}
+                  </dd>
+                </div>
+              </dl>
             </li>
           ) : (
             <li key={l.name} className="flex justify-between gap-2">

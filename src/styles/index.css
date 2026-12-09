@@ -64,17 +64,15 @@ input::placeholder, textarea::placeholder { color: var(--color-text-ghost); opac
 .wrap-viewport { --story-h: clamp(440px, calc(100vh - 104px - env(safe-area-inset-top)), 860px); transition: height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @supports (height: 100dvh) { .wrap-viewport { --story-h: clamp(440px, calc(100dvh - 104px - env(safe-area-inset-top)), 860px); } }
 .wrap-track-settle { transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* Cycling lines slide up into place; the lifter-type spin flicks names past, then lands with a pop. */
-@keyframes wrap-swap { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+/* The lifter-type spin flicks names past, then lands with a pop. */
 @keyframes wrap-slot { from { transform: translateY(55%); opacity: 0.2; } to { transform: none; } }
 @keyframes wrap-land { 0% { transform: scale(0.8); opacity: 0.3; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
-.wrap-swap { animation: wrap-swap 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .wrap-slot { animation: wrap-slot 0.09s linear both; }
 .wrap-land { animation: wrap-land 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; transform-origin: left center; }
-.wrap-static .wrap-swap, .wrap-static .wrap-slot, .wrap-static .wrap-land { animation: none; }
+.wrap-static .wrap-slot, .wrap-static .wrap-land { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   [data-story-slide] [data-recap-card], [data-story-slide]:not([data-active]) [data-recap-card] { transform: none; transition: none; }
   [data-story-slide] .wrap-stagger > *, [data-story-slide] .wrap-grow-y, [data-story-slide] .wrap-grow-x { animation: none !important; opacity: 1 !important; }
   .wrap-viewport, .wrap-track-settle { transition: none; }
-  .wrap-swap, .wrap-slot, .wrap-land { animation: none; }
+  .wrap-slot, .wrap-land { animation: none; }
 }

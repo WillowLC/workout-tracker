@@ -67,16 +67,30 @@ describe('recap story display', () => {
 });
 
 describe('recap wording and extra data', () => {
-  it('fresh lifts show the sets logged the first time, not an estimated 1RM', () => {
+  it('fresh lifts show the best set of the first log vs the best set ever, with dates', () => {
     const ws = [
-      workout(d(5, 3), [we('bench', [set(60, 8), set(70, 6), set(80, 5)])]),
+      workout(d(5, 3), [we('bench', [set(60, 8), set(80, 5), set(70, 6)])]),
       workout(d(5, 10), [we('bench', [set(85, 5)])]),
+      // After the recap month: still counts as the best ever.
+      workout(d(7, 2), [we('bench', [set(92.5, 3)])]),
     ];
     const v = buildRecapDisplay(recap(ws, 5), exMap, settings, d(11, 9));
     expect(v.strength?.counts).toBeUndefined();
     const bench = v.strength!.lifts[0];
     expect(bench.e1rm).toBeUndefined();
-    expect(bench.first?.sets).toEqual(['60 kg × 8', '70 kg × 6', '80 kg × 5']);
+    expect(bench.first).toMatchObject({ set: '80 kg × 5', best: { set: '92.5 kg × 3' }, stillBest: false });
+    expect(bench.first?.date).toMatch(/3/);
+    expect(bench.first?.best.date).toMatch(/2/);
+  });
+  it('says so when the first log is still the best', () => {
+    const ws = [workout(d(5, 3), [we('bench', [set(80, 5)])]), workout(d(5, 10), [we('bench', [set(70, 5)])])];
+    expect(buildRecapDisplay(recap(ws, 5), exMap, settings, d(11, 9)).strength!.lifts[0].first?.stillBest).toBe(true);
+  });
+  it('picks one time comparison per opening', () => {
+    const ws = [3, 10, 17].map((day) => workout(d(5, day), [we('bench', [set(60, 8)])]));
+    const r = recap(ws, 5);
+    const picks = new Set([0, 0.3, 0.6, 0.99].map((x) => buildRecapDisplay(r, exMap, settings, d(11, 9), undefined, undefined, () => x).story!.showedUp.comparison));
+    expect(picks.size).toBeGreaterThan(1);
   });
   it('compared lifts keep the e1RM, with no first sets', () => {
     const ws = [workout(d(4, 3), [we('bench', [set(80, 5)])]), workout(d(5, 3), [we('bench', [set(85, 5)])])];
@@ -109,6 +123,7 @@ describe('recap wording and extra data', () => {
     const lines = timeComparisons(14 * 3_600_000);
     expect(lines.length).toBeGreaterThan(6);
     expect(lines).toContain("That's about 7 movies back to back.");
+    expect(lines.filter((l) => l.includes('flight')).length).toBeGreaterThanOrEqual(4);
     expect(lines.every((l) => l.startsWith("That's about ") && l.endsWith('.'))).toBe(true);
     expect(timeComparisons(0)).toEqual([]);
   });

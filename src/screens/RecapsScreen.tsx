@@ -6,6 +6,7 @@ import { useUiStore } from '../store/uiStore';
 import { useExerciseMap, useTrackingOf } from '../store/selectors';
 import { availableRecaps, computeRecap, monthSummaries, parseRecapKey, recapKey, recapTitle } from '../domain/recap';
 import { workoutVolume } from '../domain/records';
+import { seededRng } from '../domain/volumeComparison';
 import { buildRecapDisplay, compactWeight } from '../lib/recapDisplay';
 import { shareElementAsPng } from '../lib/share';
 import { formatDate } from '../lib/format';
@@ -72,12 +73,14 @@ export function RecapScreen() {
   const trackingOf = useTrackingOf();
   const ref = key ? parseRecapKey(key) : undefined;
   const now = Date.now();
+  // A new seed each time the recap is opened: a different time comparison each visit, stable while it's open.
+  const [seed] = useState(() => String(Math.random()));
   const display = useMemo(() => {
     if (!ref) return undefined;
     const data = computeRecap(ref, { workouts, exMap, prs: personalRecords, gyms, settings }, now);
     const lifetime = ref.kind === 'year' ? workouts.reduce((a, w) => a + workoutVolume(w, trackingOf, settings.countWarmupsInStats), 0) : undefined;
-    return { data, view: buildRecapDisplay(data, exMap, settings, now, lifetime, workouts) };
-  }, [key, workouts, personalRecords, gyms, settings, exMap, trackingOf]);
+    return { data, view: buildRecapDisplay(data, exMap, settings, now, lifetime, workouts, seededRng(seed)) };
+  }, [key, workouts, personalRecords, gyms, settings, exMap, trackingOf, seed]);
 
   // "Share full recap": render every card stacked off-screen, capture it, then remove it.
   const [poster, setPoster] = useState(false);

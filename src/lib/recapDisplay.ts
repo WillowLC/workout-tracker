@@ -203,7 +203,15 @@ const TIME_COMPARISONS: { hours: number; many: (n: string) => string; one: strin
   { hours: 2, many: (n) => `${n} movies back to back`, one: 'a whole movie' },
   { hours: 22 / 60, many: (n) => `${n} sitcom episodes`, one: 'a sitcom episode' },
   { hours: 4.5, many: (n) => `${n} marathons at an average finishing time`, one: 'a marathon at an average finishing time' },
+  { hours: 1.25, many: (n) => `${n} flights from London to Paris`, one: 'a flight from London to Paris' },
+  { hours: 2.5, many: (n) => `${n} flights from London to Rome`, one: 'a flight from London to Rome' },
+  { hours: 6, many: (n) => `${n} flights from New York to Los Angeles`, one: 'a flight from New York to Los Angeles' },
+  { hours: 7, many: (n) => `${n} flights from London to Dubai`, one: 'a flight from London to Dubai' },
   { hours: 7.5, many: (n) => `${n} flights from London to New York`, one: 'a flight from London to New York' },
+  { hours: 11, many: (n) => `${n} flights from Los Angeles to Tokyo`, one: 'a flight from Los Angeles to Tokyo' },
+  { hours: 14, many: (n) => `${n} flights from London to Tokyo`, one: 'a flight from London to Tokyo' },
+  { hours: 18.5, many: (n) => `${n} flights from Singapore to New York, the longest in the world`, one: 'the longest flight in the world, Singapore to New York' },
+  { hours: 22, many: (n) => `${n} flights from London to Sydney`, one: 'a flight from London to Sydney' },
   { hours: 8, many: (n) => `${n} full nights of sleep`, one: 'a full night of sleep' },
   { hours: 1.75, many: (n) => `${n} football matches, half-time included`, one: 'a football match, half-time included' },
   { hours: 1, many: (n) => `${n} hour-long podcast episodes`, one: 'an hour-long podcast episode' },
@@ -214,6 +222,8 @@ const TIME_COMPARISONS: { hours: number; many: (n: string) => string; one: strin
   { hours: 40, many: (n) => `${n} full working weeks`, one: 'a full working week' },
   { hours: 0.1, many: (n) => `${n} soft-boiled eggs, cooked one at a time`, one: 'a soft-boiled egg' },
 ];
+
+const pickOne = <T>(xs: T[], rng: () => number): T | undefined => (xs.length ? xs[Math.min(xs.length - 1, Math.floor(rng() * xs.length))] : undefined);
 
 /** "That's about 7 movies back to back." for every comparison that fits the time at least once. */
 export function timeComparisons(ms: number): string[] {
@@ -356,7 +366,11 @@ function perMonthRows(d: RecapData, unit: Unit, curLabel: string, prevLabel: str
   };
 }
 
-export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, settings: Settings, now: number, lifetimeKg?: number, workouts?: Workout[]): RecapDisplay {
+/**
+ * `rng` picks the time comparison on the Showing up card: pass a fresh one
+ * each time the recap is opened for a different comparison each time.
+ */
+export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, settings: Settings, now: number, lifetimeKg?: number, workouts?: Workout[], rng: () => number = Math.random): RecapDisplay {
   const unit = settings.unit;
   const name = (id: string) => exMap.get(id)?.name ?? 'Unknown exercise';
   const tracking = (id: string) => exMap.get(id)?.trackingType ?? 'weight_reps';
@@ -392,10 +406,16 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
     const sessions = `${l.sessions} session${l.sessions === 1 ? '' : 's'}`;
     // Nothing to compare with: show what was actually lifted the first time, not an estimate.
     if (l.first) {
+      const day = (ts: number) => formatDate(ts, { day: 'numeric', month: 'short', year: 'numeric' });
       return {
         name: name(l.exerciseId),
         detail: `${sessions} · best ${formatSet(l.bestSet, t, unit)}`,
-        first: { date: formatDate(l.first.date, { day: 'numeric', month: 'short' }), sets: l.first.sets.slice(0, 5).map((x) => formatSet(x, t, unit)), more: Math.max(0, l.first.sets.length - 5) },
+        first: {
+          date: day(l.first.date),
+          set: formatSet(l.first.set, t, unit),
+          best: { date: day(l.first.best.date), set: formatSet(l.first.best.set, t, unit) },
+          stillBest: l.first.best.date === l.first.date,
+        },
         allTime: false,
       };
     }
@@ -532,7 +552,7 @@ export function buildRecapDisplay(d: RecapData, exMap: Map<string, Exercise>, se
     showedUp: {
       workouts: d.workouts,
       line: timeLine(d.totalTimeMs),
-      comparisons: timeComparisons(d.totalTimeMs),
+      comparison: pickOne(timeComparisons(d.totalTimeMs), rng),
       stats: [
         { label: 'Hours', value: hours < 10 ? one(hours) : int(hours) },
         { label: 'Training days', value: String(d.cur.trainingDays) },

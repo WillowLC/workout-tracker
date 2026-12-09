@@ -206,8 +206,11 @@ export interface LiftTrend {
   pct?: number;
   /** Beat every e1RM before the period. */
   allTimeBest: boolean;
-  /** When there's nothing to compare with (no `before`): the sets of the first session in the period. */
-  first?: { date: number; sets: SetValues[] };
+  /**
+   * When there's nothing to compare with (no `before`): the best set of the
+   * first session it was logged, and the best set ever logged (to now), with dates.
+   */
+  first?: { date: number; set: SetValues; best: { date: number; set: SetValues } };
   volumePerSession: number;
   prevVolumePerSession?: number;
 }
@@ -423,8 +426,26 @@ function bestE1RMs(ws: Workout[], { trackingOf, cw }: Ctx): Map<string, number> 
 
 const STRENGTH_FLAT_PCT = 1;
 
-function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx): LiftTrend[] {
-  const cur = new Map<string, { sessions: number; sets: number; volume: number; best?: SetValues; first?: { date: number; sets: SetValues[] } }>();
+/** The best set ever logged of each exercise in `ids`, with its date. */
+function bestSetsEver(ws: Workout[], ids: Set<string>, c: Ctx): Map<string, { date: number; set: SetValues }> {
+  const out = new Map<string, { date: number; set: SetValues }>();
+  for (const w of [...ws].sort((a, b) => a.startedAt - b.startedAt)) {
+    for (const we of w.exercises) {
+      if (!ids.has(we.exerciseId)) continue;
+      const t = c.trackingOf(we.exerciseId);
+      if (!t) continue;
+      for (const s of statSets(we, c.cw)) {
+        if (s.weight === undefined || !s.reps) continue;
+        const b = out.get(we.exerciseId);
+        if (!b || compareSets(s, b.set as never, t) > 0) out.set(we.exerciseId, { date: w.startedAt, set: { weight: s.weight, reps: s.reps } });
+      }
+    }
+  }
+  return out;
+}
+
+function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx, all: Workout[]): LiftTrend[] {
+  const cur = new Map<string, { sessions: number; sets: number; volume: number; best?: SetValues; first?: { date: number; set: SetValues } }>();
   for (const w of [...ws].sort((a, b) => a.startedAt - b.startedAt)) {
     for (const we of w.exercises) {
       const t = c.trackingOf(we.exerciseId);
@@ -434,7 +455,10 @@ function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx
       const e = cur.get(we.exerciseId) ?? { sessions: 0, sets: 0, volume: 0 };
       e.sessions++;
       e.sets += ss.length;
-      e.first ??= { date: w.startedAt, sets: ss.map((s) => ({ weight: s.weight, reps: s.reps })) };
+      if (!e.first) {
+        const top = ss.reduce((a, s) => (compareSets(s, a, t) > 0 ? s : a));
+        e.first = { date: w.startedAt, set: { weight: top.weight, reps: top.reps } };
+      }
       for (const s of ss) {
         e.volume += setVolume(s, t);
         if (!e.best || compareSets(s, e.best as never, t) > 0) e.best = { weight: s.weight, reps: s.reps };
@@ -463,6 +487,8 @@ function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx
       prevVol.set(we.exerciseId, e);
     }
   }
+  const fresh = new Set([...cur.keys()].filter((id) => prevBest.get(id) === undefined && lastBefore.get(id) === undefined));
+  const ever = bestSetsEver(all, fresh, c);
   return [...cur.entries()]
     .map(([id, e]): LiftTrend => {
       const e1rm = curBest.get(id);
@@ -477,7 +503,7 @@ function liftTrends(ws: Workout[], prevWs: Workout[], earlier: Workout[], c: Ctx
         before,
         pct: pctChange(e1rm, before) ?? undefined,
         allTimeBest: e1rm !== undefined && allBefore.has(id) && e1rm > allBefore.get(id)!,
-        first: before === undefined ? e.first : undefined,
+        first: before === undefined && e.first ? { ...e.first, best: ever.get(id) ?? e.first } : undefined,
         volumePerSession: e.volume / e.sessions,
         prevVolumePerSession: pv ? pv.v / pv.n : undefined,
       };
@@ -630,7 +656,7 @@ export function computeRecap(ref: RecapRef, ctx: RecapContext, now: number): Rec
   const gaps = trainingDayStarts.slice(1).map((t, i) => calendarDaysBetween(trainingDayStarts[i], t));
 
   // --- Strength
-  const lifts = liftTrends(ws, prevWs, earlier, c);
+  const lifts = liftTrends(ws, prevWs, earlier, c, finished);
   const compared = lifts.filter((l) => l.pct !== undefined);
   const strength = {
     up: compared.filter((l) => l.pct! > STRENGTH_FLAT_PCT).length,

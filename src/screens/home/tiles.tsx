@@ -570,7 +570,7 @@ export function TimeTile({ ctx }: TileProps) {
   );
 }
 
-export function CalendarTile({ size, ctx }: TileProps) {
+export function CalendarTile({ ctx }: TileProps) {
   const navigate = useNavigate();
   const workouts = useAppStore((s) => s.workouts);
   const notes = useAppStore((s) => s.dayNotes);
@@ -582,22 +582,21 @@ export function CalendarTile({ size, ctx }: TileProps) {
   const last = isoDay(days[days.length - 1].date);
   const shownNotes = notes.filter((n) => n.from <= last && n.to >= first).sort((a, b) => (a.from < b.from ? -1 : 1)).slice(-2);
   const year = new Date(ctx.now).getFullYear();
-  const wide = size === 'wide';
   return (
     <TileCard title="Last 3 weeks" aside={<span className="flex items-center gap-0.5 text-[13px] font-semibold">{count} workout{count === 1 ? '' : 's'}<Chevron /></span>}
       onOpen={() => navigate('/history/calendar')} openLabel="Open calendar">
       <span className="flex flex-col gap-1.5">
-        <span aria-hidden className={`grid grid-cols-7 ${wide ? 'gap-1.5' : 'gap-1'} text-[11px] text-muted text-center`}>{WEEK_DAYS.map((d, i) => <span key={i}>{d[0]}</span>)}</span>
+        <span aria-hidden className="grid grid-cols-7 gap-[3px] text-[11px] text-muted text-center">{WEEK_DAYS.map((d, i) => <span key={i}>{d[0]}</span>)}</span>
         <span role="img" aria-label={`Last 3 weeks: ${count} workouts${shownNotes.length ? `, notes: ${shownNotes.map((n) => `${formatDayRange(n.from, n.to, year)} ${noteLabel(n)}`).join(', ')}` : ''}`}
-          className={`grid grid-cols-7 ${wide ? 'gap-1.5' : 'gap-1'}`}>
+          className="grid grid-cols-7 gap-[3px]">
           {days.map((d) => {
             const iso = isoDay(d.date);
             const noted = notesOn(notes, iso).length > 0;
             const cls = d.workouts.length ? 'bg-accent'
-              : noted ? 'bg-note-soft border-b-[3px] border-note'
+              : noted ? 'bg-note-soft border-b-2 border-note'
               : d.future ? 'border-[1.5px] border-dashed border-border-strong'
               : 'bg-surface-2';
-            return <span key={d.date} className={`${wide ? 'h-7 rounded-lg' : 'h-5 rounded-md'} box-border ${cls} ${iso === todayIso ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface' : ''}`} />;
+            return <span key={d.date} className={`h-3.5 rounded-[4px] box-border ${cls} ${iso === todayIso ? 'ring-[1.5px] ring-accent ring-offset-[1.5px] ring-offset-surface' : ''}`} />;
           })}
         </span>
       </span>

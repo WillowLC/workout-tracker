@@ -1,5 +1,6 @@
 import type { DayNote, Exercise, FolderInfo, Gym, Settings, Template, Workout } from './types';
 import { sanitizeDayNotes } from './dayNotes';
+import { sanitizeLayout, type HomeTile } from './homeLayout';
 
 export const BACKUP_FORMAT = 'jim-backup';
 export const BACKUP_VERSION = 1;
@@ -23,6 +24,8 @@ export interface BackupAppState {
   recentComparisons?: string[];
   /** The one-time "Tag your custom exercises" card was dismissed. */
   tagPromptDismissed?: boolean;
+  /** Tiles on the Workout tab, in order, with their sizes. */
+  homeTiles?: HomeTile[];
 }
 
 export interface Backup {
@@ -60,10 +63,12 @@ export function sanitizeAppState(raw: unknown): BackupAppState | undefined {
   if (isStrArr(r.dismissedRecaps)) out.dismissedRecaps = r.dismissedRecaps;
   if (isStrArr(r.recentComparisons)) out.recentComparisons = r.recentComparisons;
   if (typeof r.tagPromptDismissed === 'boolean') out.tagPromptDismissed = r.tagPromptDismissed;
+  const tiles = sanitizeLayout(r.homeTiles);
+  if (tiles) out.homeTiles = tiles;
   return out;
 }
 
-/** Merge mode: keep both sides' dismissals and the later snooze of each plateau. */
+/** Merge mode: keep both sides' dismissals and the later snooze of each plateau; a home layout of your own wins. */
 export function mergeAppState(cur: BackupAppState, inc: BackupAppState | undefined): BackupAppState {
   if (!inc) return cur;
   const snoozes = { ...cur.plateauSnoozes };
@@ -73,6 +78,7 @@ export function mergeAppState(cur: BackupAppState, inc: BackupAppState | undefin
     plateauSnoozes: snoozes,
     dismissedRecaps: [...new Set([...(cur.dismissedRecaps ?? []), ...(inc.dismissedRecaps ?? [])])],
     tagPromptDismissed: cur.tagPromptDismissed || inc.tagPromptDismissed || undefined,
+    homeTiles: cur.homeTiles ?? inc.homeTiles,
   };
 }
 

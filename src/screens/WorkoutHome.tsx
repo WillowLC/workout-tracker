@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Template, Workout } from '../domain/types';
 import { useAppStore } from '../store/appStore';
 import { useUiStore } from '../store/uiStore';
 import { useExerciseMap } from '../store/selectors';
-import { duplicateTemplate, groupTemplatesByFolder, moveItem, patchFolderInfo, renumberTemplates, reorderFolders, weekdayIndex } from '../domain/templates';
-import { currentFolder, cycleSlots, folderMode, suggestForFolder, whenLabel, type DaySuggestion } from '../domain/schedule';
+import { duplicateTemplate, groupTemplatesByFolder, moveItem, renumberTemplates, reorderFolders } from '../domain/templates';
+import { currentFolder, suggestForFolder, type DaySuggestion } from '../domain/schedule';
 import { sortedExercises } from '../domain/superset';
 import { daysAgo } from '../lib/format';
 import { isIOS, isStandalone } from '../pwa/storage';
@@ -13,15 +13,17 @@ import { Button, Card, ConfirmDialog, EmptyState, Sheet } from '../components/ui
 import { InstallHint } from '../components/shell';
 import { JimLogo } from '../components/JimLogo';
 import { ReorderList } from '../components/ReorderList';
-import { WeekStrip } from '../components/WeekStrip';
-import { IconChevronDown, IconChevronRight, IconFolder, IconClose } from '../components/icons';
-import { WeeklySetsList } from '../components/WeeklySets';
-import { PlateauCard, PlateauIdeas } from '../components/Plateau';
+import { GymMenu } from '../components/GymSelector';
+import { IconClose, IconEdit, IconFolder, IconPlus, IconReset } from '../components/icons';
+import { PlateauIdeas } from '../components/Plateau';
 import { MuscleSelect } from '../components/MuscleSelect';
-import { muscleSets, untaggedCustomExercises, weekPeriod, weeklyRows } from '../domain/muscles';
+import { untaggedCustomExercises } from '../domain/muscles';
 import { detectPlateaus, recentExerciseIds } from '../domain/plateau';
-import { dueRecaps, recapKey } from '../domain/recap';
 import { staleWorkout } from '../domain/duration';
+import { DEFAULT_LAYOUT, addTile, hiddenTiles, isDefaultLayout, removeTile, resolveLayout, toggleTileSize, type HomeTile, type TileKind } from '../domain/homeLayout';
+import { TILE_COMPONENTS, type HomeCtx } from './home/tiles';
+import { TILE_INFO } from './home/tileInfo';
+import { TileGrid } from './home/TileGrid';
 import { useFinishWorkout } from './workout/useFinishWorkout';
 import type { Exercise } from '../domain/types';
 
@@ -29,16 +31,14 @@ export function WorkoutHome() {
   const navigate = useNavigate();
   const exMap = useExerciseMap();
   const { templates, folders, workouts, active, startWorkout, cancelActive, saveTemplate, saveTemplates, saveFolders, deleteTemplate, meta, setMeta,
-    settings, exercises, snoozePlateau, dismissRecap, saveExercises } = useAppStore();
+    settings, exercises, snoozePlateau, saveExercises, gyms, setCurrentGym } = useAppStore();
   const [plateauFor, setPlateauFor] = useState<string | null>(null);
   const [tagging, setTagging] = useState<Exercise[] | null>(null);
   const now = Date.now();
-  const weekRows = useMemo(() => weeklyRows(muscleSets(workouts, exMap, settings.countWarmupsInStats, weekPeriod(now)), settings), [workouts, exMap, settings]);
   const plateaus = useMemo(
     () => detectPlateaus(recentExerciseIds(workouts, now), (id) => exMap.get(id)?.trackingType, workouts, settings.countWarmupsInStats, now, meta.plateauSnoozes),
     [workouts, exMap, settings.countWarmupsInStats, meta.plateauSnoozes],
   );
-  const recaps = useMemo(() => dueRecaps(workouts, now, meta.dismissedRecaps), [workouts, meta.dismissedRecaps]);
   const untagged = useMemo(() => untaggedCustomExercises(exercises), [exercises]);
   const showToast = useUiStore((s) => s.showToast);
   const [preview, setPreview] = useState<Template | null>(null);
@@ -47,24 +47,17 @@ export function WorkoutHome() {
   const staleActive = active ? staleWorkout(active, now) : undefined;
   const [confirmDelete, setConfirmDelete] = useState<Template | null>(null);
   const [reordering, setReordering] = useState(false);
+  const [gymSheet, setGymSheet] = useState(false);
   const groups = useMemo(() => groupTemplatesByFolder(templates, folders), [templates, folders]);
   const folderList = groups.map(([f]) => f).filter(Boolean);
-  const today = weekdayIndex(Date.now());
-  const templateName = (id: string) => templates.find((t) => t.id === id)?.name;
   const byId = useMemo(() => new Map(templates.map((t) => [t.id, t])), [templates]);
   // Today's workout per folder, and the one to suggest: from the folder you last trained from.
-  const suggestions = useMemo(() => {
-    const m = new Map<string, DaySuggestion>();
-    for (const [f, list] of groups) {
-      const sg = suggestForFolder(f, folders.find((x) => x.name === f), list, workouts, now);
-      if (sg) m.set(f, sg);
-    }
-    return m;
-  }, [groups, folders, workouts]);
-  const suggestion = useMemo(() => {
+  const suggestion = useMemo((): DaySuggestion | undefined => {
     const f = currentFolder(groups, folders, workouts);
-    return f !== undefined ? suggestions.get(f) : undefined;
-  }, [groups, folders, workouts, suggestions]);
+    if (f === undefined) return undefined;
+    const list = groups.find(([g]) => g === f)?.[1] ?? [];
+    return suggestForFolder(f, folders.find((x) => x.name === f), list, workouts, now);
+  }, [groups, folders, workouts]);
 
   const lastPerformed = useMemo(() => {
     const m = new Map<string, number>();
@@ -82,135 +75,141 @@ export function WorkoutHome() {
     else doStart({ template });
   };
 
-  const showInstall = !meta.installHintDismissed && !isStandalone();
+  // Customising the tiles.
+  const layout = useMemo(() => resolveLayout(meta.homeTiles), [meta.homeTiles]);
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [scrollTo, setScrollTo] = useState<TileKind | null>(null);
+  const saveLayout = (l: HomeTile[]) => void setMeta({ homeTiles: l });
+  const hidden = hiddenTiles(layout);
+  const remove = (kind: TileKind) => {
+    const before = layout;
+    saveLayout(removeTile(layout, kind));
+    showToast(`Removed ${TILE_INFO[kind].name}`, () => saveLayout(before));
+  };
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !adding && !confirmReset && !document.querySelector('[role="dialog"]')) setEditing(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, adding, confirmReset]);
+  useEffect(() => {
+    if (!scrollTo || adding) return;
+    document.querySelector(`[data-tile="${scrollTo}"]`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    setScrollTo(null);
+  }, [scrollTo, adding]);
+
+  const ctx: HomeCtx = {
+    now, editing, suggestion, byId, lastPerformed, plateaus,
+    openPreview: setPreview,
+    start,
+    openPlateau: setPlateauFor,
+    openGym: () => setGymSheet(true),
+    openReorder: () => setReordering(true),
+  };
+  const showInstall = !editing && !meta.installHintDismissed && !isStandalone();
 
   return (
     <div>
       <header className="sticky top-0 z-20 bg-bg pt-safe">
-        <h1 className="px-4 pt-2 pb-4" aria-label="Jim"><JimLogo className="block mx-auto h-[37px] w-auto" /></h1>
+        {editing ? (
+          <div className="px-4 py-2 min-h-[61px] flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setAdding(true)} className="flex items-center gap-1.5 !px-2"><IconPlus size={18} />Add tile</Button>
+            <h1 className="flex-1 text-center font-semibold">Customise</h1>
+            <Button size="sm" variant="primary" onClick={() => setEditing(false)} className="min-w-[72px]">Done</Button>
+          </div>
+        ) : (
+          <div className="relative px-4 pt-2 pb-4">
+            <h1 aria-label="Jim"><JimLogo className="block mx-auto h-[37px] w-auto" /></h1>
+            <button type="button" onClick={() => setEditing(true)} aria-label="Customise home" title="Customise home"
+              className="absolute right-2 top-1 w-11 h-11 rounded-full flex items-center justify-center text-muted"><IconEdit size={20} /></button>
+          </div>
+        )}
       </header>
       {showInstall && <InstallHint ios={isIOS()} onDismiss={() => void setMeta({ installHintDismissed: true })} />}
-      <main className="px-4 flex flex-col gap-6 pb-4">
-        {(recaps.length > 0 || (untagged.length > 0 && !meta.tagPromptDismissed)) && (
-          <section className="flex flex-col gap-2">
-            {recaps.map((r) => (
-              <Card key={r.dismissKey} className="p-3 flex items-center gap-2 border-accent-line">
-                <button type="button" className="flex-1 text-left" onClick={() => navigate(`/history/recaps/${recapKey(r.ref)}`)}>
-                  <p className="font-semibold">{r.title}</p>
-                  <p className="text-xs text-muted">Your recap is ready — tap to open</p>
-                </button>
-                <button type="button" aria-label={`Dismiss ${r.title}`} className="min-w-[40px] min-h-[40px] flex items-center justify-center text-muted" onClick={() => void dismissRecap(r.dismissKey)}><IconClose size={18} /></button>
-              </Card>
-            ))}
-            {untagged.length > 0 && !meta.tagPromptDismissed && (
-              <Card className="p-3 flex items-center gap-2">
-                <button type="button" className="flex-1 text-left" onClick={() => setTagging(untagged)}>
-                  <p className="font-semibold text-sm">Tag your custom exercises</p>
-                  <p className="text-xs text-muted">{untagged.length} exercise{untagged.length === 1 ? '' : 's'} without muscles won’t count toward weekly sets.</p>
-                </button>
-                <button type="button" aria-label="Dismiss" className="min-w-[40px] min-h-[40px] flex items-center justify-center text-muted" onClick={() => void setMeta({ tagPromptDismissed: true })}><IconClose size={18} /></button>
-              </Card>
-            )}
-          </section>
-        )}
-
-        {(active || suggestion) && (
-          <section className="flex flex-col gap-2" aria-label="Today">
-            {active ? (
-              <Button variant="primary" size="lg" onClick={() => navigate('/workout')}>Resume “{active.name}”</Button>
-            ) : suggestion && (
-              <TodayCard s={suggestion} nameOf={templateName} exercisesOf={(id) => {
-                const t = byId.get(id);
-                return t ? sortedExercises(t).map((te) => exMap.get(te.exerciseId)?.name ?? '?').join(', ') : '';
-              }}
-                onOpen={(id) => { const t = byId.get(id); if (t) setPreview(t); }}
-                onStart={(id) => { const t = byId.get(id); if (t) start(t); }} />
-            )}
-          </section>
-        )}
-
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <h2 className="flex-1 text-sm font-semibold text-muted uppercase">Templates</h2>
-            {(folderList.length > 1 || groups.some(([, l]) => l.length > 1)) && <Button size="sm" variant="ghost" onClick={() => setReordering(true)}>Reorder</Button>}
-            <Button size="sm" onClick={() => navigate('/templates/new')}>+ Template</Button>
-          </div>
-          {templates.length === 0 && (
-            <Card>
-              <EmptyState title="No templates yet" message="Create a template for workouts you repeat, or save one from the summary after finishing a workout." />
-            </Card>
-          )}
-          {groups.map(([folder, list]) => {
-            const info = folders.find((f) => f.name === folder);
-            const plan = info?.plan;
-            // Only the folder you're following gets Today/Next badges.
-            const sg = folder === suggestion?.folder ? suggestion : undefined;
-            const todayId = sg && !sg.doneToday ? sg.templateId : undefined;
-            const nextId = sg && (sg.doneToday || !sg.templateId) ? sg.next?.templateId : undefined;
-            const cycleLen = folderMode(info) === 'cycle' ? cycleSlots(info, list).length : 0;
-            const collapsed = !!folder && !!info?.collapsed;
-            return (
-              <div key={folder || '_'} className="flex flex-col gap-2">
-                {folder && (
-                  <div className="flex items-center gap-1 -mx-1">
-                    <button
-                      type="button"
-                      onClick={() => void saveFolders(patchFolderInfo(folders, folder, { collapsed: !collapsed }))}
-                      aria-expanded={!collapsed}
-                      aria-label={`${collapsed ? 'Show' : 'Hide'} ${folder} templates`}
-                      className="flex-1 min-w-0 min-h-[44px] px-1 rounded text-left text-xs font-bold text-muted uppercase flex items-center gap-1.5"
-                    >
-                      <IconChevronDown size={16} className={`transition-transform ${collapsed ? '-rotate-90' : ''}`} />
-                      <IconFolder size={15} /><span className="truncate">{folder}</span>
-                      {collapsed && <span className="normal-case font-medium">· {list.length}</span>}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/folders/${encodeURIComponent(folder)}`)}
-                      aria-label={`Folder ${folder}: schedule`}
-                      className="flex items-center gap-2 min-h-[44px] px-1 rounded"
-                    >
-                      {cycleLen ? cycleLen > 1 && <span className="text-xs text-muted">{cycleLen}-day cycle</span> : <WeekStrip plan={plan} today={today} nameOf={templateName} />}
-                      <IconChevronRight size={18} className="text-muted" />
-                    </button>
-                  </div>
-                )}
-                {!collapsed && <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {list.map((t) => {
-                    const last = lastPerformed.get(t.id);
-                    const isToday = todayId === t.id;
-                    const isNext = nextId === t.id;
-                    return (
-                      <button key={t.id} type="button" onClick={() => setPreview(t)} className={`text-left bg-surface border rounded-lg p-3 min-h-[72px] ${isToday ? 'border-accent-line' : 'border-border'}`}>
-                        <div className="flex items-start gap-2">
-                          <p className="flex-1 min-w-0 font-semibold">{t.name}</p>
-                          {(isToday || isNext) && <span className="shrink-0 rounded-full bg-accent-soft text-accent text-[11px] font-semibold px-2 py-0.5">{isToday ? 'Today' : 'Next'}</span>}
-                          <span className={`shrink-0 text-xs mt-0.5 ${last ? 'text-secondary' : 'text-muted'}`}>{last ? daysAgo(last) : 'Never done'}</span>
-                        </div>
-                        <p className="text-xs text-muted line-clamp-2">
-                          {sortedExercises(t).map((te) => exMap.get(te.exerciseId)?.name ?? '?').join(', ') || 'No exercises'}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>}
-              </div>
-            );
-          })}
-        </section>
-        <section className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="flex-1 text-sm font-semibold text-muted uppercase">This week</h2>
-            <Button size="sm" variant="ghost" onClick={() => navigate('/history?view=muscles')}>Muscles</Button>
-          </div>
-          <Card className="px-3 py-2">
-            <WeeklySetsList rows={weekRows} limit={6} onSelect={() => navigate('/history?view=muscles')} />
+      <main className="px-4 flex flex-col gap-3 pb-4">
+        {editing && <p className="text-xs text-muted text-center -mt-1">Hold and drag a tile to move it. Use the corner buttons to remove it or change its width.</p>}
+        {!editing && untagged.length > 0 && !meta.tagPromptDismissed && (
+          <Card className="p-3 flex items-center gap-2">
+            <button type="button" className="flex-1 text-left" onClick={() => setTagging(untagged)}>
+              <p className="font-semibold text-sm">Tag your custom exercises</p>
+              <p className="text-xs text-muted">{untagged.length} exercise{untagged.length === 1 ? '' : 's'} without muscles won’t count toward weekly sets.</p>
+            </button>
+            <button type="button" aria-label="Dismiss" className="min-w-[40px] min-h-[40px] flex items-center justify-center text-muted" onClick={() => void setMeta({ tagPromptDismissed: true })}><IconClose size={18} /></button>
           </Card>
-          <PlateauCard items={plateaus.map((p) => ({ exerciseId: p.exerciseId, name: exMap.get(p.exerciseId)?.name ?? 'Unknown', weeks: p.weeks }))} onOpen={setPlateauFor} />
-        </section>
+        )}
 
-        <Button variant="ghost" className="self-center !text-muted" onClick={() => start()}>Start empty workout</Button>
+        {layout.length === 0 ? (
+          <Card className="rounded-tile">
+            <EmptyState title="Your home is empty" message="Add tiles for the numbers you care about. You can move and resize them any time."
+              action={<Button variant="primary" onClick={() => { setEditing(true); setAdding(true); }}>Add tiles</Button>} />
+          </Card>
+        ) : (
+          <TileGrid
+            layout={layout}
+            editing={editing}
+            render={(t) => { const C = TILE_COMPONENTS[t.kind]; return <C size={t.size} ctx={ctx} />; }}
+            onChange={saveLayout}
+            onRemove={remove}
+            onToggleSize={(k) => saveLayout(toggleTileSize(layout, k))}
+            onLongPress={() => setEditing(true)}
+          />
+        )}
+
+        {editing ? (
+          <div className="flex flex-col items-center gap-1 pt-3">
+            {hidden.length > 0 && <Button variant="secondary" onClick={() => setAdding(true)} className="w-full flex items-center justify-center gap-2"><IconPlus size={18} />Add tile ({hidden.length} hidden)</Button>}
+            {!isDefaultLayout(layout) && <Button variant="ghost" className="!text-muted flex items-center gap-1.5" onClick={() => setConfirmReset(true)}><IconReset size={16} />Reset to default layout</Button>}
+          </div>
+        ) : (
+          <button type="button" onClick={() => start()} className="mt-2 min-h-[52px] rounded-[16px] border border-border text-muted text-sm font-medium">Start empty workout</button>
+        )}
       </main>
+
+      <Sheet open={adding} title="Add tile" onClose={() => setAdding(false)} footer={<Button variant="primary" className="flex-1" onClick={() => setAdding(false)}>Done</Button>}>
+        {hidden.length === 0 ? (
+          <p className="text-sm text-muted">Every tile is already on your home screen.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {hidden.map((k) => (
+              <li key={k}>
+                <button type="button" onClick={() => { saveLayout(addTile(layout, k)); setScrollTo(k); showToast(`Added ${TILE_INFO[k].name}`); }}
+                  className="w-full min-h-[60px] flex items-center gap-3 text-left rounded-lg bg-surface-2 px-3 py-2">
+                  <span className="w-9 h-9 shrink-0 rounded-full bg-surface flex items-center justify-center text-accent">{TILE_INFO[k].icon}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold text-sm">{TILE_INFO[k].name}</span>
+                    <span className="block text-xs text-muted">{TILE_INFO[k].description}</span>
+                  </span>
+                  <IconPlus size={20} className="text-accent" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset the home screen?"
+        message="Every tile goes back to its original place and size, and hidden tiles come back."
+        onClose={() => setConfirmReset(false)}
+        actions={[{
+          label: 'Reset layout', variant: 'danger', onClick: () => {
+            const before = layout;
+            setConfirmReset(false);
+            saveLayout(DEFAULT_LAYOUT.map((t) => ({ ...t })));
+            showToast('Home layout reset', () => saveLayout(before));
+          },
+        }]}
+      />
+
+      <Sheet open={gymSheet} title="Current gym" onClose={() => setGymSheet(false)}>
+        <GymMenu gyms={gyms} currentId={settings.currentGymId} allowNone
+          onPick={(id) => { void setCurrentGym(id); setGymSheet(false); }}
+          onAdd={() => { setGymSheet(false); navigate('/settings/gyms'); }}
+          onManage={() => { setGymSheet(false); navigate('/settings/gyms'); }} />
+      </Sheet>
 
       <Sheet
         open={!!preview}
@@ -335,33 +334,3 @@ export function WorkoutHome() {
   );
 }
 
-/** The suggested workout for today, from the folder you're currently following. */
-function TodayCard({ s, nameOf, exercisesOf, onOpen, onStart }: {
-  s: DaySuggestion;
-  nameOf: (id: string) => string | undefined;
-  exercisesOf: (id: string) => string;
-  onOpen: (id: string) => void;
-  onStart: (id: string) => void;
-}) {
-  const now = Date.now();
-  const today = !s.doneToday && s.templateId;
-  // Rest day or already trained: offer the next one instead.
-  const id = today ? s.templateId! : s.next?.templateId;
-  if (!id) return null;
-  const folder = s.folder || 'Templates';
-  const eyebrow = today ? `Today · ${folder}` : s.doneToday ? `Done today · ${folder}` : `Rest day · ${folder}`;
-  const title = today ? nameOf(id) : s.doneToday ? `${nameOf(s.templateId!) ?? 'Workout'} done` : 'Rest day';
-  const sub = today ? exercisesOf(id) : `Next: ${nameOf(id)} · ${whenLabel(s.next!.inDays, now)}`;
-  return (
-    <Card className={`p-4 flex flex-col gap-3 ${today ? 'border-accent-line' : ''}`}>
-      <button type="button" className="text-left flex flex-col gap-0.5" onClick={() => onOpen(id)}>
-        <span className="text-xs font-bold text-accent uppercase tracking-wide">{eyebrow}</span>
-        <span className="text-xl font-bold leading-tight">{title}</span>
-        <span className="text-sm text-muted line-clamp-2">{sub || 'No exercises'}</span>
-      </button>
-      <Button variant={today ? 'primary' : 'secondary'} size="lg" onClick={() => onStart(id)}>
-        {today || s.doneToday ? `Start ${nameOf(id)}` : `Start ${nameOf(id)} anyway`}
-      </Button>
-    </Card>
-  );
-}

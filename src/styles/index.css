@@ -1,5 +1,16 @@
 @import './tokens.css';
 @tailwind base;
+
+/* Space Grotesk (SIL OFL 1.1, see assets/fonts/OFL-SpaceGrotesk.txt): one
+   variable latin file for weights 500 to 700, bundled so it works offline. */
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('../assets/fonts/space-grotesk-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 @tailwind components;
 @tailwind utilities;
 
@@ -75,4 +86,15 @@ input::placeholder, textarea::placeholder { color: var(--color-text-ghost); opac
   [data-story-slide] .wrap-stagger > *, [data-story-slide] .wrap-grow-y, [data-story-slide] .wrap-grow-x { animation: none !important; opacity: 1 !important; }
   .wrap-viewport, .wrap-track-settle { transition: none; }
   .wrap-slot, .wrap-land { animation: none; }
+}
+
+/* Workout tab tiles while customising: a gentle wiggle says "these move". */
+@keyframes tile-wiggle { 0%, 100% { transform: rotate(-0.5deg); } 50% { transform: rotate(0.5deg); } }
+.tile-wiggle { animation: tile-wiggle 0.32s ease-in-out infinite; }
+.tile-wiggle:nth-child(2n) { animation-delay: -0.16s; animation-duration: 0.36s; }
+.tile-editing { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+/* Tall tiles are cut short while customising, so dragging stays easy. */
+.tile-clip { max-height: 236px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 190px, transparent 236px); mask-image: linear-gradient(to bottom, #000 190px, transparent 236px); }
+@media (prefers-reduced-motion: reduce) {
+  .tile-wiggle { animation: none; }
 }

@@ -131,7 +131,7 @@ await shot('03-history');
 
 step('create a DIFFERENT template containing Bench Press and start it');
 await page.getByRole('link', { name: /Workout/ }).click();
-await page.getByRole('button', { name: '+ Template' }).click();
+await page.getByRole('button', { name: 'New template' }).click();
 await page.getByRole('textbox', { name: 'Name' }).fill('Full Body A');
 await page.getByRole('button', { name: '+ Add Exercises' }).click();
 await addExercise('Squat (Barbell)');

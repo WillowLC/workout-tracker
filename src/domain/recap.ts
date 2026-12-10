@@ -259,8 +259,8 @@ export const REGIONS: Record<Region, Muscle[]> = {
   Legs: ['quads', 'hamstrings', 'glutes', 'adductors', 'abductors', 'calves'],
   Core: ['abs', 'obliques'],
 };
-const PUSH: Muscle[] = ['chest_upper', 'chest_mid', 'chest_lower', 'front_delts', 'side_delts', 'triceps_long', 'triceps_lateral'];
-const PULL: Muscle[] = ['lats', 'upper_back', 'rear_delts', 'biceps_long', 'biceps_short', 'brachialis'];
+export const PUSH: Muscle[] = ['chest_upper', 'chest_mid', 'chest_lower', 'front_delts', 'side_delts', 'triceps_long', 'triceps_lateral'];
+export const PULL: Muscle[] = ['lats', 'upper_back', 'rear_delts', 'biceps_long', 'biceps_short', 'brachialis'];
 const UPPER: Muscle[] = [...REGIONS.Chest, ...REGIONS.Back, ...REGIONS.Shoulders, ...REGIONS.Arms];
 const LOWER: Muscle[] = REGIONS.Legs;
 

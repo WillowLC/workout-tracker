@@ -29,6 +29,7 @@ function snapshot() {
       dismissedRecaps: s.meta.dismissedRecaps,
       recentComparisons: s.meta.recentComparisons,
       tagPromptDismissed: s.meta.tagPromptDismissed,
+      homeTiles: s.meta.homeTiles,
     },
   };
 }
@@ -53,6 +54,7 @@ describe('backup round trip', () => {
     await st().dismissRecap('month:2026-11');
     await st().noteComparison('blue-whale');
     await st().setMeta({ tagPromptDismissed: true });
+    await st().setMeta({ homeTiles: [{ kind: 'gym', size: 'wide' }, { kind: 'today', size: 'wide' }] });
     st().nextInspiration();
     st().startWorkout();
     st().updateActive((w) => ({ ...w, name: 'In progress', note: 'Halfway', intensity: undefined, backfillFrom: w.startedAt }));

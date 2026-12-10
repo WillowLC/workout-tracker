@@ -34,9 +34,8 @@ await page.getByText(/Loaded \d+ demo workouts/).waitFor();
 
 step('home: no gym selector, this week, plateau alert');
 await page.getByRole('link', { name: /Workout/ }).click();
-await page.getByRole('heading', { name: 'This week' }).waitFor();
-assert(await page.getByRole('button', { name: /Current gym/ }).count() === 0, 'gym selector is not on home');
-const weekCard = page.locator('section', { has: page.getByRole('heading', { name: 'This week' }) });
+await page.getByRole('heading', { name: 'Sets this week', exact: true }).waitFor();
+const weekCard = page.locator('section', { has: page.getByRole('heading', { name: 'Sets this week', exact: true }) });
 assert(await weekCard.locator('[data-status]').count() > 3, 'weekly sets rows');
 await page.getByRole('heading', { name: 'Plateau alerts' }).waitFor();
 assert(await page.getByRole('button', { name: /Overhead Press \(Barbell\)/ }).count() === 1, 'OHP plateau on dashboard');

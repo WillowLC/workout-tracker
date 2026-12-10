@@ -206,3 +206,85 @@ export const IconNote = (p: IconProps) => (
     <path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" />
   </Icon>
 );
+
+/** Add: plus */
+export const IconPlus = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
+/** Remove from a layout: minus */
+export const IconMinus = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+/** Go / start: arrow right */
+export const IconArrowRight = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </Icon>
+);
+
+/** Back up: download */
+export const IconDownload = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />
+  </Icon>
+);
+
+/** Reorder: up and down arrows */
+export const IconReorder = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 5v14M5 8l3-3 3 3M16 19V5M13 16l3 3 3-3" />
+  </Icon>
+);
+
+/** Customise: pencil */
+export const IconEdit = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </Icon>
+);
+
+/** Make a tile wide: arrows apart */
+export const IconExpand = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 12h6M3.5 12l2.5-2.5M3.5 12l2.5 2.5M20.5 12h-6M20.5 12L18 9.5M20.5 12L18 14.5" />
+  </Icon>
+);
+
+/** Make a tile small: arrows together */
+export const IconShrink = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 12h6M9.5 12L7 9.5M9.5 12L7 14.5M20.5 12h-6M14.5 12l2.5-2.5M14.5 12l2.5 2.5" />
+  </Icon>
+);
+
+/** Tiles: a 2x2 grid */
+export const IconTiles = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="4" y="4" width="7" height="7" rx="2" />
+    <rect x="13" y="4" width="7" height="7" rx="2" />
+    <rect x="4" y="13" width="16" height="7" rx="2" />
+  </Icon>
+);
+
+/** Reset: arrow turning back */
+export const IconReset = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
+    <path d="M4.5 4.5v3.5H8" />
+  </Icon>
+);
+
+/** Place / gym: map pin */
+export const IconLocation = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" />
+    <circle cx="12" cy="10" r="2.3" />
+  </Icon>
+);

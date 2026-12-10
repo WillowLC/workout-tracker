@@ -33,7 +33,7 @@ Weights are always stored in kg and converted for display. Times are millisecond
 | **Day note** | from, to (local dates), text, category (sick, injured, travel, holiday, work, rest, other) | Explains missed days on the calendar |
 | **Personal record** | exercise, workout, set, kind (best set, e1RM, session volume), value, previous value and set | Derived from workouts and rebuilt whenever history changes |
 | **Settings** | unit, bar weight, weight step per equipment, weekly set target (global and per muscle), count warm-ups, show RPE, progression hints, celebrations, current gym | |
-| **App state** | quote shuffle bag, plateau snoozes, dismissed recap cards, recent volume comparisons, dismissed prompts, last backup time | |
+| **App state** | quote shuffle bag, plateau snoozes, dismissed recap cards, recent volume comparisons, dismissed prompts, last backup time, **home tile layout** | |
 
 **Muscles (24):** upper / mid / lower chest; front, side and rear delts; lats, upper back, traps, lower back; biceps long head, short head, brachialis; triceps long and lateral head; forearms; abs, obliques; quads, hamstrings, glutes, adductors, abductors, calves.
 
@@ -56,6 +56,10 @@ Weights are always stored in kg and converted for display. Times are millisecond
 - **Plateau tag** on lifts with no new best for 6+ weeks.
 - **Finishing:** unchecked sets with values can be completed or dropped; the summary shows duration, volume, sets, a volume comparison ("about 19 grand pianos"), a quote or fun fact, **How hard was it? (1–10)**, and the PRs as old → new. Update the template or save a new one.
 - **Forgotten workouts:** a workout untouched for 3 hours offers to finish at the last set, to **log the missed sets first** (each counts as 2 minutes after the one before, and the workout ends a minute after the last), or to discard it.
+
+### The Workout tab (home)
+- A grid of **tiles** you arrange yourself: Today (the suggested workout with a Start button, or Resume during a workout), this week, week streak, recap ready, PRs this month, sets per muscle this week, most rested muscles, current gym, today's main lift (12-month e1RM), last workout, weekly volume (8 weeks), intensity this month, push : pull, next workout, time this week, the last 3 weeks with day notes, plateau alerts, your usual start time, backup, all-time volume, a quote or fact of the day, and the templates by folder.
+- **Customise** (the pencil, or press and hold any tile): drag tiles anywhere (hold then drag on touch; mouse; or keyboard), remove them (with Undo), switch most between half and full width, add hidden ones back from **Add tile**, or **Reset to default layout**. Tiles with nothing to show (no recap due, no plateaus) stay out of the way until they do. The layout is saved on the device and in backups.
 
 ### Planning
 - Templates in **folders**, each folder scheduled by weekday or as a **repeating cycle** (Push, Pull, Legs, Rest). The home screen suggests today's workout from the folder you last trained from; a missed workout waits instead of being skipped.

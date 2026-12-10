@@ -16,6 +16,7 @@ import { lbToKg } from '../domain/units';
 import { RECENT_COMPARISONS_KEPT } from '../domain/volumeComparison';
 import { renameFolderInfo } from '../domain/templates';
 import { drawInspiration } from '../domain/inspiration';
+import { sanitizeLayout, type HomeTile } from '../domain/homeLayout';
 
 export interface AppMeta {
   lastBackupAt?: number;
@@ -33,6 +34,8 @@ export interface AppMeta {
   recentComparisons?: string[];
   /** The one-time "Tag your custom exercises" prompt was dismissed. */
   tagPromptDismissed?: boolean;
+  /** Workout tab tiles in order; undefined = the default layout. */
+  homeTiles?: HomeTile[];
 }
 
 interface AppState {
@@ -124,7 +127,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   init: async () => {
     const data = await repo.loadAll();
-    const [lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, folders, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, dayNotes] = await Promise.all([
+    const [lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, folders, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, dayNotes, homeTiles] = await Promise.all([
       repo.getMeta<number>('lastBackupAt'),
       repo.getMeta<number>('backupSnoozedUntil'),
       repo.getMeta<boolean | null>('persistGranted'),
@@ -137,6 +140,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       repo.getMeta<string[]>('recentComparisons'),
       repo.getMeta<boolean>('tagPromptDismissed'),
       repo.getMeta<DayNote[]>('dayNotes'),
+      repo.getMeta<unknown>('homeTiles'),
     ]);
     const active = data.workouts.find((w) => w.finishedAt === undefined) ?? null;
     set({
@@ -150,7 +154,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       active,
       gyms: data.gyms,
       personalRecords: data.personalRecords,
-      meta: { lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed },
+      meta: { lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles: sanitizeLayout(homeTiles) },
     });
     // The PR rules changed since the table was built: replay history once.
     if (((await repo.getMeta<number>('prHistoryVersion')) ?? 1) < PR_HISTORY_VERSION) {
@@ -376,8 +380,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const notes = mergeById(s.dayNotes, b.dayNotes ?? []);
     if (notes.added) await repo.setMeta('dayNotes', notes.items);
     if (b.appState) {
-      const { plateauSnoozes, dismissedRecaps, tagPromptDismissed } = mergeAppState(s.meta, b.appState);
-      await saveAppState({ plateauSnoozes, dismissedRecaps, ...(tagPromptDismissed ? { tagPromptDismissed } : {}) });
+      const { plateauSnoozes, dismissedRecaps, tagPromptDismissed, homeTiles } = mergeAppState(s.meta, b.appState);
+      await saveAppState({ plateauSnoozes, dismissedRecaps, ...(tagPromptDismissed ? { tagPromptDismissed } : {}), ...(homeTiles ? { homeTiles } : {}) });
     }
     await repo.bulkAddMissing({
       exercises: ex.items.slice(s.exercises.length),

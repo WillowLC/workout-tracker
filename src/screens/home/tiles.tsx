@@ -596,7 +596,7 @@ export function CalendarTile({ ctx }: TileProps) {
               : noted ? 'bg-note-soft border-b-2 border-note'
               : d.future ? 'border-[1.5px] border-dashed border-border-strong'
               : 'bg-surface-2';
-            return <span key={d.date} className={`h-3.5 rounded-[4px] box-border ${cls} ${iso === todayIso ? 'ring-[1.5px] ring-accent ring-offset-[1.5px] ring-offset-surface' : ''}`} />;
+            return <span key={d.date} className={`aspect-square rounded-[4px] box-border ${cls} ${iso === todayIso ? 'ring-[1.5px] ring-accent ring-offset-[1.5px] ring-offset-surface' : ''}`} />;
           })}
         </span>
       </span>

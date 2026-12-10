@@ -1,7 +1,8 @@
 /* Design tokens — the ONLY place colours, radii, spacing and fonts are defined.
    Tailwind maps its colour/radius/font names to these variables
-   (tailwind.config.js). Visual language from Claude Design "Jim Mockups" 1c/1d:
-   graphite cards, grey completed rows, orange for BEST / PR / timer / Add / ticks. */
+   (tailwind.config.js). Visual language from Claude Design "Jim Mockups" 1c/1d and
+   the Workout tab redesign: warm graphite cards, grey completed rows, orange for
+   BEST / PR / timer / Add / ticks. */
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   /* Big numbers and titles on the Workout tab tiles (bundled, see index.css). */
@@ -26,9 +27,11 @@
   --color-accent-soft: rgba(194, 84, 10, 0.12);   /* selected chip */
   --color-accent-line: rgba(194, 84, 10, 0.5);    /* selected chip border, next-set ring */
   --color-accent-tint: rgba(194, 84, 10, 0.06);   /* selected list row */
+  --color-accent-fill: #fbebdf;                   /* solid tint: selected chips, Records tile, PR toast */
   --color-success: #1f8a4c;
   --color-danger: #d42f2f;
   --color-warning: #b7791f;
+  --color-warning-soft: #faefd9;                  /* backup banner, plateau chip */
   --color-pr: #c2540a;
   --color-note: #2f6fb8;                          /* calendar day notes */
   --color-note-soft: rgba(47, 111, 184, 0.16);    /* noted / selected calendar days */
@@ -53,6 +56,11 @@
   --color-hint-up: #1f8a4c;
   --color-hint-hold: #5f6166;
   --color-hint-down: #b7791f;
+  --color-hint-up-soft: #e3f3e9;
+  --color-hint-down-soft: #faefd9;
+  --color-selected: #e3e2df;                      /* selected segment (History views) */
+  --color-under: #eeaa78;                         /* weekly sets under target */
+  --color-band: #d4d3cf;                          /* weekly target band behind the bars */
 
   --radius: 8px;       /* inputs, buttons, set rows */
   --radius-md: 10px;   /* big outline buttons, thumbnails */
@@ -65,27 +73,29 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #141517;
-    --color-surface: #1d1e21;
-    --color-surface-2: #26282b;
-    --color-section: #1b1c1f;
-    --color-row-done: #2c2e32;
-    --color-border: #2a2c30;
-    --color-border-control: #34363a;
-    --color-border-strong: #45474c;
-    --color-divider: #222427;
-    --color-text: #f3f2f0;
-    --color-text-secondary: #c9c9cc;
-    --color-text-muted: #9b9ca1;
-    --color-text-ghost: #6e7076;
+    --color-bg: #121110;
+    --color-surface: #1c1b19;
+    --color-surface-2: #252321;
+    --color-section: #1a1917;
+    --color-row-done: #2a2825;
+    --color-border: #2e2c29;
+    --color-border-control: #3a3733;
+    --color-border-strong: #4a4640;
+    --color-divider: #262421;
+    --color-text: #f3f0ea;
+    --color-text-secondary: #c9c3b8;
+    --color-text-muted: #a8a299;
+    --color-text-ghost: #8a847a;
     --color-accent: #ff8a3d;
-    --color-accent-contrast: #141517;
+    --color-accent-contrast: #1a0e05;
     --color-accent-soft: rgba(255, 138, 61, 0.16);
     --color-accent-line: rgba(255, 138, 61, 0.7);
     --color-accent-tint: rgba(255, 138, 61, 0.08);
+    --color-accent-fill: #2a1a0e;
     --color-success: #4cc27a;
     --color-danger: #ff6b6b;
-    --color-warning: #f2b84b;
+    --color-warning: #e8a94a;
+    --color-warning-soft: #2e2410;
     --color-pr: #ff8a3d;
     --color-note: #6aa7e8;
     --color-note-soft: rgba(106, 167, 232, 0.22);
@@ -99,15 +109,20 @@
     --color-superset-3: #5cc9a0;
     --color-superset-4: #e0c35c;
 
-    --heat-0: #2c2e32;
+    --heat-0: #34312d;
     --heat-1: #5a3a24;
     --heat-2: #9a5526;
     --heat-3: #e0701f;
     --heat-4: #ffae70;
-    --color-body-outline: #45474c;
-    --color-hint-up: #4cc27a;
-    --color-hint-hold: #9b9ca1;
-    --color-hint-down: #f2b84b;
+    --color-body-outline: #4a4640;
+    --color-hint-up: #6fcf97;
+    --color-hint-up-soft: #1f2a20;
+    --color-hint-hold: #c9c3b8;
+    --color-hint-down: #e8a94a;
+    --color-hint-down-soft: #2e2410;
+    --color-selected: #3a3733;
+    --color-under: #8a4a1e;
+    --color-band: #3e3a35;
   }
 }
 

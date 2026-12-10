@@ -69,7 +69,7 @@ Weights are always stored in kg and converted for display. Times are millisecond
 - **Calendar** with drag-to-note day ranges (sick, travelling…).
 - **Records**: every PR ever, filterable.
 - **Exercise pages:** 12-month e1RM trend, About (photos, how-to, form cues, common mistakes), history, records with rep maxes (optionally per gym), charts.
-- **Muscles:** body map by volume (sets vs your weekly target) or recency, for this week, **since your last rest day**, the last 4 weeks, this month or any month; weekly sets per muscle with targets and 12-week / 12-month trends.
+- **Muscles:** body map by volume (sets vs your weekly target) or recency, for this week, **since your last rest day**, the last 4 weeks or any month; the most trained and furthest behind muscle; weekly sets per muscle with targets and 12-week / 12-month trends.
 
 ### Recaps (monthly and yearly)
 Absolute totals and fair rates (per session, week, month, set, minute), each compared with the previous period and ranked against every other month or year, with auto-picked highlights. Then strength (e1RM per lift vs last period, or first set vs best ever for new lifts), records, consistency (weeks trained, streaks, gaps), balance (body-part split, push : pull, upper : lower, muscles under or over target), effort (rep ranges, set types, RPE), **intensity** (average, easy/moderate/hard split, hardest and easiest sessions, by weekday, by week or month, last 12 months, and what hard sessions had in common), habits (favourite day and time, top gym, toughest day), a playful **lifter type** (14 kinds), 12-month trends and a shareable summary. Shared as one card or a tall poster image.

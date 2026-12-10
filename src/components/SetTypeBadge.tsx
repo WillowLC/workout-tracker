@@ -1,10 +1,10 @@
 import type { SetType } from '../domain/types';
 
 const TONE: Record<SetType, string> = {
-  normal: 'text-text font-semibold text-[15px]',
-  warmup: 'text-warmup font-bold text-sm',
-  drop: 'text-drop font-bold text-sm',
-  failure: 'text-failure font-bold text-sm',
+  normal: 'text-text font-semibold',
+  warmup: 'text-warmup font-bold',
+  drop: 'text-drop font-bold',
+  failure: 'text-failure font-bold',
 };
 
 const NAMES: Record<SetType, string> = { normal: 'Set', warmup: 'Warm-up set', drop: 'Drop set', failure: 'Failure set' };
@@ -16,7 +16,7 @@ export function SetTypeBadge({ type, label, onClick }: { type: SetType; label: s
       type="button"
       onClick={onClick}
       aria-label={`${NAMES[type]} ${label}. Change set type`}
-      className={`w-full h-10 flex items-center justify-center tabular ${TONE[type]}`}
+      className={`w-full h-10 flex items-center justify-center font-display text-[15px] tabular ${TONE[type]}`}
     >
       {label}
     </button>

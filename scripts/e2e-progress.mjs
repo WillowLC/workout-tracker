@@ -43,7 +43,7 @@ await shot('1-home');
 
 step('start a workout: progression hints + plateau tag');
 await page.getByRole('button', { name: 'Start empty workout' }).click();
-await page.getByRole('button', { name: '+ Add Exercises' }).click();
+await page.getByRole('button', { name: 'Add Exercises' }).click();
 for (const n of ['Bench Press (Barbell)', 'Lateral Raise (Dumbbell)', 'Overhead Press (Barbell)', 'Leg Press']) await addExercise(n);
 await page.getByRole('button', { name: /^Add \(4\)/ }).click();
 const bench = page.getByRole('article', { name: 'Bench Press (Barbell)' });
@@ -79,7 +79,7 @@ await page.getByRole('dialog', { name: 'Gym for this workout' }).getByRole('butt
 
 step('cable exercises always show the cable height box, saved per gym');
 assert(await bench.getByRole('textbox', { name: /cable height/ }).count() === 0, 'no cable height box for a barbell lift');
-await page.getByRole('button', { name: '+ Add Exercises' }).click();
+await page.getByRole('button', { name: 'Add Exercises' }).click();
 await addExercise('Archer Pull (Cable)');
 await page.getByRole('button', { name: /^Add \(1\)/ }).click();
 const archer = page.getByRole('article', { name: 'Archer Pull (Cable)' });
@@ -118,7 +118,7 @@ await page.getByRole('button', { name: 'Done' }).click();
 
 step('History → Records has the new PR');
 await page.getByRole('link', { name: /History/ }).click();
-await page.getByText(/Lifetime:/).waitFor();
+await page.getByText(/lifted all time/).waitFor();
 await page.getByRole('button', { name: /Records/ }).click();
 await page.getByText(/PRs this year/).waitFor();
 const firstTrophy = page.locator('li button').first();
@@ -141,7 +141,7 @@ await page.getByRole('tab', { name: 'Recency' }).click();
 await shot('7b-muscles-recency');
 
 step('Muscles: weekly sets across the last 12 months');
-await page.getByText('Weekly sets, last 12 months').waitFor();
+await page.getByRole('region', { name: 'Weekly sets, last 12 months' }).waitFor();
 assert(await page.getByRole('img', { name: /average weekly sets by month/ }).count() >= 3, 'muscle month trends');
 
 step('History → Recaps: a month and a year open');
@@ -262,7 +262,7 @@ step('calendar: drag across days to add a note (mouse, then hold-and-drag on tou
 step('a workout left open overnight offers to finish at the last set');
 await page.goto(BASE);
 await page.getByRole('button', { name: 'Start empty workout' }).click();
-await page.getByRole('button', { name: '+ Add Exercises' }).click();
+await page.getByRole('button', { name: 'Add Exercises' }).click();
 await addExercise('Lat Pulldown Bicep Curl - Close Grip (Cable)');
 await page.getByRole('button', { name: /^Add \(1\)/ }).click();
 await page.getByRole('article', { name: 'Lat Pulldown Bicep Curl - Close Grip (Cable)' }).waitFor();

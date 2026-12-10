@@ -1,7 +1,7 @@
 // App-shell visual pieces: tab bar, resume bar, toast, banners.
 import { NavLink } from 'react-router-dom';
 import { Banner, Button } from './ui';
-import { IconChevronUp, IconClose, IconExercises, IconHistory, IconSettings, IconWorkout } from './icons';
+import { IconAlert, IconChevronUp, IconClose, IconExercises, IconHistory, IconSettings, IconWorkout } from './icons';
 
 const TABS = [
   { to: '/', label: 'Workout', icon: <IconWorkout /> },
@@ -12,14 +12,14 @@ const TABS = [
 
 export function TabBar() {
   return (
-    <nav aria-label="Main" className="fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border pb-safe">
+    <nav aria-label="Main" className="fixed bottom-0 inset-x-0 z-30 bg-bg border-t border-border pb-safe">
       <ul className="flex max-w-2xl mx-auto">
         {TABS.map((t) => (
           <li key={t.to} className="flex-1">
             <NavLink
               to={t.to}
               end={t.to === '/'}
-              className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-xs ${isActive ? 'text-accent font-semibold' : 'text-muted'}`}
+              className={({ isActive }) => `flex flex-col items-center justify-center gap-1 min-h-[56px] text-[10px] uppercase tracking-[.1em] ${isActive ? 'text-accent font-bold' : 'text-muted font-semibold'}`}
             >
               {t.icon}
               {t.label}
@@ -79,11 +79,28 @@ export function InstallHint({ ios, onDismiss }: { ios: boolean; onDismiss: () =>
   );
 }
 
-export function BackupBanner({ onBackup, onDismiss }: { onBackup: () => void; onDismiss: () => void }) {
+/** Amber reminder on History. Dismissing it waits `snoozeDays` before reminding again. */
+export function BackupBanner({ onBackup, onDismiss, daysSinceBackup, snoozeDays }: {
+  onBackup: () => void;
+  onDismiss: () => void;
+  /** Undefined: never backed up. */
+  daysSinceBackup?: number;
+  snoozeDays: number;
+}) {
   return (
-    <Banner tone="warning" onDismiss={onDismiss} action={<Button size="sm" variant="primary" onClick={onBackup}>Export</Button>}>
-      <p className="font-semibold">Back up your data</p>
-      <p className="text-muted">Your workouts are stored only on this device.</p>
-    </Banner>
+    <div role="status" className="mx-4 mt-1 mb-3 min-h-16 rounded-[18px] bg-warning-soft py-1.5 pr-1 pl-3.5 flex items-center gap-2.5">
+      <IconAlert size={20} className="text-warning" />
+      <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+        <span className="text-[13px] font-semibold leading-[17px]">Back up your data</span>
+        <span className="text-xs leading-4 text-secondary">
+          {daysSinceBackup === undefined ? 'Your workouts are stored only on this device' : `Last backup ${daysSinceBackup} day${daysSinceBackup === 1 ? '' : 's'} ago`}
+        </span>
+      </span>
+      <button type="button" onClick={onBackup} className="flex-none h-11 px-3.5 rounded-[14px] bg-warning text-accent-contrast text-[13px] font-bold">Back up</button>
+      <button type="button" onClick={onDismiss} aria-label={`Dismiss. Reminds you again in ${snoozeDays} days without a backup`} title="Dismiss"
+        className="flex-none w-11 h-11 flex items-center justify-center text-secondary">
+        <IconClose size={18} />
+      </button>
+    </div>
   );
 }

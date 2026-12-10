@@ -35,6 +35,7 @@ import { backfillTime } from '../../domain/duration';
 import { ReorderList } from '../../components/ReorderList';
 import { Button, EmptyState, MenuList, Sheet, inputClass } from '../../components/ui';
 import { useWorkoutContext } from './useExerciseContext';
+import { IconPlus } from '../../components/icons';
 
 type PickerMode = { kind: 'add' } | { kind: 'replace'; weId: string } | { kind: 'superset'; weId: string };
 
@@ -80,6 +81,10 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const [stepFor, setStepFor] = useState<{ exerciseId: string; value?: number } | null>(null);
 
   const sorted = useMemo(() => sortedExercises(w), [w]);
+  const progress = useMemo(() => {
+    const all = w.exercises.flatMap((we) => we.sets);
+    return { done: all.filter((s) => s.completed).length, total: all.length };
+  }, [w.exercises]);
   const groups = useMemo(() => supersetInfo(w.exercises), [w.exercises]);
   const selectable = useMemo(() => exercises.filter((e) => !e.archived), [exercises]);
 
@@ -221,6 +226,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
               onChange={(patch) => onChange((cur) => updateSet(cur, we.id, s.id, patch))}
               onToggleComplete={() => toggleComplete(we.id, s.id)}
               onDelete={() => withUndo('Set deleted', (cur) => removeSet(cur, we.id, s.id))}
+              narrow={!!g}
             />
           );
         })}
@@ -253,10 +259,21 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1 px-1.5 pb-1">
-        <input aria-label="Workout name" className="w-full bg-transparent rounded text-2xl font-bold tracking-[-.015em] focus:outline-none focus-visible:shadow-[0_0_0_1.5px_var(--color-text)]" value={w.name} onChange={(e) => onChange((cur) => ({ ...cur, name: e.target.value }))} />
-        <textarea aria-label="Workout note" placeholder="Add a note…" rows={1} className="w-full bg-transparent rounded resize-none text-sm text-secondary focus:outline-none focus-visible:shadow-[0_0_0_1.5px_var(--color-text)]" value={w.note ?? ''} onChange={(e) => onChange((cur) => ({ ...cur, note: e.target.value || undefined }))} />
-      </div>
+      <section aria-label="Workout" className="flex flex-col gap-2.5 px-1 pt-1 pb-2">
+        <input aria-label="Workout name" className="w-full h-10 bg-transparent rounded font-display text-[34px] font-bold tracking-[-.04em] focus:outline-none focus-visible:shadow-[0_0_0_1.5px_var(--color-text)]" value={w.name} onChange={(e) => onChange((cur) => ({ ...cur, name: e.target.value }))} />
+        {mode === 'active' && progress.total > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span role="img" aria-label={`${progress.done} of ${progress.total} sets done`} className="block h-1.5 rounded-[3px] bg-row-done overflow-hidden">
+              <span className="block h-full rounded-[3px] bg-accent transition-[width] duration-300" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+            </span>
+            <span aria-hidden className="flex justify-between text-xs text-muted tabular">
+              <span><b className="font-semibold text-text">{progress.done}</b> of {progress.total} sets</span>
+              {prs.size > 0 && <span className="font-semibold text-accent">{prs.size} PR{prs.size > 1 ? 's' : ''}</span>}
+            </span>
+          </div>
+        )}
+        <textarea aria-label="Workout note" placeholder="Add a note…" rows={1} className="w-full bg-transparent rounded resize-none text-[13px] text-secondary focus:outline-none focus-visible:shadow-[0_0_0_1.5px_var(--color-text)]" value={w.note ?? ''} onChange={(e) => onChange((cur) => ({ ...cur, note: e.target.value || undefined }))} />
+      </section>
 
       {sorted.length === 0 && <EmptyState title="No exercises yet" message="Add exercises from the library to start logging sets." />}
 
@@ -272,8 +289,9 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
         return renderCard(block[0].id);
       })}
 
-      <button type="button" onClick={() => setPicker({ kind: 'add' })} className="mt-1 h-12 rounded-md border-[1.5px] border-accent text-accent text-base font-semibold">
-        + Add Exercises
+      <button type="button" onClick={() => setPicker({ kind: 'add' })} className="mt-1 h-[52px] rounded-[16px] border-[1.5px] border-border-strong text-[15px] font-semibold flex items-center justify-center gap-2">
+        <IconPlus size={18} />
+        Add Exercises
       </button>
 
       {/* Set-type menu */}

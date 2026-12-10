@@ -7,7 +7,7 @@ type Base = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | '
 };
 
 const FIELD_BASE =
-  'num-input w-full h-9 text-center rounded tabular font-semibold text-[17px] caret-accent focus:outline-none focus-visible:outline-none focus:shadow-[0_0_0_1.5px_var(--color-text)] disabled:opacity-100';
+  'num-input w-full h-10 text-center rounded-[10px] tabular font-semibold text-base caret-accent focus:outline-none focus-visible:outline-none focus:shadow-[inset_0_0_0_1.5px_var(--color-accent)] focus:bg-accent-fill disabled:opacity-100';
 const toneClass = (tone: Base['tone']) => (tone === 'plain' ? 'bg-transparent' : 'bg-surface-2');
 
 /**

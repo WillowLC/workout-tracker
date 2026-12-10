@@ -39,7 +39,7 @@ await page.getByRole('button', { name: /^Bench Press \(Barbell\)/ }).first().wai
 step('start empty workout, add Bench Press + Pull Up (Assisted)');
 await page.getByRole('link', { name: /Workout/ }).click();
 await page.getByRole('button', { name: 'Start empty workout' }).click();
-await page.getByRole('button', { name: '+ Add Exercises' }).click();
+await page.getByRole('button', { name: 'Add Exercises' }).click();
 await addExercise('Bench Press (Barbell)');
 await addExercise('Pull Up (Assisted)');
 await page.getByRole('button', { name: /^Add \(2\)/ }).click();
@@ -92,7 +92,7 @@ step('complete sets; superset moves to the next exercise; no rest timer');
 await bench.getByRole('button', { name: 'Complete set w' }).click();
 await bench.getByRole('button', { name: 'Complete set 1' }).click();
 await page.waitForFunction(() => {
-  const row = document.querySelector('article[aria-label="Pull Up (Assisted)"] [data-set-row] > div');
+  const row = document.querySelector('article[aria-label="Pull Up (Assisted)"] [data-set-row] > span');
   return row && getComputedStyle(row).boxShadow.includes('inset');
 }, null, { timeout: 5000 });
 await pull.getByRole('button', { name: 'Complete set 1' }).click();
@@ -133,7 +133,7 @@ step('create a DIFFERENT template containing Bench Press and start it');
 await page.getByRole('link', { name: /Workout/ }).click();
 await page.getByRole('button', { name: 'New template' }).click();
 await page.getByRole('textbox', { name: 'Name' }).fill('Full Body A');
-await page.getByRole('button', { name: '+ Add Exercises' }).click();
+await page.getByRole('button', { name: 'Add Exercises' }).click();
 await addExercise('Squat (Barbell)');
 await addExercise('Bench Press (Barbell)');
 await page.getByRole('button', { name: /^Add \(2\)/ }).click();

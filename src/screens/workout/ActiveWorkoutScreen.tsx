@@ -90,22 +90,22 @@ export function ActiveWorkoutScreen() {
   return (
     <div className="min-h-full bg-bg pb-40">
       <header className="sticky top-0 z-20 bg-bg pt-safe">
-        <div className="flex items-center gap-2 px-3 h-[52px] max-w-2xl mx-auto">
-          <button type="button" aria-label="Minimise workout" onClick={() => navigate('/')} className="w-11 h-11 flex items-center justify-center text-muted"><IconChevronDown size={22} /></button>
-          <div className="flex-1 flex flex-col items-center min-w-0">
+        <div className="grid grid-cols-[88px_minmax(0,1fr)_88px] items-center px-4 pt-1 pb-2 min-h-[56px] max-w-2xl mx-auto">
+          <button type="button" aria-label="Minimise workout" onClick={() => navigate('/')} className="w-11 h-11 rounded-full bg-surface flex items-center justify-center"><IconChevronDown size={20} /></button>
+          <div className="flex flex-col items-center gap-0.5 min-w-0">
             {catchingUp ? (
-              <p className="tabular text-[17px] font-semibold text-accent leading-tight" aria-label="Workout length when finished">{formatClock((backfillFinishAt(active, now) - active.startedAt) / 1000)}</p>
+              <p className="font-display tabular text-[26px] font-bold leading-none tracking-[-.02em] text-accent" aria-label="Workout length when finished">{formatClock((backfillFinishAt(active, now) - active.startedAt) / 1000)}</p>
             ) : (
-              <p className="tabular text-[17px] font-semibold text-accent leading-tight" aria-label="Elapsed time">{formatClock((now - active.startedAt) / 1000)}</p>
+              <p className="font-display tabular text-[26px] font-bold leading-none tracking-[-.02em] text-accent" aria-label="Elapsed time">{formatClock((now - active.startedAt) / 1000)}</p>
             )}
-            <button type="button" onClick={() => setGymSheet('pick')} className="text-[11px] text-muted inline-flex items-center gap-0.5 max-w-full" aria-label={`Gym for this workout: ${gymName ?? 'none'}. Change`}>
-              <IconPin size={11} /><span className="truncate">{gymName ?? 'No gym'}</span>
+            <button type="button" onClick={() => setGymSheet('pick')} className="h-[22px] text-xs text-muted inline-flex items-center gap-1 max-w-full" aria-label={`Gym for this workout: ${gymName ?? 'none'}. Change`}>
+              <IconPin size={13} /><span className="truncate">{gymName ?? 'No gym'}</span>
             </button>
           </div>
-          <button type="button" onClick={onFinish} className="h-[34px] px-4 rounded bg-accent text-accent-contrast text-[15px] font-semibold">Finish</button>
+          <button type="button" onClick={onFinish} className="justify-self-end h-11 px-[18px] rounded-[12px] bg-accent text-accent-contrast text-[15px] font-bold">Finish</button>
         </div>
       </header>
-      <main className="px-3 pt-3 max-w-2xl mx-auto">
+      <main className="px-4 pt-1 max-w-2xl mx-auto">
         {catchingUp && (
           <section aria-label="Catching up" className="mb-3 rounded-lg border border-accent-line bg-accent-tint p-3 flex flex-col gap-2">
             <p className="text-sm">
@@ -120,7 +120,7 @@ export function ActiveWorkoutScreen() {
           </section>
         )}
         <WorkoutEditor workout={active} onChange={updateActive} mode="active" template={template} />
-        <button type="button" className="w-full h-11 mt-3 text-[15px] font-medium text-danger" onClick={() => setDialog('cancel')}>Cancel Workout</button>
+        <button type="button" className="w-full h-11 mt-3 text-sm font-medium text-danger" onClick={() => setDialog('cancel')}>Cancel Workout</button>
       </main>
 
       <Sheet open={gymSheet === 'pick'} title="Gym for this workout" onClose={() => setGymSheet(null)}>

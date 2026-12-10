@@ -288,3 +288,12 @@ export const IconLocation = (p: IconProps) => (
     <circle cx="12" cy="10" r="2.3" />
   </Icon>
 );
+
+/** More: three dots (exercise options). Filled, not stroked. */
+export const IconMore = ({ size = 24, className }: IconProps) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden className={`inline-block shrink-0 ${className ?? ''}`}>
+    <circle cx="5.5" cy="12" r="1.7" />
+    <circle cx="12" cy="12" r="1.7" />
+    <circle cx="18.5" cy="12" r="1.7" />
+  </svg>
+);

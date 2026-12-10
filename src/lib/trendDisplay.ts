@@ -45,10 +45,10 @@ export function muscleTrendViews(
   settings: Pick<Settings, 'countWarmupsInStats' | 'weeklySetTarget' | 'muscleTargets'>,
   end: number,
   limit?: number,
-): (MuscleTrendView & { muscle: string })[] {
+): (MuscleTrendView & { muscle: string; avgSets: number })[] {
   const rows = monthlyMuscleTrends(workouts, exMap, settings.countWarmupsInStats, settings, end)
     .filter((m) => m.avg > 0)
     .sort((a, b) => b.avg - a.avg)
-    .map((m) => ({ muscle: m.muscle, name: MUSCLE_LABELS[m.muscle], values: m.points.map((p) => p.value), target: m.target, avg: `${one(m.avg)} sets/wk` }));
+    .map((m) => ({ muscle: m.muscle, name: MUSCLE_LABELS[m.muscle], values: m.points.map((p) => p.value), target: m.target, avg: `${one(m.avg)} sets/wk`, avgSets: m.avg }));
   return limit ? rows.slice(0, limit) : rows;
 }

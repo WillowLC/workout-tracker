@@ -16,10 +16,10 @@ await page.goto(BASE);
 await page.evaluate(() => navigator.serviceWorker.ready);
 await page.reload(); // now controlled by the SW
 await page.getByRole('button', { name: 'Start empty workout' }).click();
-await page.getByRole('button', { name: '+ Add Exercises' }).click();
+await page.getByRole('button', { name: 'Add Exercises' }).click();
 await page.getByRole('searchbox').fill('Squat (Barbell)');
 await page.getByRole('button', { name: /^Squat \(Barbell\)/ }).first().click();
-await page.getByRole('button', { name: /^Add/ }).click();
+await page.getByRole('button', { name: /^Add \(/ }).click();
 await page.getByRole('textbox', { name: 'Set 1 KG' }).fill('100');
 await page.getByRole('textbox', { name: 'Set 1 REPS' }).fill('5');
 await page.getByRole('button', { name: 'Complete set 1' }).click();

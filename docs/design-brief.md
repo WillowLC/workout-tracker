@@ -118,18 +118,20 @@ A customisable **tile grid** (two columns, 10 px gaps, 22 px tile corners, big n
 - Buttons: "Update template 'Push Day'" (only if the workout came from a template and its structure changed), "Save as new template", and **Done** (primary, large).
 
 ### 4.4 History
-- **Tabs:** Workouts | Muscles.
+- Large display title "History". **Backup reminder** banner when due ("Last backup 32 days ago", **Back up**; closing it hides it for 30 days).
+- **Tabs:** Workouts | Muscles, as two separate buttons.
 - **Workouts tab:**
-  - Two buttons: **Recaps** (bulb icon) and **Records** (trophy icon).
-  - **Lifetime line:** all-time volume and what it weighs as much as ("1.2 million kg, about as heavy as 3 Space Stations").
+  - Two tiles: **Recaps** (filled orange, bulb) and **Records** (orange outline, trophy).
+  - **Lifetime line:** "**1.2M kg** lifted all time · about as heavy as 3 Space Stations".
   - **Last 3 weeks** card: a 3 × 7 grid of days (Mon–Sun header), workout days filled, rest days empty, future days dashed, days with a calendar note tinted blue and underlined; "9 workouts" and a chevron to the full calendar.
-  - Workouts grouped under month headings ("NOVEMBER 2026"), each a **HistoryCard** (§5).
-  - Empty state: "No workouts yet" with **Start a workout**. Backup reminder banner at the top when due.
+  - Workouts grouped under large month headings ("November 2026", with "13 workouts · 142.6k kg"), each a **HistoryCard** (§5): a date block (TUE / 8), name, start time and gym, chips for duration, volume, intensity and PRs, then each exercise with its set count, a PR pill and the best set.
+  - Empty state: "No workouts yet" with **Start a workout**.
 - **Muscles tab** (MusclesView):
-  - **Period chips:** This week · **Since last break** · Last 4 weeks · This month · Pick a month…. With *Since last break* a line underneath explains the span: "5 workouts over 4 days in a row, Fri 4 Dec – Mon 7 Dec. No rest day since."
-  - **Volume | Recency** segmented control, the **MuscleMap** (front and back), its legend, and a caption. Tap a muscle for a sheet: sets, primary/secondary split, last trained, and the exercises that hit it.
-  - **Weekly sets** card with ‹ › week navigation ("This week", "Last week", "Week of 9 Nov") and the WeeklySets list; tapping a muscle opens its trend (12 weeks or 12 months).
-  - **Weekly sets, last 12 months**: one small bar row per muscle against its target band, busiest first, "Show all".
+  - **Period** (a 2 × 2 grid): This week · **Since last break** · Last 4 weeks · **Month · Dec** (opens a month list). With *Since last break* a line underneath explains the span: "5 workouts over 4 days in a row, Fri 4 Dec – Mon 7 Dec. No rest day since."
+  - **Shade by** Volume | Recency, the **MuscleMap** (front and back), its legend, and a caption. Tap a muscle for a sheet: sets, primary/secondary split, last trained, and the exercises that hit it.
+  - Two tiles for the same period: **Most trained** ("Lats", "12 sets · in range") and **Furthest behind** ("Chest", "0 of 10 sets · 4 days ago"; ties go to the muscle you usually train most). Tapping one opens its sheet.
+  - **Weekly sets** card with round ‹ › week buttons ("This week", "7 – 13 Dec · target 10–20") and one row per muscle: name and status, a bar over the shaded target band, the count. Eight rows, then "Show all 24 muscles". Tapping a muscle opens its trend (12 weeks or 12 months).
+  - **Last 12 months**: one row per muscle, twelve small monthly bars (orange when the month reached the target, brown when under) over the target band, and the average per week; five rows, then "Show all muscles".
 - **Workout detail** (`/history/:id`): name with Back and **Edit**; a stats line (date, duration, volume, sets, PRs), gym, the volume comparison, the note; **How hard was it?** (compact IntensityPicker, editable at any time); a small muscle map of that workout; each exercise with its sets (W/1/2/D/F labels, PR badges, superset brackets); **Repeat workout** (primary), Save as template, Delete workout.
 - **Edit workout** (`/history/:id/edit`): duration in minutes, then the same editor as the active workout; Cancel / Save.
 - **Calendar** (`/history/calendar`): one month grid per month, oldest at top, opening scrolled to this month. Orange squares are workout days, grey rest days, dashed future days. **Day notes**: drag across days (on a phone, hold then drag) to note why you missed them; the days light up blue; letting go opens the note sheet (From / To dates, text, quick picks: Sick, Injured, Travelling, Holiday, Busy at work, Planned rest). Noted days are tinted blue with an underline; each month lists its notes under the grid. A note icon in the header adds one without dragging.
@@ -202,8 +204,8 @@ One row of an exercise's set table:
 - **Weight input focused:** a strip under the row with **−2.5**, **Plates** (barbell exercises only) and **+2.5**, using the exercise's weight step.
 
 ### ExerciseCard
-- **Header:** superset letter tag (if any), the name (tappable, opens the exercise), ⋯ on the right.
-- **Under the name:** the **BestLine** ("**BEST** 100 kg × 5 · e1RM 116.7 kg" or "No records yet"); the **ProgressionHint** chip ("↑ Try 82.5 kg × 8", "→ Stay at 80 kg, aim for 9+ reps", "↓ Consider 77.5 kg"; tap to apply); the **Plateau** tag ("Plateau · 6 weeks"); on cable exercises an always-visible **Cable height** input (free text such as "12" or "low", saved per gym); the exercise note; the session note.
+- **Header:** superset letter tag (if any), the name in the display font (tappable, opens the exercise), the options dots on the right.
+- **Under the name:** the **BestLine** ("**BEST** 100 kg × 5 · e1RM 116.7 kg" or "No records yet"); the **ProgressionHint** chip ("↑ Try 82.5 kg × 8" on green, "→ Stay at 80 kg, aim for 9+ reps" on grey, "↓ Consider 77.5 kg" on amber; tap to apply); the **Plateau** tag ("Plateau · 6 weeks", amber); on cable exercises an always-visible **Height** input under the dots (free text such as "12" or "low", saved per gym); the exercise note; the session note.
 - **Body:** column headings (the PREVIOUS heading can carry "other gym"), then SetRows.
 - **Footer:** full-width **+ Add Set**.
 
@@ -223,7 +225,7 @@ One row of an exercise's set table:
 | **IntensityPicker** | "How hard was it?": a row of ten buttons 1–10, filled up to the chosen value like a meter, the chosen one solid accent; on the right "7/10 · Hard"; "Easy" and "All out" under the ends. Tapping the chosen value clears it | unrated; rated; full (summary card) and compact (workout detail) |
 | **WorkoutSummary** | §4.3 | with PRs; without; rated; unrated |
 | **VolumeComparisonLine** | "You lifted 8,450 kg today, that's about 19 grand pianos" | |
-| **HistoryCard** | Name (+ DEMO tag), date and time, gym, a line with duration, volume, intensity ("7/10", gauge icon) and PR count, then "3 × Bench Press (Barbell)" against its best set | with and without PRs / rating / gym |
+| **HistoryCard** | Date block, name (+ DEMO tag), start time and gym, chips for duration, volume, intensity ("7/10", gauge icon) and PR count, then "3 × Bench Press (Barbell)" with a PR pill and its best set | with and without PRs / rating / gym |
 | **WeekRows / Calendar** | Day squares: trained, rest, future, noted (blue tint and underline), selected range while dragging | |
 | **DayNoteSheet** | From / To, text, category quick picks, Delete | new; editing |
 | **WeekStrip** | Seven small dots for a folder's weekly plan, today marked | |
@@ -294,7 +296,7 @@ A month or a year of training as a sequence of bold, poster-like cards, like a y
 
 ## 8. Current visual language (what exists now)
 
-Graphite surfaces, grey completed rows, and **orange** for everything that means "you, now, best": BEST, PRs, the timer, Add buttons, ticks, the next-set ring, the selected chip. Muscle and chart shading is an orange heat scale. Superset colours are blue, pink, green and ochre. Cards have 14 px corners, inputs and buttons 8 px. Type is the system font (SF Pro on iPhone), with tabular figures for numbers. Line icons are drawn for Jim. Recaps break out into their seven bold themes. You can keep, evolve or replace all of it.
+Warm graphite surfaces (dark mode: #121110 page, #1c1b19 cards, #252321 inputs), grey completed rows, and **orange** for everything that means "you, now, best": BEST, PRs, the timer, Add buttons, ticks, the next-set ring, the selected chip. Muscle and chart shading is an orange heat scale. Superset colours are blue, pink, green and ochre. The Workout tab, History and the active workout use 22 px tiles and cards, 12 px set rows and 10 px inputs; older screens keep 14 px cards and 8 px inputs. Type is the system font (SF Pro on iPhone) with Space Grotesk for titles and big numbers, and tabular figures for numbers. Line icons are drawn for Jim. Recaps break out into their seven bold themes. You can keep, evolve or replace all of it.
 
 ---
 
@@ -364,7 +366,7 @@ Every colour, font and radius lives in `src/styles/tokens.css` as CSS variables;
   --space-page: 16px;
   --tabbar-height: 56px;
 }
-/* Dark mode overrides every colour above (graphite #141517 page, #1d1e21 surfaces,
+/* Dark mode overrides every colour above (warm graphite #121110 page, #1c1b19 surfaces,
    #ff8a3d accent, a heat scale that gets lighter as it rises). Recap themes
    (.wrap-ember ... .wrap-violet) override them again inside each story card. */
 ```

@@ -91,6 +91,21 @@ export function seededRng(seed: string): () => number {
 }
 
 /** "8,450 kg", "845,300 kg", "1.2 million kg" in the user's unit. */
+/** Short totals for tight spots: "8,450 kg", "49.4k kg", "1.2M kg". */
+export function formatCompactWeight(kg: number, unit: Settings['unit']): string {
+  const v = toDisplayWeight(kg, unit);
+  const one = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  if (v >= 1e9) return `${one(v / 1e9)}B ${unit}`;
+  if (v >= 999_950) return `${one(v / 1e6)}M ${unit}`;
+  if (v >= 10_000) return `${one(v / 1e3)}k ${unit}`;
+  return `${Math.round(v).toLocaleString('en-US')} ${unit}`;
+}
+
+/** "about as heavy as 3 Space Stations", "as heavy as 0.4 blue whales". */
+export function asHeavyAs(p: ComparisonPick): string {
+  return `${p.fits ? 'about ' : ''}as heavy as ${comparisonPhrase(p)}`;
+}
+
 export function formatBigWeight(kg: number, unit: Settings['unit']): string {
   const v = toDisplayWeight(kg, unit);
   if (v >= 1e9) return `${(v / 1e9).toLocaleString('en-US', { maximumFractionDigits: 1 })} billion ${unit}`;

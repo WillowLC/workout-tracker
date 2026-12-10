@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comparisonFor, formatBigWeight, formatComparison, niceCount, pickComparison, seededRng } from './volumeComparison';
+import { asHeavyAs, comparisonFor, formatBigWeight, formatCompactWeight, formatComparison, niceCount, pickComparison, seededRng } from './volumeComparison';
 import { VOLUME_COMPARISONS, type VolumeComparison } from '../data/volumeComparisons';
 
 const item = (id: string, kg: number): VolumeComparison => ({ id, singular: id, plural: `${id}s`, kg, category: 'object' });
@@ -58,5 +58,16 @@ describe('pickComparison', () => {
   it('formats big totals', () => {
     expect(formatBigWeight(8450, 'kg')).toBe('8,450 kg');
     expect(formatBigWeight(1_234_567, 'kg')).toBe('1.2 million kg');
+  });
+  it('formats compact totals', () => {
+    expect(formatCompactWeight(8450, 'kg')).toBe('8,450 kg');
+    expect(formatCompactWeight(49_420, 'kg')).toBe('49.4k kg');
+    expect(formatCompactWeight(142_600, 'kg')).toBe('142.6k kg');
+    expect(formatCompactWeight(999_990, 'kg')).toBe('1M kg');
+    expect(formatCompactWeight(1_234_567, 'kg')).toBe('1.2M kg');
+  });
+  it('says what a total is as heavy as', () => {
+    const p = pickComparison(1_200_000, [], seededRng('lifetime'))!;
+    expect(asHeavyAs(p)).toMatch(/^(about )?as heavy as /);
   });
 });

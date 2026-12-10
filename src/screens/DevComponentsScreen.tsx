@@ -10,7 +10,7 @@ import { MuscleTrend, WeeklySetsList, type WeeklySetsRow } from '../components/W
 import { HeatLegend, MuscleMap, RECENCY_LEGEND, VOLUME_LEGEND, type HeatLevel } from '../components/MuscleMap';
 import { PRToast } from '../components/PRToast';
 import { TrophyWall } from '../components/TrophyWall';
-import { LifetimeLine, VolumeComparisonLine } from '../components/VolumeComparisonLine';
+import { VolumeComparisonLine } from '../components/VolumeComparisonLine';
 import { RecapCards, type RecapDisplay } from '../components/RecapCards';
 import { MuscleSelect } from '../components/MuscleSelect';
 import { muscleStatus } from '../domain/muscles';
@@ -186,7 +186,8 @@ export function DevComponentsScreen() {
         <ToastView message="Set deleted" onUndo={noop} onDismiss={noop} />
         <UpdateBanner duringWorkout={false} onReload={noop} />
         <UpdateBanner duringWorkout onReload={noop} />
-        <BackupBanner onBackup={noop} onDismiss={noop} />
+        <BackupBanner onBackup={noop} onDismiss={noop} daysSinceBackup={32} snoozeDays={30} />
+        <BackupBanner onBackup={noop} onDismiss={noop} snoozeDays={30} />
         <InstallHint ios onDismiss={noop} />
       </Section>
 
@@ -204,8 +205,8 @@ export function DevComponentsScreen() {
       </Section>
 
       <Section title="HistoryCard / Calendar">
-        <HistoryCard name="Push Day" date="Wednesday, 24 September" duration="1h 5m" volume="8,450 kg" prCount={2} gym="SATS Nørrebro"
-          exercises={[{ line: '3 × Bench Press (Barbell)', best: '100 kg × 5' }, { line: '3 × Pull Up (Assisted)', best: '-20 kg × 8' }]} />
+        <HistoryCard name="Push Day" weekday="Wed" day="24" dateLabel="Wednesday 24 September" meta="18:30 · SATS Nørrebro" duration="1h 5m" volume="8,450 kg" prCount={2} intensity="7/10"
+          exercises={[{ sets: 3, name: 'Bench Press (Barbell)', best: '100 kg × 5', pr: true }, { sets: 3, name: 'Pull Up (Assisted)', best: '-20 kg × 8' }]} />
         <WeekdayHeader />
         <WeekRows weeks={weeks} now={new Date(2026, 8, 25, 12).getTime()} />
       </Section>
@@ -279,7 +280,6 @@ export function DevComponentsScreen() {
       <Section title="Volume comparison / lifetime">
         <VolumeComparisonLine volume="8,450 kg" comparison="about 7 grand pianos" />
         <VolumeComparisonLine volume="310 kg" comparison="about a grizzly bear" />
-        <LifetimeLine volume="1.2 million kg" comparison="3 Space Stations" />
       </Section>
 
       <Section title="Monthly recap cards">

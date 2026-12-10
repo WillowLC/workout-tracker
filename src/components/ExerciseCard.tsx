@@ -5,6 +5,7 @@ import { SupersetTag } from './SupersetBracket';
 import { ProgressionHint, type HintKind } from './ProgressionHint';
 import { PlateauTag } from './Plateau';
 import { CableHeightInput } from './CableHeightInput';
+import { IconMore } from './icons';
 
 export interface ExerciseCardProps {
   name: string;
@@ -32,12 +33,12 @@ export interface ExerciseCardProps {
 
 export function ExerciseCard(p: ExerciseCardProps) {
   return (
-    <article className="bg-surface rounded-lg border border-border overflow-hidden" aria-label={p.name}>
-      <div className="flex items-start gap-2 pl-3.5 pr-1.5 pt-3.5 pb-2.5">
-        <div className="flex-1 min-w-0 flex flex-col gap-[5px]">
+    <article className="bg-surface rounded-tile overflow-hidden" aria-label={p.name}>
+      <div className="flex items-start gap-2 pl-4 pr-1.5 pt-4 pb-2.5">
+        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
           <div className="flex items-center gap-[7px] min-w-0">
             {p.superset && <SupersetTag {...p.superset} />}
-            <button type="button" onClick={p.onNameClick} className="min-w-0 truncate text-left text-[17px] font-semibold">
+            <button type="button" onClick={p.onNameClick} className="min-w-0 truncate text-left font-display text-[19px] leading-6 font-semibold tracking-[-.01em]">
               {p.name}
             </button>
           </div>
@@ -52,11 +53,11 @@ export function ExerciseCard(p: ExerciseCardProps) {
           {p.sessionNote && <p className="text-xs text-secondary">{p.sessionNote}</p>}
         </div>
         {(p.onMenu || p.cableHeight) && (
-          <div className="flex flex-col items-center shrink-0">
+          <div className="flex flex-col items-center gap-0.5 shrink-0">
             {p.onMenu && (
               <button type="button" aria-label={`${p.name} options`} title={`${p.name} options`} onClick={p.onMenu}
-                className="-mt-2 w-11 h-11 flex items-center justify-center text-lg font-bold text-muted">
-                ⋯
+                className="-mt-2.5 w-11 h-11 flex items-center justify-center text-muted">
+                <IconMore size={20} />
               </button>
             )}
             {p.cableHeight && <CableHeightInput exerciseName={p.name} {...p.cableHeight} />}
@@ -64,11 +65,11 @@ export function ExerciseCard(p: ExerciseCardProps) {
         )}
       </div>
       <div className="flex flex-col gap-0.5 px-1 pb-1.5">
-        <SetTableHeader columns={p.columns} showRpe={p.showRpe} previousNote={p.previousNote} />
+        <SetTableHeader columns={p.columns} showRpe={p.showRpe} previousNote={p.previousNote} narrow={!!p.superset} />
         {p.children}
       </div>
       {p.onAddSet && (
-        <button type="button" onClick={p.onAddSet} className="w-full h-11 border-t border-border text-sm font-semibold text-accent">
+        <button type="button" onClick={p.onAddSet} className="w-full h-12 border-t border-border text-sm font-semibold text-accent">
           + Add Set
         </button>
       )}

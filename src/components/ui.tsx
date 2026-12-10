@@ -130,18 +130,29 @@ export function EmptyState({ title, message, action }: { title: string; message?
   );
 }
 
-export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+/**
+ * Pick one of a few views. `segmented` (default): grey track, raised selection.
+ * `contrast`: a light pill on a dark track (Muscles "Shade by"). `split`: two
+ * or more separate bordered buttons (History views).
+ */
+export function Tabs<T extends string>({ value, options, onChange, variant = 'segmented', label }: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  variant?: 'segmented' | 'contrast' | 'split';
+  label?: string;
+}) {
+  const wrap = variant === 'split' ? 'grid gap-1.5' : variant === 'contrast' ? 'grid p-[3px] h-11 rounded-[12px] bg-row-done' : 'flex bg-surface-2 rounded p-1 gap-1';
+  const tab = (on: boolean) =>
+    variant === 'split'
+      ? `h-11 rounded-[12px] border text-sm ${on ? 'bg-selected border-border-strong font-semibold' : 'bg-surface border-border text-muted font-medium'}`
+      : variant === 'contrast'
+        ? `h-[38px] rounded-[9px] text-[13px] font-semibold ${on ? 'bg-text text-bg' : 'text-muted'}`
+        : `flex-1 min-h-[36px] rounded text-sm ${on ? 'bg-surface font-semibold shadow-sm' : 'text-muted'}`;
   return (
-    <div role="tablist" className="flex bg-surface-2 rounded p-1 gap-1">
+    <div role="tablist" aria-label={label} className={wrap} style={variant === 'segmented' ? undefined : { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="tab"
-          aria-selected={o.value === value}
-          onClick={() => onChange(o.value)}
-          className={`flex-1 min-h-[36px] rounded text-sm ${o.value === value ? 'bg-surface font-semibold shadow-sm' : 'text-muted'}`}
-        >
+        <button key={o.value} type="button" role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)} className={tab(o.value === value)}>
           {o.label}
         </button>
       ))}
@@ -149,16 +160,22 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
   );
 }
 
+/** Small capitalised label above a group, e.g. "PERIOD". */
+export function Eyebrow({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <span className={`text-[11px] font-bold tracking-[.12em] uppercase text-muted ${className}`}>{children}</span>;
+}
+
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`bg-surface rounded-lg border border-border ${className}`}>{children}</div>;
 }
 
-export function PageHeader({ title, left, right }: { title: ReactNode; left?: ReactNode; right?: ReactNode }) {
+/** `large`: the big display title of a top-level tab (History). */
+export function PageHeader({ title, left, right, large }: { title: ReactNode; left?: ReactNode; right?: ReactNode; large?: boolean }) {
   return (
     <header className="sticky top-0 z-20 bg-bg pt-safe">
-      <div className="flex items-center gap-2 px-4 min-h-[52px]">
+      <div className={`flex items-center gap-2 px-4 ${large ? 'min-h-[56px]' : 'min-h-[52px]'}`}>
         {left}
-        <h1 className="text-xl font-bold flex-1 truncate">{title}</h1>
+        <h1 className={`flex-1 truncate ${large ? 'font-display text-[36px] font-bold leading-none tracking-[-.04em]' : 'text-xl font-bold'}`}>{title}</h1>
         {right}
       </div>
     </header>

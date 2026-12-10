@@ -167,3 +167,30 @@ export function MuscleTrendRow({ t, months, onClick }: { t: MuscleTrendView; mon
   const cls = 'grid grid-cols-[minmax(0,36%)_1fr] gap-3 items-center py-1';
   return onClick ? <button type="button" onClick={onClick} className={`${cls} text-left w-full`}>{body}</button> : <div className={cls}>{body}</div>;
 }
+
+/**
+ * A muscle's last 12 months in one row (History → Muscles): small monthly bars
+ * over the shaded weekly target, coloured by whether the month reached it, and
+ * the average.
+ */
+export function MuscleYearRow({ t, avg, onClick }: { t: MuscleTrendView; avg: number; onClick?: () => void }) {
+  const H = 24;
+  const scale = Math.max(t.target.max * 1.2, ...t.values.map((v) => v ?? 0), 1);
+  const px = (n: number) => Math.min(H, (n / scale) * H);
+  const label = `${t.name}, average weekly sets by month: ${t.values.map((v) => (v === undefined ? 'none' : v.toFixed(1))).join(', ')}; target ${t.target.min} to ${t.target.max}`;
+  const body = (
+    <>
+      <span className="text-[13px] truncate">{t.name}</span>
+      <span role="img" aria-label={label} className="relative h-6 grid grid-cols-12 gap-[3px] items-end">
+        <span aria-hidden className="absolute inset-x-0 bg-row-done" style={{ bottom: px(t.target.min), height: px(t.target.max) - px(t.target.min) }} />
+        {t.values.map((v, i) => (
+          <span key={i} aria-hidden className="relative rounded-[2px]"
+            style={{ height: v ? Math.max(2, px(v)) : 0, background: v !== undefined && v >= t.target.min ? 'var(--color-accent)' : 'var(--color-under)' }} />
+        ))}
+      </span>
+      <span className={`font-display text-sm font-semibold text-right tabular ${avg >= t.target.min ? '' : 'text-muted'}`}>{Math.round(avg)}</span>
+    </>
+  );
+  const cls = 'grid grid-cols-[88px_minmax(0,1fr)_28px] items-center gap-2.5 min-h-8 w-full text-left';
+  return onClick ? <button type="button" onClick={onClick} className={cls}>{body}</button> : <div className={cls}>{body}</div>;
+}

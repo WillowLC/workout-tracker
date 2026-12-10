@@ -10,13 +10,15 @@ import { IconCheck } from './icons';
 
 export type SetColumn = { key: 'weight' | 'reps' | 'durationSec' | 'distanceM'; label: string };
 
-export function setGridStyle(columns: number, showRpe: boolean): CSSProperties {
-  return { gridTemplateColumns: `36px minmax(0,1fr) repeat(${columns}, ${columns > 1 ? 64 : 80}px)${showRpe ? ' 48px' : ''} 40px` };
+/** `narrow`: inside a superset bracket, where the card is a little narrower. */
+export function setGridStyle(columns: number, showRpe: boolean, narrow = false): CSSProperties {
+  const value = columns > 1 ? (narrow ? 56 : 64) : narrow ? 72 : 80;
+  return { gridTemplateColumns: `${narrow ? 32 : 36}px minmax(0,1fr) repeat(${columns}, ${value}px)${showRpe ? ' 48px' : ''} 40px` };
 }
 
-export function SetTableHeader({ columns, showRpe, previousNote }: { columns: SetColumn[]; showRpe: boolean; /** e.g. "other gym" */ previousNote?: string }) {
+export function SetTableHeader({ columns, showRpe, previousNote, narrow }: { columns: SetColumn[]; showRpe: boolean; /** e.g. "other gym" */ previousNote?: string; narrow?: boolean }) {
   return (
-    <div className="grid gap-1.5 px-3 py-1 text-[11px] font-semibold tracking-[.06em] text-muted uppercase" style={setGridStyle(columns.length, showRpe)} aria-hidden>
+    <div className={`grid gap-1.5 py-1 text-[11px] font-bold tracking-[.06em] text-muted uppercase ${narrow ? 'px-2.5' : 'px-3'}`} style={setGridStyle(columns.length, showRpe, narrow)} aria-hidden>
       <span className="text-center">Set</span>
       <span className="text-center">Previous{previousNote && <span className="block normal-case tracking-normal font-medium text-[10px] leading-none text-warning">{previousNote}</span>}</span>
       {columns.map((c) => (
@@ -50,6 +52,8 @@ export interface SetRowProps {
   onDelete?: () => void;
   onPlates?: (weightKg: number) => void;
   setId?: string;
+  /** Inside a superset bracket: tighter columns. */
+  narrow?: boolean;
 }
 
 export function SetRow(p: SetRowProps) {
@@ -89,16 +93,24 @@ export function SetRow(p: SetRowProps) {
     p.onChange?.({ weight: Math.max(0, base + dir * (p.weightStepKg ?? 2.5)) });
   };
 
+  // Drop sets hang off the set before them: indented, with a purple rule on the left.
+  const drop = p.type === 'drop';
+  const pad = drop ? 'pl-2 pr-3' : p.narrow ? 'px-2.5' : 'px-3';
   return (
-    <div className="relative" data-set-row={p.setId}>
+    <div
+      className={`relative rounded-[12px] ${drop ? 'ml-5 border-l-2 border-drop rounded-l-none' : ''}`}
+      data-set-row={p.setId}
+    >
+      {/* The next set: one ring around the row and its ± / Plates buttons. */}
+      {p.highlighted && <span aria-hidden className={`pointer-events-none absolute inset-0 z-[1] rounded-[12px] shadow-[inset_0_0_0_1.5px_var(--color-accent-line)] ${drop ? 'rounded-l-none' : ''}`} />}
       {p.onDelete && swipe < 0 && (
-        <button type="button" onClick={() => { setSwipe(0); p.onDelete?.(); }} className="absolute inset-y-0 right-0 w-24 bg-danger text-accent-contrast text-sm font-semibold rounded">
+        <button type="button" onClick={() => { setSwipe(0); p.onDelete?.(); }} className="absolute inset-y-0 right-0 w-24 bg-danger text-accent-contrast text-sm font-semibold rounded-[12px]">
           Delete
         </button>
       )}
       <div
-        className={`relative grid gap-1.5 items-center px-3 py-1 rounded tabular transition-transform ${p.completed ? 'bg-row-done' : 'bg-surface'} ${p.highlighted ? 'shadow-[inset_0_0_0_1.5px_var(--color-accent-line)]' : ''}`}
-        style={{ ...setGridStyle(p.columns.length, p.showRpe), transform: swipe ? `translateX(${swipe}px)` : undefined }}
+        className={`relative grid gap-1.5 items-center ${pad} py-1 rounded-[12px] tabular transition-transform ${p.completed ? 'bg-row-done' : 'bg-surface'} ${drop ? 'rounded-l-none' : ''}`}
+        style={{ ...setGridStyle(p.columns.length, p.showRpe, p.narrow), transform: swipe ? `translateX(${swipe}px)` : undefined }}
         onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
         onTouchMove={(e) => {
           if (!start.current || !p.onDelete) return;
@@ -129,23 +141,23 @@ export function SetRow(p: SetRowProps) {
         >
           <span
             aria-hidden
-            className={`w-8 h-8 rounded flex items-center justify-center text-sm font-extrabold ${p.completed ? 'bg-accent text-accent-contrast' : 'border-[1.5px] border-border-strong text-ghost'}`}
+            className={`w-9 h-9 rounded-[10px] flex items-center justify-center ${p.completed ? 'bg-accent text-accent-contrast' : 'border-[1.5px] border-border-strong text-ghost'}`}
           >
-            <IconCheck size={16} />
+            <IconCheck size={18} />
           </span>
         </button>
       </div>
       {weightFocused && p.onChange && (
-        <div className="flex items-center justify-end gap-1.5 px-3 pt-1 pb-2">
-          <button type="button" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => step(-1)} className="h-8 px-3 rounded border border-border-control text-sm font-medium tabular">
+        <div className="flex items-center justify-end gap-1.5 px-3 pt-0.5 pb-2.5">
+          <button type="button" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => step(-1)} className="h-10 px-3.5 rounded-[10px] border border-border-strong bg-surface-2 text-sm font-semibold tabular">
             −{formatNumber(toDisplayWeight(p.weightStepKg ?? 2.5, p.unit))}
           </button>
           {p.plates && (
-            <button type="button" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => p.onPlates?.(effectiveWeight ?? 0)} className="h-8 px-3 rounded border border-border-control text-sm font-medium">
+            <button type="button" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => p.onPlates?.(effectiveWeight ?? 0)} className="h-10 px-3.5 rounded-[10px] border border-border-strong bg-surface-2 text-sm font-semibold">
               Plates
             </button>
           )}
-          <button type="button" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => step(1)} className="h-8 px-3 rounded border border-border-control text-sm font-medium tabular">
+          <button type="button" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => step(1)} className="h-10 px-3.5 rounded-[10px] border border-border-strong bg-surface-2 text-sm font-semibold tabular">
             +{formatNumber(toDisplayWeight(p.weightStepKg ?? 2.5, p.unit))}
           </button>
         </div>

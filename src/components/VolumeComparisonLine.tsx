@@ -14,12 +14,3 @@ export function VolumeComparisonLine({ lead = 'You lifted', volume, when = 'toda
     </p>
   );
 }
-
-/** "Lifetime: 1.2 million kg ≈ 3 Space Stations" */
-export function LifetimeLine({ volume, comparison }: { volume: string; comparison: string }) {
-  return (
-    <p className="text-sm text-muted">
-      Lifetime: <b className="text-text tabular">{volume}</b> ≈ {comparison} <span className="text-xs">(approx.)</span>
-    </p>
-  );
-}

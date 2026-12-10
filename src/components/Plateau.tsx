@@ -6,7 +6,7 @@ import { IconAlert, IconChevronRight } from './icons';
 export function PlateauTag({ weeks, onClick }: { weeks: number; onClick?: () => void }) {
   return (
     <button type="button" onClick={onClick} disabled={!onClick}
-      className="self-start inline-flex items-center gap-1 rounded-full bg-surface-2 border border-border px-2 h-6 text-xs font-semibold text-warning">
+      className="self-start inline-flex items-center gap-[5px] rounded-full bg-warning-soft px-2.5 h-7 text-xs font-semibold text-warning">
       <IconAlert size={13} />
       Plateau · {weeks} weeks
     </button>

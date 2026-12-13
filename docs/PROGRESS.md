@@ -70,7 +70,6 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 - 2026-12-13: The invariant compares e1RM against the set's `weight`, the same quantity e1RM is computed from (added weight for weighted bodyweight). Bodyweight-based effective loads (Phase 3) apply to the new analysis code, not to the existing e1RM display.
 - 2026-12-13: Property tests use an in-test seeded PRNG (mulberry32) and randomised loops, not `fast-check`. No new dependency. Phase 1 may still add `fast-check` if it helps.
 - 2026-12-13: The old-backup fixture was generated once from demo data plus every other kind of user data (notes, rep range, weight step, cable heights, custom exercise, template, folder cycle, day note, settings, intensity, plateau snooze, dismissed recap, comparisons, home tiles, a workout in progress), with the same steps as `backupRoundTrip.test.ts`. Stored as compact JSON (576 KB). The generator was a throwaway; the fixture must stay in the pre-v2 format, so it is never regenerated.
-
 - 2026-12-13 (author): the lateral-raise e1RM is confirmed fixed on the current app. The e1RM bug is closed; the guard and invariant tests stay as a safety net.
 - 2026-12-13 (author): **demo vs real data in analysis.** All v2 analysis (insights, calibration, comebacks) uses only real (non-demo) workouts when at least one real finished workout exists, and only demo workouts otherwise. Existing stats (volume, PRs, recaps) are unchanged: demo data still counts there until cleared.
 

@@ -8,7 +8,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 | 0 Orientation, safety net, e1RM bug | done | 2026-12-13 | c7f7708 |
 | 1 Statistics toolkit and data-quality layer | done | 2026-12-13 | 94ad5dc |
 | 2 Error log and report | done | 2026-12-13 | 6baa663 |
-| 3 Bodyweight log | done | 2026-12-13 | (see next commit) |
+| 3 Bodyweight log | done | 2026-12-13 | d79b56b |
 | 4 Plate and bar inventory, warm-up generator | not started | | |
 | 5 Unilateral tracking | not started | | |
 | 6 Rest timer | not started | | |

@@ -16,6 +16,7 @@ import { MUSCLE_LABELS } from '../domain/muscles';
 import { exerciseRepRange, formatRepRange } from '../domain/progression';
 import { effectiveStepKg } from '../domain/weightSteps';
 import { formatKg } from '../lib/format';
+import { e1rmForDisplay } from '../lib/e1rmDisplay';
 import { IconChevronLeft, IconPin } from '../components/icons';
 import { Sparkline } from '../components/Trend';
 import { liftTrendView, trendMonthLabels } from '../lib/trendDisplay';
@@ -41,6 +42,7 @@ export function ExerciseDetailScreen() {
     () => (ex ? computeRecords(ex.id, ex.trackingType, gymFilter ? workouts.filter((w) => w.gymId === gymFilter) : workouts, settings.countWarmupsInStats) : undefined),
     [ex, workouts, settings.countWarmupsInStats, gymFilter],
   );
+  const e1 = useMemo(() => (ex ? e1rmForDisplay(records, ex.trackingType, 'ExerciseDetail.records', ex.id) : undefined), [ex, records]);
   const trend = useMemo(() => (ex ? liftTrendView(workouts, ex, settings, Date.now()) : undefined), [ex, workouts, settings]);
   const gymsUsed = useMemo(() => gyms.filter((g) => sessions.some((s) => s.workout.gymId === g.id)), [gyms, sessions]);
 
@@ -134,7 +136,8 @@ export function ExerciseDetailScreen() {
             <Card className="p-3">
               <dl className="grid grid-cols-2 gap-y-2 text-sm">
                 <dt className="text-muted">Best set</dt><dd className="text-right font-semibold tabular">{formatSet(records.bestSet, t, unit)}</dd>
-                {hasLoadVolume(t) && <><dt className="text-muted">Best est. 1RM</dt><dd className="text-right font-semibold tabular">{w(records.bestE1RM)}</dd></>}
+                {hasLoadVolume(t) && <><dt className="text-muted">Best est. 1RM</dt><dd className="text-right font-semibold tabular">{e1 ? w(e1.kg) : records.bestE1RM === undefined ? '—' : formatSet(records.bestSet, t, unit)}</dd>
+                  {e1?.highRep && records.bestE1RMSet && <dd className="col-span-2 text-xs text-muted -mt-1">High-rep estimate, from {formatSet(records.bestE1RMSet, t, unit)}. Estimates from more than 12 reps are rougher.</dd>}</>}
                 <dt className="text-muted">Best session volume</dt><dd className="text-right font-semibold tabular">{volumeText(records.bestVolume)}</dd>
                 <dt className="text-muted">Sessions</dt><dd className="text-right tabular">{records.sessionCount}</dd>
               </dl>

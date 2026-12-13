@@ -11,6 +11,8 @@ export interface ExerciseCardProps {
   name: string;
   best?: string;
   e1rm?: string;
+  /** The e1RM comes from a set of more than 12 reps. */
+  e1rmHighRep?: boolean;
   exerciseNote?: string;
   /** Pulley height box, shown on every cable exercise. */
   cableHeight?: { value?: string; gymLabel?: string; onSave: (v: string) => void };
@@ -42,7 +44,7 @@ export function ExerciseCard(p: ExerciseCardProps) {
               {p.name}
             </button>
           </div>
-          <BestLine best={p.best} e1rm={p.e1rm} />
+          <BestLine best={p.best} e1rm={p.e1rm} e1rmHighRep={p.e1rmHighRep} />
           {(p.hint || p.plateauWeeks !== undefined) && (
             <div className="flex flex-wrap gap-1.5">
               {p.hint && <ProgressionHint {...p.hint} />}

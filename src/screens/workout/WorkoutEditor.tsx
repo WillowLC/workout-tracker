@@ -10,7 +10,7 @@ import {
 import { afterSetCompleted, blocks, sortedExercises, supersetInfo } from '../../domain/superset';
 import { findPreviousPerformance } from '../../domain/previous';
 import { setLabels, pickValues } from '../../domain/sets';
-import { formatNumber, fromDisplayWeight } from '../../domain/units';
+import { fromDisplayWeight } from '../../domain/units';
 import { toDisplayWeight } from '../../domain/units';
 import { detectPRs } from '../../domain/prs';
 import { effectiveRepRange, exerciseRepRange, formatRepRange, type Suggestion } from '../../domain/progression';
@@ -25,6 +25,7 @@ import { useUiStore } from '../../store/uiStore';
 import { useRecentExerciseIds } from '../../store/selectors';
 import { haptic } from '../../lib/feedback';
 import { columnsFor, formatSet, formatKg } from '../../lib/format';
+import { e1rmForDisplay } from '../../lib/e1rmDisplay';
 import { ExerciseCard } from '../../components/ExerciseCard';
 import { SetRow } from '../../components/SetRow';
 import { SetTypeLetter } from '../../components/SetTypeBadge';
@@ -174,7 +175,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     const labels = setLabels(we.sets);
     const rec = perExercise.get(we.exerciseId)?.records;
     const g = we.supersetGroupId ? groups.get(we.supersetGroupId) : undefined;
-    const e1 = rec?.bestE1RM;
+    const e1 = e1rmForDisplay(rec, t, 'ExerciseCard.BestLine', we.exerciseId);
     const info = perExercise.get(we.exerciseId);
     const suggestion = mode === 'active' && settings.progressionHints ? info?.suggestion : null;
     // A record set in this workout clears the plateau straight away.
@@ -186,7 +187,8 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
         key={we.id}
         name={ex?.name ?? 'Unknown exercise'}
         best={rec?.bestSet ? formatSet(rec.bestSet, t, settings.unit) : undefined}
-        e1rm={e1 !== undefined ? `${formatNumber(Math.round(toDisplayWeight(e1, settings.unit) * 10) / 10)} ${settings.unit}` : undefined}
+        e1rm={e1 ? formatKg(e1.kg, settings.unit) : undefined}
+        e1rmHighRep={e1?.highRep}
         exerciseNote={ex?.notes}
         cableHeight={ex && isCableExercise(ex) ? { value: cableHeightFor(ex, w.gymId), gymLabel: gymName, onSave: (v) => void saveExercise(withCableHeight(ex, w.gymId, v)) } : undefined}
         sessionNote={we.sessionNote}

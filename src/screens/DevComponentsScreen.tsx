@@ -143,6 +143,8 @@ export function DevComponentsScreen() {
         <div className="w-40"><PreviousCell text="80 kg × 8" /></div>
         <div className="w-40"><PreviousCell text="—" /></div>
         <BestLine best="100 kg × 5" e1rm="116.7 kg" />
+        <BestLine best="12 kg × 30" e1rm="20.6 kg" e1rmHighRep />
+        <BestLine best="317.5 kg × 30" e1rm="544.9 kg" e1rmHighRep />
         <BestLine />
         <div className="flex gap-2"><PRBadge kinds={['weight']} /><PRBadge kinds={['weight', 'e1rm', 'volume']} /></div>
       </Section>

@@ -51,6 +51,9 @@ describe('backup round trip', () => {
     const squat = st().exercises.find((e) => e.id === 'seed-squat-barbell') ?? st().exercises.find((e) => e.equipment === 'Barbell' && e.id !== ex.id)!;
     await st().saveExercise({ ...squat, barIds: { [gym.id]: 'demo-bar-technique', '': 'bar-standard' } });
     await st().updateSettings({ warmupScheme: 'short' });
+    // Phase 5: an exercise tracked left and right (demo sets already carry sides).
+    const row = st().exercises.find((e) => e.id === 'seed-bent-over-one-arm-row-dumbbell')!;
+    await st().saveExercise({ ...row, unilateral: true });
     await st().createExercise({ name: 'My Press', bodyPart: 'Chest', equipment: 'Machine', trackingType: 'weight_reps', primaryMuscles: ['chest_mid'], secondaryMuscles: [] });
     await st().saveTemplate({ id: 't1', name: 'Push', folder: 'PPL', order: 0, exercises: [{ exerciseId: ex.id, order: 0, sets: [{ type: 'warmup' }, { type: 'normal', targetReps: 8 }], repRange: { min: 5, max: 8 } }] });
     await st().saveFolders([{ name: 'PPL', order: 0, mode: 'cycle', cycle: ['t1', null], collapsed: true }]);
@@ -73,6 +76,8 @@ describe('backup round trip', () => {
     expect(before.bodyweight.some((e) => !e.demo)).toBe(true);
     expect(before.gyms.find((g) => g.id === gym.id)?.inventory?.defaultBarId).toBe('bar-mine');
     expect(before.settings.warmupScheme).toBe('short');
+    expect(before.exercises.find((e) => e.id === row.id)?.unilateral).toBe(true);
+    expect(before.workouts.some((w) => w.exercises.some((we) => we.sets.some((s) => s.repsLeft !== undefined && s.repsRight !== undefined)))).toBe(true);
     const file = JSON.parse(JSON.stringify(buildBackup(st(), Date.now())));
 
     // A brand-new device: nothing stored at all.

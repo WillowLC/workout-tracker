@@ -48,7 +48,12 @@ interface Plan {
   reps: [number, number];
   warmup?: number;
   tracking?: 'duration';
+  /** Logged left and right for the last SIDES_FROM_DAYS days, this side a little weaker. */
+  weaker?: 'left' | 'right';
 }
+
+/** The demo's single-arm and single-leg lifts are logged by side only this recently, so older sessions show plain reps. */
+export const DEMO_SIDES_FROM_DAYS = 120;
 
 const s = (id: string, sets: number, end: number, step: number, every: number, reps: [number, number], warmup?: number): Plan => ({ id, sets, end, step, every, reps, warmup });
 
@@ -69,6 +74,7 @@ const DAYS: { name: string; plans: Plan[] }[] = [
       s('seed-deadlift-barbell', 2, 140, 2.5, 3, [5, 8], 60),
       s('seed-lat-pulldown-cable', 3, 65, 5, 4, [10, 15]),
       s('seed-seated-row-cable', 3, 60, 5, 4, [10, 15]),
+      { ...s('seed-bent-over-one-arm-row-dumbbell', 3, 30, 2, 10, [8, 12]), weaker: 'left' },
       s('seed-face-pull-cable', 3, 25, 5, 6, [10, 15]),
       s('seed-bicep-curl-dumbbell', 3, 14, 2, 5, [8, 12]),
     ],
@@ -78,6 +84,7 @@ const DAYS: { name: string; plans: Plan[] }[] = [
     plans: [
       s('seed-squat-barbell', 3, 100, 2.5, 3, [5, 8], 50),
       s('seed-leg-press', 3, 200, 10, 3, [8, 12]),
+      { ...s('seed-bulgarian-split-squat-dumbbell', 3, 24, 2, 10, [8, 12]), weaker: 'right' },
       s('seed-romanian-deadlift-barbell', 3, 90, 2.5, 3, [5, 8]),
       s('seed-lying-leg-curl-machine', 3, 45, 5, 5, [10, 15]),
       s('seed-standing-calf-raise-machine', 3, 70, 5, 5, [10, 15]),
@@ -94,6 +101,9 @@ const round = (x: number, step: number) => Math.round(x / step) * step;
  * - Overhead Press: stuck for 6+ weeks after a 52.5 kg best → plateau alert.
  * - Lateral Raise: the last two main-gym sessions were below 10 reps → "↓ Consider lighter".
  * - Leg Press: much lighter at the hotel gym → switching gyms changes PREVIOUS.
+ * - One Arm Row (left a little weaker) and Bulgarian Split Squat (right a little
+ *   weaker): logged left and right for the last DEMO_SIDES_FROM_DAYS days → PREVIOUS
+ *   "20 kg × 8 / 9" and the Left vs right line on Exercise detail.
  * - Bodyweight: see generateDemoBodyweight.
  */
 export function generateDemoData(now: number, newId: () => string): { gyms: Gym[]; workouts: Workout[]; bodyweight: BodyweightEntry[] } {
@@ -174,7 +184,9 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
         for (let j = 0; j < p.sets; j++) add('normal', { durationSec: Math.max(20, p.end - p.step * Math.floor((totals.get(slot.day)! - 1 - k) / p.every)) });
       } else {
         if (p.warmup) add('warmup', { weight: p.warmup, reps: 8 });
-        weights.forEach((w, j) => add('normal', { weight: w, reps: reps[j] }));
+        // Its own generator, so adding sides changes no other demo value. The reps stay the weaker side.
+        const bySide = p.weaker && daysAgo <= DEMO_SIDES_FROM_DAYS ? seededRng(`demo-sides-${p.id}-${i}`) : undefined;
+        weights.forEach((w, j) => add('normal', { weight: w, reps: reps[j], ...(bySide ? demoSides(reps[j], p.weaker!, bySide()) : {}) }));
       }
       return { id: newId(), exerciseId: p.id, order, sets };
     });
@@ -205,6 +217,12 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
     workouts.push(w);
   });
   return { gyms: DEMO_GYMS.map((g) => structuredClone(g)), workouts, bodyweight: generateDemoBodyweight(now, newId) };
+}
+
+/** Left and right reps for a set of `reps` (the weaker side): mostly one rep short on the weaker side, sometimes even, now and then the other way. */
+function demoSides(reps: number, weaker: 'left' | 'right', u: number): Pick<WorkoutSet, 'repsLeft' | 'repsRight'> {
+  const [weak, strong] = u < 0.75 ? [reps, reps + 1] : u < 0.95 ? [reps, reps] : [reps + 1, reps];
+  return weaker === 'left' ? { repsLeft: weak, repsRight: strong } : { repsLeft: strong, repsRight: weak };
 }
 
 /** Days ago with no bodyweight entries (a holiday): longer than BW_MAX_GAP_DAYS, so charts show a gap. */

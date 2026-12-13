@@ -61,6 +61,11 @@ export interface Exercise {
   cableHeights?: Record<string, string>;
   /** Bar picked in the plate calculator, per gym ID ('' = no gym): a bar ID from that gym's inventory. */
   barIds?: Record<string, string>;
+  /**
+   * Log left and right separately (see domain/unilateral.ts). Off unless the
+   * user turns it on. Not offered for distance & duration.
+   */
+  unilateral?: boolean;
 }
 
 /** One plate size a gym has. `weight` is in the gym's plate unit; `pairs` null = unlimited. */
@@ -116,6 +121,15 @@ export interface WorkoutSet {
   durationSec?: number;
   distanceM?: number;
   rpe?: number;
+  /**
+   * Per side, for exercises tracked left and right. The weight is shared (per
+   * side or per hand). When both sides are set, `reps` (or `durationSec`) is
+   * the weaker side, min(left, right), so every existing rule keeps working.
+   */
+  repsLeft?: number;
+  repsRight?: number;
+  durationLeft?: number;
+  durationRight?: number;
   completed: boolean;
   completedAt?: number;
 }
@@ -287,4 +301,4 @@ export interface PersonalRecord {
 }
 
 /** The numeric fields of a set that the user can enter. */
-export type SetValues = Pick<WorkoutSet, 'weight' | 'reps' | 'durationSec' | 'distanceM' | 'rpe'>;
+export type SetValues = Pick<WorkoutSet, 'weight' | 'reps' | 'durationSec' | 'distanceM' | 'rpe' | 'repsLeft' | 'repsRight' | 'durationLeft' | 'durationRight'>;

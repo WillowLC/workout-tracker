@@ -47,6 +47,8 @@ import { bodyweightChange } from '../domain/bodyweight';
 import { isoDay } from '../domain/dayNotes';
 import { BodyweightChart, BodyweightSheet, BodyweightTable, ChangeLine } from '../components/Bodyweight';
 import { BodyweightTileView } from './home/tiles';
+import { SideBalanceLine } from '../components/SideBalance';
+import { columnsFor } from '../lib/format';
 
 const cols: SetColumn[] = [{ key: 'weight', label: 'KG' }, { key: 'reps', label: 'REPS' }];
 const noop = () => {};
@@ -110,6 +112,37 @@ const row = (label: string, type: SetType, extra: Partial<Parameters<typeof SetR
   <SetRow key={label + type} label={label} type={type} values={{}} placeholder={{ weight: 80, reps: 8 }} previousText="80 kg × 8" columns={cols} unit="kg" showRpe={false} completed={false}
     onChange={noop} onToggleComplete={noop} onTypeClick={noop} onPreviousClick={noop} {...extra} />
 );
+
+/** Left and right: rows as they appear in a card on a phone of the given width (card = screen − 32 px). */
+const sideCols = columnsFor('weight_reps', 'kg', true);
+const sideRow = (label: string, extra: Partial<Parameters<typeof SetRow>[0]> = {}) => (
+  <SetRow key={label + JSON.stringify(extra.values ?? {}) + (extra.previousText ?? '')} label={label} type="normal" values={{}} placeholder={{ weight: 20, reps: 8, repsLeft: 8, repsRight: 9 }} previousText="20 kg × 8 / 9"
+    columns={sideCols} unit="kg" showRpe={false} completed={false} onChange={noop} onToggleComplete={noop} onTypeClick={noop} onPreviousClick={noop} {...extra} />
+);
+function SideRowsAt({ screen }: { screen: number }) {
+  const card = (showRpe: boolean, superset?: boolean) => {
+    const narrow = !!superset;
+    const rows = [
+      sideRow('1', { values: { weight: 20, reps: 8, repsLeft: 8, repsRight: 9, rpe: showRpe ? 8 : undefined }, completed: true, showRpe, narrow }),
+      sideRow('2', { values: { weight: 20, repsLeft: 9 }, showRpe, highlighted: true, narrow }),
+      sideRow('3', { showRpe, narrow }),
+      sideRow('4', { showRpe, narrow, previousText: '20 kg × 10', placeholder: { weight: 20, reps: 10 } }),
+      sideRow('5', { showRpe, narrow, previousText: '102.5 kg × 10 / 11', placeholder: { weight: 102.5, reps: 10, repsLeft: 10, repsRight: 11 }, prKinds: ['weight'] }),
+    ];
+    const c = (
+      <ExerciseCard name="Bent Over One Arm Row (Dumbbell)" best="22 kg × 10 / 11" e1rm="29.3 kg" columns={sideCols} showRpe={showRpe} onMenu={noop} onAddSet={noop} superset={superset ? { letter: 'A', colorIndex: 0 } : undefined}>{rows}</ExerciseCard>
+    );
+    return superset ? <SupersetBracket letter="A" colorIndex={0}>{c}</SupersetBracket> : c;
+  };
+  return (
+    <div className="flex flex-col gap-2 max-w-full" style={{ width: screen - 32 }}>
+      <p className="text-xs text-muted">{screen} px screen: no RPE / RPE on / superset with RPE. Rows: done 8 / 9, left typed (right is the ghost), ghosts, last time not by side (both get 10), long weight with a PR.</p>
+      {card(false)}
+      {card(true)}
+      {card(true, true)}
+    </div>
+  );
+}
 
 const weeklyMock: WeeklySetsRow[] = ([['chest_mid', 14], ['quads', 12], ['lats', 9.5], ['triceps_lateral', 22], ['side_delts', 4], ['calves', 0], ['forearms', 0]] as [Muscle, number][])
   .map(([muscle, sets]) => ({ muscle, sets, target: { min: 10, max: 20 }, status: muscleStatus(sets, { min: 10, max: 20 }) }));
@@ -301,6 +334,32 @@ export function DevComponentsScreen() {
           {row('F', 'failure')}
           {row('3', 'normal', { highlighted: true })}
           {row('4', 'normal', { previousText: '—', placeholder: undefined })}
+        </div>
+      </Section>
+
+      <Section title="Left and right: set rows at 360 and 390 px">
+        <SideRowsAt screen={360} />
+        <SideRowsAt screen={390} />
+        <ExerciseCard name="Pistol Squat" columns={columnsFor('reps_only', 'kg', true)} showRpe onAddSet={noop}>
+          <SetRow label="1" type="normal" values={{ reps: 6, repsLeft: 7, repsRight: 6 }} previousText="6 / 6 reps" columns={columnsFor('reps_only', 'kg', true)} unit="kg" showRpe completed onToggleComplete={noop} onChange={noop} />
+          <SetRow label="2" type="normal" values={{}} placeholder={{ reps: 6, repsLeft: 6, repsRight: 6 }} previousText="6 / 6 reps" columns={columnsFor('reps_only', 'kg', true)} unit="kg" showRpe completed={false} onToggleComplete={noop} onChange={noop} />
+        </ExerciseCard>
+        <ExerciseCard name="Side Plank" columns={columnsFor('duration', 'kg', true)} showRpe={false} onAddSet={noop}>
+          <SetRow label="1" type="normal" values={{ durationSec: 45, durationLeft: 45, durationRight: 50 }} previousText="0:45 / 0:50" columns={columnsFor('duration', 'kg', true)} unit="kg" showRpe={false} completed onToggleComplete={noop} onChange={noop} />
+          <SetRow label="2" type="normal" values={{}} placeholder={{ durationSec: 3725, durationLeft: 3725, durationRight: 3600 }} previousText="1:02:05 / 1:00:00" columns={columnsFor('duration', 'kg', true)} unit="kg" showRpe={false} completed={false} onToggleComplete={noop} onChange={noop} />
+        </ExerciseCard>
+      </Section>
+
+      <Section title="Left vs right (Exercise detail → Records): left weaker / right weaker / even / time / 2 of 4 / none yet">
+        <div className="bg-surface rounded-lg border border-border p-3">
+          <dl className="grid grid-cols-2 gap-y-2 text-sm">
+            <SideBalanceLine tracking="weight_reps" balance={{ ready: true, sessions: 8, left: 1093, right: 1175, weaker: 'left', pct: 7 }} />
+            <SideBalanceLine tracking="weight_reps" balance={{ ready: true, sessions: 4, left: 120, right: 114, weaker: 'right', pct: 5 }} />
+            <SideBalanceLine tracking="reps_only" balance={{ ready: true, sessions: 6, left: 300, right: 301, pct: 0 }} />
+            <SideBalanceLine tracking="duration" balance={{ ready: true, sessions: 8, left: 3725, right: 4100, weaker: 'left', pct: 9 }} />
+            <SideBalanceLine tracking="weight_reps" balance={{ ready: false, sessions: 2, needed: 4 }} />
+            <SideBalanceLine tracking="weight_reps" balance={undefined} />
+          </dl>
         </div>
       </Section>
 

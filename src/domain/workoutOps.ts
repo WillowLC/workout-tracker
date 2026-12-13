@@ -4,6 +4,7 @@ import { newId } from './ids';
 import { commitSet, hasAnyValue, pickValues, toggleSetType, uncompleteSet } from './sets';
 import { normalizeOrder, sortedExercises, blocks } from './superset';
 import { defaultSetCount, type PreviousPerformance } from './previous';
+import { patchSet } from './unilateral';
 
 export function newSet(type: SetType = 'normal', values: SetValues = {}): WorkoutSet {
   return { id: newId(), type, completed: false, ...values };
@@ -119,12 +120,9 @@ export function removeSet(w: Workout, weId: string, setId: string): Workout {
   return mapWE(w, weId, (we) => ({ ...we, sets: we.sets.filter((s) => s.id !== setId) }));
 }
 
+/** Edit a set's values; keeps the canonical reps (or time) in step with left/right (see patchSet). */
 export function updateSet(w: Workout, weId: string, setId: string, patch: SetValues): Workout {
-  return mapSet(w, weId, setId, (s) => {
-    const next = { ...s, ...patch };
-    for (const k of Object.keys(patch) as (keyof SetValues)[]) if (patch[k] === undefined) delete next[k];
-    return next;
-  });
+  return mapSet(w, weId, setId, (s) => patchSet(s, patch));
 }
 
 export function setSetType(w: Workout, weId: string, setId: string, type: SetType): Workout {
@@ -139,12 +137,14 @@ export function toggleSetComplete(
   placeholder: SetValues | undefined,
   t: TrackingType,
   now: number,
+  /** The exercise is tracked left and right. */
+  sides = false,
 ): Workout | null {
   const we = w.exercises.find((e) => e.id === weId);
   const set = we?.sets.find((s) => s.id === setId);
   if (!set) return null;
   if (set.completed) return mapSet(w, weId, setId, uncompleteSet);
-  const committed = commitSet(set, placeholder, t, now);
+  const committed = commitSet(set, placeholder, t, now, sides);
   if (!committed) return null;
   return mapSet(w, weId, setId, () => committed);
 }

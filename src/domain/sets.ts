@@ -1,4 +1,5 @@
 import type { SetType, SetValues, TrackingType, WorkoutSet } from './types';
+import { canTrackSides, commitSides } from './unilateral';
 
 /** Label shown in the SET column. Normal and failure sets are numbered; W/D are not. */
 export function setLabels(sets: Pick<WorkoutSet, 'type'>[]): string[] {
@@ -44,16 +45,22 @@ export function hasAnyValue(set: SetValues, t: TrackingType): boolean {
 /**
  * Check-off a set. Any field the user left empty takes the placeholder
  * (ghost) value from PREVIOUS — Strong's core speed trick. Returns null if the
- * set still lacks a required value.
+ * set still lacks a required value. `sides`: the exercise is tracked left and
+ * right, so both sides are filled (see domain/unilateral.ts) and the reps (or
+ * time) become the weaker side rather than the ghost's.
  */
 export function commitSet(
   set: WorkoutSet,
   placeholder: SetValues | undefined,
   t: TrackingType,
   now: number,
+  sides = false,
 ): WorkoutSet | null {
-  const next: WorkoutSet = { ...set };
+  const bySide = sides && canTrackSides(t);
+  const next: WorkoutSet = bySide ? commitSides(set, placeholder, t) : { ...set };
+  const sideCanonical = bySide ? (t === 'duration' ? 'durationSec' : 'reps') : undefined;
   for (const f of [...FIELDS_BY_TRACKING[t], 'rpe'] as (keyof SetValues)[]) {
+    if (f === sideCanonical) continue;
     if (next[f] === undefined && placeholder?.[f] !== undefined) next[f] = placeholder[f];
   }
   if (requiredFields(t).some((f) => next[f] === undefined)) return null;
@@ -75,6 +82,10 @@ export function pickValues(set: SetValues): SetValues {
   if (set.durationSec !== undefined) v.durationSec = set.durationSec;
   if (set.distanceM !== undefined) v.distanceM = set.distanceM;
   if (set.rpe !== undefined) v.rpe = set.rpe;
+  if (set.repsLeft !== undefined) v.repsLeft = set.repsLeft;
+  if (set.repsRight !== undefined) v.repsRight = set.repsRight;
+  if (set.durationLeft !== undefined) v.durationLeft = set.durationLeft;
+  if (set.durationRight !== undefined) v.durationRight = set.durationRight;
   return v;
 }
 

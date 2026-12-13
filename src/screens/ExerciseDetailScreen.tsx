@@ -22,6 +22,9 @@ import { Sparkline } from '../components/Trend';
 import { liftTrendView, trendMonthLabels } from '../lib/trendDisplay';
 import { bodyweightLookupFrom, formatRelativeStrength, relativeStrength } from '../domain/bodyweight';
 import { isReliableLift, liftMedianWorkingReps } from '../lib/analysis/sessions';
+import { sideBalance } from '../domain/sideBalance';
+import { tracksSides } from '../domain/unilateral';
+import { SideBalanceLine } from '../components/SideBalance';
 
 type Tab = 'about' | 'history' | 'records' | 'charts';
 
@@ -56,6 +59,11 @@ export function ExerciseDetailScreen() {
     const r = relativeStrength(e1.kg, at, bodyweightLookupFrom(bodyweight));
     return r && at !== undefined ? { ...r, at } : undefined;
   }, [ex, e1, records, gymFilter, workouts, sessions, settings.countWarmupsInStats, bodyweight]);
+  // Left vs right over the latest side-tracked sessions, in the same gym scope as Records.
+  const balance = useMemo(
+    () => (ex ? sideBalance(ex.id, ex.trackingType, gymFilter ? workouts.filter((w) => w.gymId === gymFilter) : workouts, settings.countWarmupsInStats) : undefined),
+    [ex, workouts, gymFilter, settings.countWarmupsInStats],
+  );
   const gymsUsed = useMemo(() => gyms.filter((g) => sessions.some((s) => s.workout.gymId === g.id)), [gyms, sessions]);
 
   if (!ex || !records) return <div><PageHeader title="Exercise" left={<Button variant="ghost" aria-label="Back" onClick={() => navigate(-1)}><IconChevronLeft size={20} /></Button>} /><EmptyState title="Exercise not found" /></div>;
@@ -154,6 +162,7 @@ export function ExerciseDetailScreen() {
                   <dd className="col-span-2 text-xs text-muted -mt-1">Best est. 1RM, set on {formatDate(relStrength.at, { day: 'numeric', month: 'short', year: 'numeric' })}, ÷ your bodyweight then ({formatKg(relStrength.bodyweightKg, unit)}).</dd></>}
                 {t === 'weight_reps' && e1 && !bodyweight.length && <dd className="col-span-2 text-xs text-muted">
                   <button type="button" className="underline min-h-[44px] text-left" onClick={() => navigate('/settings/bodyweight')}>Log your bodyweight</button> to see this lift relative to it.</dd>}
+                {(balance || tracksSides(ex)) && <SideBalanceLine balance={balance} tracking={t} />}
                 <dt className="text-muted">Best session volume</dt><dd className="text-right font-semibold tabular">{volumeText(records.bestVolume)}</dd>
                 <dt className="text-muted">Sessions</dt><dd className="text-right tabular">{records.sessionCount}</dd>
               </dl>

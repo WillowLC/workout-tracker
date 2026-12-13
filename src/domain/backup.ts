@@ -2,6 +2,7 @@ import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, Settings, Tem
 import { sanitizeBodyweight } from './bodyweight';
 import { sanitizeInventory } from './inventory';
 import { sanitizeDayNotes } from './dayNotes';
+import { sanitizeSetSides } from './unilateral';
 import { sanitizeLayout, type HomeTile } from './homeLayout';
 
 export const BACKUP_FORMAT = 'jim-backup';
@@ -133,7 +134,27 @@ export function validateBackup(raw: unknown): ValidationResult {
   const bodyweight = raw.bodyweight === undefined ? undefined : sanitizeBodyweight(raw.bodyweight);
   // A broken plate inventory falls back to the standard set rather than failing the import.
   const gyms = raw.gyms === undefined ? undefined : (raw.gyms as Gym[]).map(sanitizeGym);
-  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes, appState, bodyweight, gyms } };
+  // Left/right values that aren't plain counts are dropped; reps stay the weaker side.
+  const sanitizedWorkouts = (workouts as Workout[]).map(sanitizeWorkoutSides);
+  const sanitizedExercises = (exercises as Exercise[]).map((e) => {
+    if (e.unilateral === undefined || typeof e.unilateral === 'boolean') return e;
+    const { unilateral: _u, ...rest } = e;
+    return rest;
+  });
+  return { ok: true, backup: { ...(raw as unknown as Backup), exercises: sanitizedExercises, workouts: sanitizedWorkouts, dayNotes, appState, bodyweight, gyms } };
+}
+
+function sanitizeWorkoutSides(w: Workout): Workout {
+  let changed = false;
+  const exercises = w.exercises.map((we) => {
+    const sets = we.sets.map((s) => {
+      const out = sanitizeSetSides(s as unknown as Record<string, unknown>) as unknown as typeof s;
+      if (out !== s) changed = true;
+      return out;
+    });
+    return sets.some((s, i) => s !== we.sets[i]) ? { ...we, sets } : we;
+  });
+  return changed ? { ...w, exercises } : w;
 }
 
 function sanitizeGym(g: Gym): Gym {

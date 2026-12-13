@@ -1,21 +1,26 @@
 import type { Settings, TrackingType, WorkoutSet, SetValues } from '../domain/types';
 import { formatClock, formatDistance, formatNumber, toDisplayWeight } from '../domain/units';
 
-/** Compact text for a set, e.g. "80 kg × 8", "-20 kg × 8", "12 reps", "5 km · 25:00". */
+/**
+ * Compact text for a set, e.g. "80 kg × 8", "-20 kg × 8", "12 reps", "5 km · 25:00".
+ * A set logged left and right shows both sides, left first: "20 kg × 8 / 9", "8 / 9 reps", "0:45 / 0:50".
+ */
 export function formatSet(s: SetValues | undefined, t: TrackingType, unit: Settings['unit']): string {
   if (!s) return '—';
   const w = s.weight !== undefined ? formatNumber(toDisplayWeight(s.weight, unit)) : undefined;
+  const reps = s.repsLeft !== undefined && s.repsRight !== undefined ? `${s.repsLeft} / ${s.repsRight}` : s.reps;
   switch (t) {
     case 'weight_reps':
-      return w !== undefined && s.reps !== undefined ? `${w} ${unit} × ${s.reps}` : '—';
+      return w !== undefined && s.reps !== undefined ? `${w} ${unit} × ${reps}` : '—';
     case 'weighted_bodyweight':
-      return s.reps !== undefined ? `+${w ?? 0} ${unit} × ${s.reps}` : '—';
+      return s.reps !== undefined ? `+${w ?? 0} ${unit} × ${reps}` : '—';
     case 'assisted_bodyweight':
-      return s.reps !== undefined ? `-${w ?? 0} ${unit} × ${s.reps}` : '—';
+      return s.reps !== undefined ? `-${w ?? 0} ${unit} × ${reps}` : '—';
     case 'reps_only':
-      return s.reps !== undefined ? `${s.reps} reps` : '—';
+      return s.reps !== undefined ? `${reps} reps` : '—';
     case 'duration':
-      return s.durationSec !== undefined ? formatClock(s.durationSec) : '—';
+      if (s.durationSec === undefined) return '—';
+      return s.durationLeft !== undefined && s.durationRight !== undefined ? `${formatClock(s.durationLeft)} / ${formatClock(s.durationRight)}` : formatClock(s.durationSec);
     case 'distance_duration': {
       const parts = [s.distanceM !== undefined ? formatDistance(s.distanceM) : undefined, s.durationSec !== undefined ? formatClock(s.durationSec) : undefined].filter(Boolean);
       return parts.length ? parts.join(' · ') : '—';
@@ -53,7 +58,16 @@ export function daysAgo(ts: number, now = Date.now()): string {
   return `${days} days ago`;
 }
 
-export function columnsFor(t: TrackingType, unit: Settings['unit']): { key: 'weight' | 'reps' | 'durationSec' | 'distanceM'; label: string }[] {
+export type SetColumnKey = 'weight' | 'reps' | 'durationSec' | 'distanceM' | 'repsLeft' | 'repsRight' | 'durationLeft' | 'durationRight';
+
+/** The set table's input columns. `sides`: the exercise is tracked left and right, so L and R replace REPS (or TIME). */
+export function columnsFor(t: TrackingType, unit: Settings['unit'], sides = false): { key: SetColumnKey; label: string }[] {
+  if (sides && t !== 'distance_duration') {
+    const lr: { key: SetColumnKey; label: string }[] = t === 'duration'
+      ? [{ key: 'durationLeft', label: 'L' }, { key: 'durationRight', label: 'R' }]
+      : [{ key: 'repsLeft', label: 'L' }, { key: 'repsRight', label: 'R' }];
+    return [...columnsFor(t, unit).filter((c) => c.key !== 'reps' && c.key !== 'durationSec'), ...lr];
+  }
   switch (t) {
     case 'weight_reps':
       return [{ key: 'weight', label: unit.toUpperCase() }, { key: 'reps', label: 'REPS' }];

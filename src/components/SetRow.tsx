@@ -7,20 +7,42 @@ import { PreviousCell } from './PreviousCell';
 import { PRBadge } from './PRBadge';
 import { ClockInput, NumberInput } from './inputs';
 import { IconCheck } from './icons';
+import type { SetColumnKey } from '../lib/format';
 
-export type SetColumn = { key: 'weight' | 'reps' | 'durationSec' | 'distanceM'; label: string };
+export type SetColumn = { key: SetColumnKey; label: string };
+
+const SIDE_NAMES: Partial<Record<SetColumnKey, string>> = { repsLeft: 'left reps', repsRight: 'right reps', durationLeft: 'left time', durationRight: 'right time' };
+const isSide = (k: SetColumnKey): k is 'repsLeft' | 'repsRight' | 'durationLeft' | 'durationRight' => k in SIDE_NAMES;
+
+/**
+ * Left and right inputs don't fit at 360 px with the usual widths, least of
+ * all with RPE on, so rows tracked by side use a compact grid: narrower inputs
+ * and gaps, and a PREVIOUS cell that wraps onto two lines.
+ */
+export const isCompactRow = (columns: SetColumn[]) => columns.some((c) => isSide(c.key));
 
 /** `narrow`: inside a superset bracket, where the card is a little narrower. */
-export function setGridStyle(columns: number, showRpe: boolean, narrow = false): CSSProperties {
-  const value = columns > 1 ? (narrow ? 56 : 64) : narrow ? 72 : 80;
-  return { gridTemplateColumns: `${narrow ? 32 : 36}px minmax(0,1fr) repeat(${columns}, ${value}px)${showRpe ? ' 48px' : ''} 40px` };
+export function setGridStyle(columns: SetColumn[], showRpe: boolean, narrow = false): CSSProperties {
+  if (isCompactRow(columns)) {
+    const width = (c: SetColumn) =>
+      c.key === 'durationLeft' || c.key === 'durationRight' ? (narrow ? 58 : 64) : isSide(c.key) ? (narrow ? 36 : 38) : narrow ? 48 : 52;
+    const small = narrow ? 34 : 36;
+    return {
+      gridTemplateColumns: `${narrow ? 28 : 30}px minmax(0,1fr) ${columns.map((c) => `${width(c)}px`).join(' ')}${showRpe ? ` ${small}px` : ''} ${small}px`,
+      columnGap: '3px',
+    };
+  }
+  const n = columns.length;
+  const value = n > 1 ? (narrow ? 56 : 64) : narrow ? 72 : 80;
+  return { gridTemplateColumns: `${narrow ? 32 : 36}px minmax(0,1fr) repeat(${n}, ${value}px)${showRpe ? ' 48px' : ''} 40px` };
 }
 
 export function SetTableHeader({ columns, showRpe, previousNote, narrow }: { columns: SetColumn[]; showRpe: boolean; /** e.g. "other gym" */ previousNote?: string; narrow?: boolean }) {
   return (
-    <div className={`grid gap-1.5 py-1 text-[11px] font-bold tracking-[.06em] text-muted uppercase ${narrow ? 'px-2.5' : 'px-3'}`} style={setGridStyle(columns.length, showRpe, narrow)} aria-hidden>
+    <div className={`grid gap-1.5 py-1 text-[11px] font-bold tracking-[.06em] text-muted uppercase ${narrow ? 'px-2.5' : 'px-3'}`} style={setGridStyle(columns, showRpe, narrow)} aria-hidden>
       <span className="text-center">Set</span>
-      <span className="text-center">Previous{previousNote && <span className="block normal-case tracking-normal font-medium text-[10px] leading-none text-warning">{previousNote}</span>}</span>
+      {/* With RPE on, a side-tracked row's PREVIOUS column is too narrow for the full word. */}
+      <span className="text-center">{isCompactRow(columns) && showRpe ? 'Prev' : 'Previous'}{previousNote && <span className="block normal-case tracking-normal font-medium text-[10px] leading-none text-warning">{previousNote}</span>}</span>
       {columns.map((c) => (
         <span key={c.key} className="text-center">{c.label}</span>
       ))}
@@ -65,7 +87,21 @@ export function SetRow(p: SetRowProps) {
 
   const tone = p.completed ? ('plain' as const) : ('field' as const);
   const field = (c: SetColumn) => {
-    const common = { 'aria-label': `${ariaBase} ${c.label}`, disabled: !p.onChange, tone };
+    const common = { 'aria-label': `${ariaBase} ${SIDE_NAMES[c.key] ?? c.label}`, disabled: !p.onChange, tone };
+    if (isSide(c.key)) {
+      // Left and right: a side not stored shows the set's reps (or time), as does its ghost.
+      const duration = c.key === 'durationLeft' || c.key === 'durationRight';
+      const canonical = duration ? 'durationSec' : 'reps';
+      const pair = duration ? (['durationLeft', 'durationRight'] as const) : (['repsLeft', 'repsRight'] as const);
+      const shown = (v: SetValues | undefined, k: SetColumnKey) => (v ? v[k as keyof SetValues] ?? v[canonical] : undefined);
+      const onChange = (v: number | undefined) => {
+        const other = pair[0] === c.key ? pair[1] : pair[0];
+        p.onChange?.({ [c.key]: v, [other]: shown(p.values, other) });
+      };
+      return duration
+        ? <ClockInput key={c.key} {...common} value={shown(p.values, c.key)} placeholder={shown(p.placeholder, c.key)} onChange={onChange} />
+        : <NumberInput key={c.key} {...common} decimals={false} value={shown(p.values, c.key)} placeholder={shown(p.placeholder, c.key)} onChange={onChange} />;
+    }
     if (c.key === 'durationSec')
       return <ClockInput key={c.key} {...common} value={p.values.durationSec} placeholder={p.placeholder?.durationSec} onChange={(v) => p.onChange?.({ durationSec: v })} />;
     if (c.key === 'distanceM')
@@ -106,7 +142,7 @@ export function SetRow(p: SetRowProps) {
       )}
       <div
         className={`relative grid gap-1.5 items-center ${pad} py-1 rounded-[12px] tabular transition-transform ${p.completed ? 'bg-row-done' : 'bg-surface'}`}
-        style={{ ...setGridStyle(p.columns.length, p.showRpe, p.narrow), transform: swipe ? `translateX(${swipe}px)` : undefined }}
+        style={{ ...setGridStyle(p.columns, p.showRpe, p.narrow), transform: swipe ? `translateX(${swipe}px)` : undefined }}
         onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
         onTouchMove={(e) => {
           if (!start.current || !p.onDelete) return;
@@ -119,7 +155,7 @@ export function SetRow(p: SetRowProps) {
       >
         <SetTypeBadge type={p.type} label={p.label} onClick={p.onTypeClick} />
         <div className="min-w-0 flex items-center justify-center gap-[5px]">
-          <PreviousCell text={p.previousText} onClick={p.onPreviousClick} />
+          <PreviousCell text={p.previousText} onClick={p.onPreviousClick} wrap={isCompactRow(p.columns)} />
           {p.prKinds && p.prKinds.length > 0 && <PRBadge kinds={p.prKinds} compact />}
         </div>
         {p.columns.map(field)}

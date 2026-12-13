@@ -18,6 +18,7 @@ import { cableHeightFor, isCableExercise, withCableHeight } from '../../domain/c
 import { effectiveStepKg, roundToStep } from '../../domain/weightSteps';
 import { barFor, inventoryFor, nearestLoadableKg, withBar } from '../../domain/inventory';
 import { WARMUP_SCHEMES, firstWorkingSet, insertWarmups, planWarmups } from '../../domain/warmup';
+import { canTrackSides, tracksSides } from '../../domain/unilateral';
 import { fireConfetti } from '../../lib/celebrate';
 import { formatPR } from '../../lib/format';
 import { PlateauIdeas } from '../../components/Plateau';
@@ -115,9 +116,10 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     const t = trackingOf(we.exerciseId) ?? 'weight_reps';
     // Catching up a forgotten workout: the set counts as done 2 minutes after the one before.
     const stamp = w.backfillFrom !== undefined ? backfillTime(w) : Date.now();
-    const next = toggleSetComplete(w, weId, setId, rows.get(setId)?.placeholder, t, stamp);
+    const sides = tracksSides(exMap.get(we.exerciseId));
+    const next = toggleSetComplete(w, weId, setId, rows.get(setId)?.placeholder, t, stamp, sides);
     if (!next) {
-      showToast('Enter the values for this set first');
+      showToast(sides ? 'Enter the reps for both sides first' : 'Enter the values for this set first');
       return;
     }
     onChange(() => next);
@@ -187,6 +189,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     const brokeRecord = [...prs.values()].some((h) => h.exerciseId === we.exerciseId && (h.kinds.includes('weight') || h.kinds.includes('e1rm')));
     const plateau = mode === 'active' && info?.plateau && !brokeRecord && (plateauSnoozes?.[we.exerciseId] ?? 0) < Date.now() ? info.plateau : null;
     const stepKg = effectiveStepKg(ex, settings);
+    const columns = columnsFor(t, settings.unit, tracksSides(ex));
     return (
       <ExerciseCard
         key={we.id}
@@ -198,7 +201,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
         cableHeight={ex && isCableExercise(ex) ? { value: cableHeightFor(ex, w.gymId), gymLabel: gymName, onSave: (v) => void saveExercise(withCableHeight(ex, w.gymId, v)) } : undefined}
         sessionNote={we.sessionNote}
         superset={g ? { letter: g.letter, colorIndex: g.colorIndex } : undefined}
-        columns={columnsFor(t, settings.unit)}
+        columns={columns}
         showRpe={settings.showRpe}
         hint={suggestion ? { kind: suggestion.kind, text: hintText(suggestion, t, settings.unit), onApply: () => applySuggestion(we.id, suggestion.weightKg) } : undefined}
         plateauWeeks={plateau ? plateau.weeks : undefined}
@@ -219,7 +222,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
               values={pickValues(s)}
               placeholder={row?.placeholder}
               previousText={formatSet(row?.previous, t, settings.unit)}
-              columns={columnsFor(t, settings.unit)}
+              columns={columns}
               unit={settings.unit}
               showRpe={settings.showRpe}
               completed={s.completed}
@@ -286,6 +289,15 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     const existing = weById(weId)?.sets.filter((s) => s.type === 'warmup') ?? [];
     if (existing.length) setWarmupAsk({ weId, count: existing.length, done: existing.filter((s) => s.completed).length });
     else addWarmups(weId, false);
+  };
+
+  /** Turn left/right logging on or off for the exercise (saved on the exercise, so every workout follows). */
+  const toggleSides = async (exerciseId: string) => {
+    const ex = exMap.get(exerciseId);
+    if (!ex) return;
+    const on = !tracksSides(ex);
+    await saveExercise({ ...ex, unilateral: on || undefined });
+    showToast(on ? `${ex.name}: logging left and right. The weaker side counts for records` : `${ex.name}: logging both sides together`);
   };
 
   const chooseType = (type: SetType) => {
@@ -357,6 +369,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
                 { label: `Rep range: ${formatRepRange(effectiveRepRange(menuEx, template))}`, onClick: () => { const r = effectiveRepRange(menuEx, template); setRepRangeFor({ exerciseId: menuEx.id, min: r?.min, max: r?.max }); setExMenu(null); } },
                 { label: `Weight step: ${formatKg(effectiveStepKg(menuEx, settings), settings.unit)}`, onClick: () => { setStepFor({ exerciseId: menuEx.id, value: menuEx.weightStepKg !== undefined ? toDisplayWeight(menuEx.weightStepKg, settings.unit) : undefined }); setExMenu(null); } },
               ] : []),
+              ...(menuEx && canTrackSides(menuEx.trackingType) ? [{ label: 'Track left and right', hint: tracksSides(menuEx) ? 'On' : 'Off', onClick: () => { setExMenu(null); void toggleSides(menuEx.id); } }] : []),
               ...(warmupPlan(menuWe.id) ? [{ label: 'Add warm-up sets', hint: WARMUP_SCHEMES[settings.warmupScheme].label, onClick: () => { const id = menuWe.id; setExMenu(null); askWarmups(id); } }] : []),
               { label: 'Superset with…', onClick: () => { setSsChooser(menuWe.id); setExMenu(null); } },
               ...(menuWe.supersetGroupId ? [{ label: 'Remove from superset', onClick: () => { onChange((cur) => unlinkSuperset(cur, menuWe.id)); setExMenu(null); } }] : []),

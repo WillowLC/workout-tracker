@@ -1,0 +1,10 @@
+// The v2 analysis toolkit (docs/feature-plan.md, "Shared definitions"):
+// config, statistics, effective loads, session performances, the data-quality
+// filter and invariant checkers. Pure functions, no UI, nothing stored.
+export * from './config';
+export * from './random';
+export * from './stats';
+export * from './loads';
+export * from './quality';
+export * from './sessions';
+export * from './invariants';

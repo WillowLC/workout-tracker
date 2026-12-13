@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import type { Equipment, Exercise, TrackingType, Workout } from '../../domain/types';
+import { estimate1RM } from '../../domain/records';
+import { localDay, prepareAnalysis, referenceGym, selectAnalysisWorkouts, sessionPerformance } from './sessions';
+import { set, we, workout } from '../../test/fixtures';
+
+const DAY = 86_400_000;
+const T0 = new Date(2026, 0, 5, 18).getTime();
+
+const ex = (id: string, trackingType: TrackingType = 'weight_reps', equipment: Equipment = 'Barbell'): Exercise => ({
+  id,
+  name: id,
+  bodyPart: 'Other',
+  equipment,
+  trackingType,
+  isCustom: true,
+});
+const exMap = (...xs: Exercise[]) => new Map(xs.map((x) => [x.id, x]));
+
+/** One session of `id` per `days` entry, at `weight` × 5 (or the given sets). */
+function series(id: string, weights: number[], extra: Partial<Workout> = {}, reps = 5): Workout[] {
+  return weights.map((w, i) => workout(T0 + i * 3 * DAY, [we(id, [set(w, reps), set(w * 0.9, reps)])], extra));
+}
+
+describe('choosing the workouts to analyse', () => {
+  const real = workout(T0, [we('a', [set(100, 5)])]);
+  const demo = workout(T0 + DAY, [we('a', [set(100, 5)])], { demo: true });
+  const open = workout(T0 + 2 * DAY, [we('a', [set(100, 5)])], { finishedAt: undefined });
+
+  it('uses real workouts only once one real finished workout exists', () => {
+    expect(selectAnalysisWorkouts([demo, real, open])).toEqual({ source: 'real', workouts: [real] });
+  });
+
+  it('uses demo workouts when there are no real ones, and nothing when empty', () => {
+    expect(selectAnalysisWorkouts([demo, open])).toEqual({ source: 'demo', workouts: [demo] });
+    expect(selectAnalysisWorkouts([open])).toEqual({ source: 'none', workouts: [] });
+  });
+
+  it('sorts oldest first', () => {
+    const later = workout(T0 + 5 * DAY, []);
+    expect(selectAnalysisWorkouts([later, real]).workouts).toEqual([real, later]);
+  });
+});
+
+describe('session performance', () => {
+  it('is the highest e1RM among performance sets, across repeated entries of the lift', () => {
+    const w = workout(T0, [
+      we('a', [set(60, 8, 'warmup'), set(100, 5), set(105, 3)]),
+      we('b', [set(500, 1)]),
+      we('a', [set(110, 1, 'failure'), set(120, 2, 'drop'), set(90, 13)]),
+    ]);
+    const sp = sessionPerformance(w, 'a', 'weight_reps', { countWarmups: false })!;
+    // 100 × 5 → 116.7, 105 × 3 → 115.5, 110 × 1 → 110. Drop and 13-rep sets don't count.
+    expect(sp.e1rmKg).toBeCloseTo(estimate1RM(100, 5)!, 10);
+    expect(sp).toMatchObject({ loadKg: 100, reps: 5, heaviestLoadKg: 110, performanceSets: 3, valueKg: sp.e1rmKg, gymFactor: 1, gymKey: '' });
+    // Working sets: 5, 3, 1, 2, 13 → median 3 (warm-up not counted).
+    expect(sp.medianWorkingReps).toBe(3);
+    expect(sessionPerformance(w, 'a', 'weight_reps', { countWarmups: true })!.medianWorkingReps).toBe(4);
+  });
+
+  it('is undefined without performance sets', () => {
+    const w = workout(T0, [we('a', [set(10, 30), set(10, 25, 'normal', { completed: false })])]);
+    expect(sessionPerformance(w, 'a', 'weight_reps', { countWarmups: false })).toBeUndefined();
+    expect(sessionPerformance(w, 'a', 'weight_reps', { countWarmups: false, maxReps: 30 })).toBeDefined();
+  });
+
+  it('uses bodyweight for bodyweight-based lifts', () => {
+    const w = workout(T0, [we('dip', [set(20, 5)])]);
+    expect(sessionPerformance(w, 'dip', 'weighted_bodyweight', { countWarmups: false })).toBeUndefined();
+    const sp = sessionPerformance(w, 'dip', 'weighted_bodyweight', { countWarmups: false, bodyweight: () => 80 })!;
+    expect(sp.loadKg).toBe(100);
+    expect(sp.e1rmKg).toBeCloseTo(estimate1RM(100, 5)!, 10);
+  });
+});
+
+describe('local days', () => {
+  it('counts calendar days across a DST change', () => {
+    const before = new Date(2026, 2, 28, 23, 30).getTime();
+    const after = new Date(2026, 2, 30, 0, 30).getTime();
+    expect(localDay(after) - localDay(before)).toBe(2);
+    expect(localDay(new Date(2026, 0, 1, 0, 1).getTime())).toBe(localDay(new Date(2026, 0, 1, 23, 59).getTime()));
+  });
+});
+
+describe('reference gym', () => {
+  it('has the most sessions, ties going to the most recent', () => {
+    expect(referenceGym([{ gymKey: 'a', at: 1 }, { gymKey: 'b', at: 2 }, { gymKey: 'a', at: 3 }])).toBe('a');
+    expect(referenceGym([{ gymKey: 'a', at: 1 }, { gymKey: 'b', at: 2 }])).toBe('b');
+    expect(referenceGym([])).toBeUndefined();
+  });
+});
+
+describe('prepareAnalysis', () => {
+  it('builds a reliable lift series oldest first', () => {
+    const ws = series('bench', [80, 82.5, 85, 85, 87.5]);
+    const d = prepareAnalysis({ workouts: [...ws].reverse(), exercises: exMap(ex('bench')), countWarmups: false });
+    const lift = d.lifts.get('bench')!;
+    expect(d.source).toBe('real');
+    expect(lift.reliable).toBe(true);
+    expect(lift.medianWorkingReps).toBe(5);
+    expect(lift.sessions.map((s) => s.loadKg)).toEqual([80, 82.5, 85, 85, 87.5]);
+    expect(d.excluded).toEqual({ suspects: [], unreliableLifts: [], otherGymSessions: [], noBodyweight: [] });
+  });
+
+  it('leaves out a typo and lists it with a link to its workout', () => {
+    const ws = series('squat', [100, 100, 102.5, 100, 1000, 102.5, 105, 105, 105]);
+    const d = prepareAnalysis({ workouts: ws, exercises: exMap(ex('squat')), countWarmups: false });
+    expect(d.lifts.get('squat')!.sessions).toHaveLength(8);
+    expect(d.excluded.suspects).toEqual([
+      expect.objectContaining({ exerciseId: 'squat', workoutId: ws[4].id, direction: 'high', valueKg: estimate1RM(1000, 5) }),
+    ]);
+  });
+
+  it('marks a lift trained mostly at 30 reps as unreliable, even with no performance sets', () => {
+    const lateral = series('lateral', [10, 10, 12, 12], {}, 30);
+    const mixed = [...series('curl', [12, 12, 12], {}, 20), ...series('curl', [14, 14], {}, 8)];
+    const d = prepareAnalysis({ workouts: [...lateral, ...mixed], exercises: exMap(ex('lateral', 'weight_reps', 'Dumbbell'), ex('curl')), countWarmups: false });
+    expect(d.lifts.has('lateral')).toBe(false);
+    expect(d.lifts.get('curl')).toMatchObject({ reliable: false, medianWorkingReps: 20 });
+    expect(d.lifts.get('curl')!.sessions).toHaveLength(2);
+    expect(d.excluded.unreliableLifts).toEqual(
+      expect.arrayContaining([{ exerciseId: 'lateral', medianWorkingReps: 30 }, { exerciseId: 'curl', medianWorkingReps: 20 }]),
+    );
+  });
+
+  it('analyses machine and cable lifts at their reference gym only, unless a confident factor exists', () => {
+    const main = series('press', [200, 200, 210, 210], { gymId: 'main' });
+    const hotel = series('press', [110, 120], { gymId: 'hotel' }).map((w) => ({ ...w, startedAt: w.startedAt + DAY }));
+    const db = series('row', [30, 32], { gymId: 'hotel' });
+    const exercises = exMap(ex('press', 'weight_reps', 'Machine'), ex('row', 'weight_reps', 'Dumbbell'));
+    const plain = prepareAnalysis({ workouts: [...main, ...hotel, ...db], exercises, countWarmups: false });
+    expect(plain.lifts.get('press')!.referenceGym).toBe('main');
+    expect(plain.lifts.get('press')!.sessions.map((s) => s.gymKey)).toEqual(['main', 'main', 'main', 'main']);
+    expect(plain.excluded.otherGymSessions.map((s) => s.workoutId)).toEqual(hotel.map((w) => w.id));
+    // Free weights are never filtered by gym.
+    expect(plain.lifts.get('row')!.sessions).toHaveLength(2);
+
+    const calibrated = prepareAnalysis({
+      workouts: [...main, ...hotel],
+      exercises,
+      countWarmups: false,
+      gymFactor: (id, gym, ref) => (id === 'press' && gym === 'hotel' && ref === 'main' ? 1.8 : undefined),
+    });
+    const hotelSessions = calibrated.lifts.get('press')!.sessions.filter((s) => s.gymKey === 'hotel');
+    expect(hotelSessions).toHaveLength(2);
+    expect(hotelSessions[0].gymFactor).toBe(1.8);
+    expect(hotelSessions[0].valueKg).toBeCloseTo(hotelSessions[0].e1rmKg * 1.8, 10);
+    expect(calibrated.excluded.otherGymSessions).toEqual([]);
+  });
+
+  it('lists bodyweight lifts with no known bodyweight, and analyses them once one exists', () => {
+    const ws = series('pullup', [10, 10, 12], {}, 6);
+    const exercises = exMap(ex('pullup', 'weighted_bodyweight', 'Bodyweight'));
+    const none = prepareAnalysis({ workouts: ws, exercises, countWarmups: false });
+    expect(none.lifts.has('pullup')).toBe(false);
+    expect(none.excluded.noBodyweight).toEqual([{ exerciseId: 'pullup', sessions: 3 }]);
+    const withBw = prepareAnalysis({ workouts: ws, exercises, countWarmups: false, bodyweight: () => 80 });
+    expect(withBw.lifts.get('pullup')!.sessions.map((s) => s.loadKg)).toEqual([90, 90, 92]);
+    expect(withBw.excluded.noBodyweight).toEqual([]);
+  });
+
+  it('skips lifts without a load and unknown exercises, and honours the period', () => {
+    const ws = [
+      workout(T0, [we('plank', [set(undefined, undefined, 'normal', { durationSec: 60 })]), we('ghost', [set(50, 5)]), we('bench', [set(80, 5)])]),
+      workout(T0 + 10 * DAY, [we('bench', [set(85, 5)])]),
+    ];
+    const exercises = exMap(ex('plank', 'duration'), ex('bench'));
+    const d = prepareAnalysis({ workouts: ws, exercises, countWarmups: false, period: { start: T0 + DAY, end: T0 + 20 * DAY } });
+    expect([...d.lifts.keys()]).toEqual(['bench']);
+    expect(d.lifts.get('bench')!.sessions.map((s) => s.loadKg)).toEqual([85]);
+    expect(d.workouts).toHaveLength(1);
+  });
+
+  it('is deterministic', () => {
+    const ws = series('bench', [80, 82.5, 85, 800, 85, 87.5]);
+    const a = prepareAnalysis({ workouts: ws, exercises: exMap(ex('bench')), countWarmups: false });
+    const b = prepareAnalysis({ workouts: ws, exercises: exMap(ex('bench')), countWarmups: false });
+    expect(JSON.stringify([...a.lifts], null, 0) + JSON.stringify(a.excluded)).toBe(JSON.stringify([...b.lifts], null, 0) + JSON.stringify(b.excluded));
+  });
+});

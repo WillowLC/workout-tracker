@@ -98,3 +98,10 @@ input::placeholder, textarea::placeholder { color: var(--color-text-ghost); opac
 @media (prefers-reduced-motion: reduce) {
   .tile-wiggle { animation: none; }
 }
+
+/* Filter dropdowns, and the muscles that fold out inside them, drop in from their anchor. */
+@keyframes menu-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+.menu-pop { animation: menu-pop 0.16s ease-out both; transform-origin: top left; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-pop { animation: none; }
+}

@@ -31,6 +31,17 @@ describe('search', () => {
     expect(r.length).toBeGreaterThan(0);
     expect(r.every((e) => e.bodyPart === 'Chest' && e.equipment === 'Dumbbell')).toBe(true);
   });
+
+  it('narrows a body part to specific muscles, leaving other body parts whole', () => {
+    const arms = filterExercises(SEED_EXERCISES, { query: '', bodyParts: ['Arms'], equipment: [], muscles: ['brachialis'] });
+    expect(arms.length).toBeGreaterThan(0);
+    expect(arms.every((e) => e.bodyPart === 'Arms' && e.primaryMuscles?.includes('brachialis'))).toBe(true);
+    const allArms = filterExercises(SEED_EXERCISES, { query: '', bodyParts: ['Arms'], equipment: [] });
+    expect(arms.length).toBeLessThan(allArms.length);
+    const both = filterExercises(SEED_EXERCISES, { query: '', bodyParts: ['Arms', 'Chest'], equipment: [], muscles: ['brachialis'] });
+    const chest = filterExercises(SEED_EXERCISES, { query: '', bodyParts: ['Chest'], equipment: [] });
+    expect(both.length).toBe(arms.length + chest.length);
+  });
 });
 
 describe('plate calculator', () => {

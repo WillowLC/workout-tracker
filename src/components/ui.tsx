@@ -1,5 +1,5 @@
 // Generic visual primitives. No data fetching; everything via props.
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { IconCheck, IconClose } from './icons';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -107,7 +107,7 @@ export function MenuList({ items }: { items: { label: string; onClick: () => voi
   );
 }
 
-export function Chip({ selected, children, onClick }: { selected?: boolean; children: ReactNode; onClick?: () => void }) {
+export function Chip({ selected, children, onClick }: { selected?: boolean; children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void }) {
   return (
     <button
       type="button"

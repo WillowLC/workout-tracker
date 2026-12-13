@@ -1,5 +1,5 @@
 // Sets per muscle, weekly targets, and muscle-map shading levels.
-import type { Exercise, Muscle, RepRange, Settings, Workout } from './types';
+import type { BodyPart, Exercise, Muscle, RepRange, Settings, Workout } from './types';
 import { MUSCLES } from './types';
 import { countsInStats } from './sets';
 
@@ -28,6 +28,16 @@ export const MUSCLE_LABELS: Record<Muscle, string> = {
   adductors: 'Adductors',
   abductors: 'Abductors',
   calves: 'Calves',
+};
+
+/** The specific muscles under each general body part, for narrowing a body part filter. */
+export const BODY_PART_MUSCLES: Partial<Record<BodyPart, Muscle[]>> = {
+  Chest: ['chest_upper', 'chest_mid', 'chest_lower'],
+  Back: ['lats', 'upper_back', 'traps', 'lower_back'],
+  Legs: ['quads', 'hamstrings', 'glutes', 'adductors', 'abductors', 'calves'],
+  Shoulders: ['front_delts', 'side_delts', 'rear_delts'],
+  Arms: ['biceps_long', 'biceps_short', 'brachialis', 'triceps_long', 'triceps_lateral', 'forearms'],
+  Core: ['abs', 'obliques'],
 };
 
 export const DAY_MS = 86_400_000;

@@ -93,23 +93,19 @@ export function SetRow(p: SetRowProps) {
     p.onChange?.({ weight: Math.max(0, base + dir * (p.weightStepKg ?? 2.5)) });
   };
 
-  // Drop sets hang off the set before them: indented, with a purple rule on the left.
-  const drop = p.type === 'drop';
-  const pad = drop ? 'pl-2 pr-3' : p.narrow ? 'px-2.5' : 'px-3';
+  // Every set type shares one layout, so the W / D / F letter lines up with the set numbers.
+  const pad = p.narrow ? 'px-2.5' : 'px-3';
   return (
-    <div
-      className={`relative rounded-[12px] ${drop ? 'ml-5 border-l-2 border-drop rounded-l-none' : ''}`}
-      data-set-row={p.setId}
-    >
+    <div className="relative rounded-[12px]" data-set-row={p.setId}>
       {/* The next set: one ring around the row and its ± / Plates buttons. */}
-      {p.highlighted && <span aria-hidden className={`pointer-events-none absolute inset-0 z-[1] rounded-[12px] shadow-[inset_0_0_0_1.5px_var(--color-accent-line)] ${drop ? 'rounded-l-none' : ''}`} />}
+      {p.highlighted && <span aria-hidden className="pointer-events-none absolute inset-0 z-[1] rounded-[12px] shadow-[inset_0_0_0_1.5px_var(--color-accent-line)]" />}
       {p.onDelete && swipe < 0 && (
         <button type="button" onClick={() => { setSwipe(0); p.onDelete?.(); }} className="absolute inset-y-0 right-0 w-24 bg-danger text-accent-contrast text-sm font-semibold rounded-[12px]">
           Delete
         </button>
       )}
       <div
-        className={`relative grid gap-1.5 items-center ${pad} py-1 rounded-[12px] tabular transition-transform ${p.completed ? 'bg-row-done' : 'bg-surface'} ${drop ? 'rounded-l-none' : ''}`}
+        className={`relative grid gap-1.5 items-center ${pad} py-1 rounded-[12px] tabular transition-transform ${p.completed ? 'bg-row-done' : 'bg-surface'}`}
         style={{ ...setGridStyle(p.columns.length, p.showRpe, p.narrow), transform: swipe ? `translateX(${swipe}px)` : undefined }}
         onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
         onTouchMove={(e) => {

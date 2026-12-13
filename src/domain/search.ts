@@ -1,4 +1,5 @@
-import type { BodyPart, Equipment, Exercise } from './types';
+import type { BodyPart, Equipment, Exercise, Muscle } from './types';
+import { BODY_PART_MUSCLES } from './muscles';
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -31,7 +32,19 @@ export interface ExerciseFilter {
   query: string;
   bodyParts: BodyPart[];
   equipment: Equipment[];
+  /**
+   * Specific muscles within the selected body parts. A body part with any of
+   * its muscles picked only keeps exercises that work one of them as a
+   * primary muscle; a body part with none picked keeps all of its exercises.
+   */
+  muscles?: Muscle[];
   includeArchived?: boolean;
+}
+
+/** Whether `e` passes the specific-muscle narrowing of its own body part. */
+function matchesMuscles(e: Exercise, muscles: Muscle[]): boolean {
+  const picked = (BODY_PART_MUSCLES[e.bodyPart] ?? []).filter((m) => muscles.includes(m));
+  return !picked.length || (e.primaryMuscles ?? []).some((m) => picked.includes(m));
 }
 
 export function filterExercises(list: Exercise[], f: ExerciseFilter): Exercise[] {
@@ -40,6 +53,7 @@ export function filterExercises(list: Exercise[], f: ExerciseFilter): Exercise[]
     if (e.archived && !f.includeArchived) continue;
     if (f.bodyParts.length && !f.bodyParts.includes(e.bodyPart)) continue;
     if (f.equipment.length && !f.equipment.includes(e.equipment)) continue;
+    if (f.muscles?.length && !matchesMuscles(e, f.muscles)) continue;
     const s = matchScore(f.query, e.name);
     if (s > 0) scored.push([e, s]);
   }

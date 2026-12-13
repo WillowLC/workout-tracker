@@ -12,7 +12,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 | 4 Plate and bar inventory, warm-up generator | done | 2026-12-13 | 1baaa55 |
 | 5 Unilateral tracking | done | 2026-12-13 | a182996 |
 | 6 Rest timer | done | 2026-12-13 | f2e5f7c |
-| 7A Gym calibration: engine | done | 2026-12-13 | (see below) |
+| 7A Gym calibration: engine | done | 2026-12-13 | 69f68ad |
 | 7B Gym calibration: UI and integration | not started | | |
 | 8 Comeback cues | not started | | |
 | 9 Race your last session | not started | | |

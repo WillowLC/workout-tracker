@@ -21,6 +21,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { FolderPlanScreen } from './screens/FolderPlanScreen';
 import { GymsScreen } from './screens/GymsScreen';
 import { ErrorLogScreen } from './screens/ErrorLogScreen';
+import { BodyweightScreen } from './screens/BodyweightScreen';
 import { RouteErrorScreen } from './components/ErrorReport';
 import { RecapScreen, RecapsScreen } from './screens/RecapsScreen';
 import { TrophiesScreen } from './screens/TrophiesScreen';
@@ -103,6 +104,7 @@ const router = createBrowserRouter(
         { path: '/settings', element: <SettingsScreen /> },
         { path: '/settings/gyms', element: <GymsScreen /> },
         { path: '/settings/errors', element: <ErrorLogScreen /> },
+        { path: '/settings/bodyweight', element: <BodyweightScreen /> },
         { path: '/dev/components', lazy: () => import('./screens/DevComponentsScreen').then((m) => ({ Component: m.DevComponentsScreen })) },
         { path: '*', element: <NotFound /> },
       ],

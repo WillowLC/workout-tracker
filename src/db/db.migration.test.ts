@@ -103,4 +103,40 @@ describe('Dexie migrations', () => {
     expect(await db.gyms.count()).toBe(0);
     db.close();
   });
+
+  it('upgrades a v3 database (the pre-v2 release) to v4 without losing data', async () => {
+    const name = 'jim-migration-v3-test';
+    const v3 = new Dexie(name);
+    v3.version(3).stores({
+      exercises: 'id, name, bodyPart, equipment', workouts: 'id, startedAt, finishedAt', templates: 'id, name, folder', meta: 'key',
+      gyms: 'id, name', personalRecords: 'id, exerciseId, workoutId, date',
+    });
+    await v3.open();
+    const exercise = { id: 'c1', name: 'Weighted Dip', bodyPart: 'Chest', equipment: 'Bodyweight', trackingType: 'weighted_bodyweight', isCustom: true, archived: false };
+    const w = { id: 'w1', name: 'Push', startedAt: 1_000, finishedAt: 2_000, gymId: 'g1', exercises: [{ id: 'we1', exerciseId: 'c1', order: 0, sets: [{ id: 's1', type: 'normal', weight: 20, reps: 8, completed: true }] }] };
+    const pr = { id: 'p1', exerciseId: 'c1', workoutId: 'w1', setId: 's1', kind: 'weight', value: 20, set: { weight: 20, reps: 8 }, date: 1_000 };
+    await v3.table('exercises').add(exercise);
+    await v3.table('workouts').add(w);
+    await v3.table('templates').add({ id: 't1', name: 'Push', exercises: [] });
+    await v3.table('gyms').add({ id: 'g1', name: 'Home' });
+    await v3.table('personalRecords').add(pr);
+    await v3.table('meta').bulkAdd([{ key: 'settings', value: { unit: 'lb' } }, { key: 'dayNotes', value: [{ id: 'n1', from: '2026-01-01', to: '2026-01-02', text: 'Flu', createdAt: 1, updatedAt: 1 }] }]);
+    v3.close();
+
+    const db = new JimDB(name);
+    await db.open();
+    expect(db.verno).toBe(CURRENT_DB_VERSION);
+    expect(await db.exercises.get('c1')).toEqual(exercise);
+    expect(await db.workouts.toArray()).toEqual([w]);
+    expect(await db.templates.count()).toBe(1);
+    expect(await db.gyms.toArray()).toEqual([{ id: 'g1', name: 'Home' }]);
+    expect(await db.personalRecords.toArray()).toEqual([pr]);
+    expect((await db.meta.get('settings'))?.value).toEqual({ unit: 'lb' });
+    expect((await db.meta.get('dayNotes'))?.value).toHaveLength(1);
+    // The new store exists, starts empty, and is indexed by date.
+    expect(await db.bodyweight.count()).toBe(0);
+    await db.bodyweight.bulkAdd([{ id: 'b1', date: '2026-01-02', weightKg: 80 }, { id: 'b2', date: '2026-01-01', weightKg: 81 }]);
+    expect((await db.bodyweight.orderBy('date').toArray()).map((e) => e.id)).toEqual(['b2', 'b1']);
+    db.close();
+  });
 });

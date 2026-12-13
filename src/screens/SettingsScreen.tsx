@@ -8,8 +8,9 @@ import { useUiStore } from '../store/uiStore';
 import { usePwaStore } from '../store/pwaStore';
 import { backupSummary, validateBackup, type Backup } from '../domain/backup';
 import { fromDisplayWeight, toDisplayWeight } from '../domain/units';
-import { formatDateTime, relativeDays } from '../lib/format';
-import { exportCsv, exportJsonBackup } from '../lib/backupActions';
+import { formatDateTime, formatKg, relativeDays } from '../lib/format';
+import { exportBodyweightCsv, exportCsv, exportJsonBackup } from '../lib/backupActions';
+import { latestEntry } from '../domain/bodyweight';
 import { checkForUpdates } from '../pwa/PwaManager';
 import { useErrorLog } from '../lib/errorReporting';
 import { Button, Card, ConfirmDialog, PageHeader } from '../components/ui';
@@ -68,6 +69,8 @@ export function SettingsScreen() {
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const unit = settings.unit;
   const errorCount = useErrorLog().length;
+  const bodyweight = useAppStore((s) => s.bodyweight);
+  const latestBw = latestEntry(bodyweight);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -112,6 +115,9 @@ export function SettingsScreen() {
             </Row>
             <Row label="Celebrations" hint="Confetti and a toast when you set a PR">
               <Toggle label="Celebrations" checked={settings.celebrations} onChange={(v) => void updateSettings({ celebrations: v })} />
+            </Row>
+            <Row label="Bodyweight" hint={latestBw ? `Latest ${formatKg(latestBw.weightKg, unit)} · ${bodyweight.length} ${bodyweight.length === 1 ? 'entry' : 'entries'}` : 'Log it for your trend and relative strength'}>
+              <Button size="sm" onClick={() => navigate('/settings/bodyweight')}>Open</Button>
             </Row>
             <Row label="Gyms" hint={gyms.length ? `${gyms.length} gym${gyms.length === 1 ? '' : 's'} · current: ${gyms.find((g) => g.id === settings.currentGymId)?.name ?? 'none'}` : 'PREVIOUS per gym'}>
               <Button size="sm" onClick={() => navigate('/settings/gyms')}>Manage</Button>
@@ -171,6 +177,9 @@ export function SettingsScreen() {
             <Row label="Export CSV" hint={`${workouts.length} workouts, Strong-style columns`}>
               <Button size="sm" onClick={exportCsv}>Export</Button>
             </Row>
+            <Row label="Export bodyweight CSV" hint={bodyweight.length ? `${bodyweight.length} ${bodyweight.length === 1 ? 'entry' : 'entries'}, a separate file` : 'Nothing logged yet'}>
+              <Button size="sm" disabled={!bodyweight.length} onClick={exportBodyweightCsv}>Export</Button>
+            </Row>
             <Row label="Persistent storage" hint={meta.persistGranted === true ? 'Granted — the browser won’t evict your data.' : meta.persistGranted === false ? 'Not granted — install the app to the home screen and back up regularly.' : 'Not supported by this browser — back up regularly.'}>
               {meta.persistGranted ? <IconCheckCircle className="text-success" /> : <IconAlert className="text-warning" />}
             </Row>
@@ -218,7 +227,7 @@ export function SettingsScreen() {
         title="Import backup"
         message={summary && (
           <span>
-            This file contains <b>{summary.workouts}</b> workouts, <b>{summary.exercises}</b> exercises ({summary.customExercises} custom) and <b>{summary.templates}</b> templates.
+            This file contains <b>{summary.workouts}</b> workouts, <b>{summary.exercises}</b> exercises ({summary.customExercises} custom) and <b>{summary.templates}</b> templates{summary.bodyweight ? <>, plus <b>{summary.bodyweight}</b> bodyweight entries</> : null}.
             <br />Replace deletes everything currently in the app. Merge adds only items that aren’t already here.
           </span>
         )}

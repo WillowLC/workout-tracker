@@ -5,7 +5,8 @@
 // Steps: pick the workouts (real or demo, finished, in the period) → session
 // performance per lift and workout → gym handling → suspect filter → reliable
 // lift check. Nothing is stored: like the PR table, it is all derived.
-import type { Equipment, Exercise, TrackingType, Workout } from '../../domain/types';
+import type { BodyweightEntry, Equipment, Exercise, TrackingType, Workout } from '../../domain/types';
+import { bodyweightLookupFrom } from '../../domain/bodyweight';
 import { estimate1RM, statSets } from '../../domain/records';
 import type { Period } from '../../domain/muscles';
 import { DAY_MS } from '../../domain/muscles';
@@ -222,6 +223,21 @@ export interface AnalysisInput extends SessionOptions {
   gymFactor?: GymFactor;
   /** Only workouts starting in [start, end). Default: all. */
   period?: Period;
+  /**
+   * The bodyweight log. Used when `bodyweight` isn't given: real entries for
+   * real workouts, demo entries for demo workouts (see analysisBodyweight).
+   */
+  bodyweightEntries?: readonly BodyweightEntry[];
+}
+
+/**
+ * Bodyweight lookup for analysis, kept apart the same way as workouts: real
+ * (non-demo) entries when real workouts are analysed, demo entries when demo
+ * workouts are. Nearest entry within BW_MAX_GAP_DAYS.
+ */
+export function analysisBodyweight(entries: readonly BodyweightEntry[], source: AnalysisSource): BodyweightLookup {
+  if (source === 'none') return NO_BODYWEIGHT;
+  return bodyweightLookupFrom(entries.filter((e) => !!e.demo === (source === 'demo')));
 }
 
 /** Run the shared clean-up and return per-lift series ready for analysis. */
@@ -232,6 +248,8 @@ export function prepareAnalysis(input: AnalysisInput): AnalysisData {
     : picked.workouts;
   const excluded: Excluded = { suspects: [], unreliableLifts: [], otherGymSessions: [], noBodyweight: [] };
   const lifts = new Map<string, LiftSeries>();
+  const bodyweight = input.bodyweight ?? (input.bodyweightEntries ? analysisBodyweight(input.bodyweightEntries, picked.source) : NO_BODYWEIGHT);
+  const opts: SessionOptions = { ...input, bodyweight };
 
   // Workouts per exercise, keeping the date order.
   const byExercise = new Map<string, Workout[]>();
@@ -253,9 +271,9 @@ export function prepareAnalysis(input: AnalysisInput): AnalysisData {
     const raw: SessionPerformance[] = [];
     let missingBw = 0;
     for (const w of ws) {
-      const sp = sessionPerformance(w, exerciseId, t, input);
+      const sp = sessionPerformance(w, exerciseId, t, opts);
       if (sp) raw.push(sp);
-      else if (needsBodyweight(t) && !(input.bodyweight ?? NO_BODYWEIGHT)(w.startedAt) && hasWorkingSets(w, exerciseId, input.countWarmups)) missingBw++;
+      else if (needsBodyweight(t) && !bodyweight(w.startedAt) && hasWorkingSets(w, exerciseId, input.countWarmups)) missingBw++;
     }
     if (missingBw) excluded.noBodyweight.push({ exerciseId, sessions: missingBw });
     // Judged on every working set, so a lift done only at 30 reps is still listed as left out.

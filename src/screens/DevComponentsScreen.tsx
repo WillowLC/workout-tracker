@@ -34,6 +34,12 @@ import { SEED_EXERCISES } from '../db/seed';
 import { CrashScreen, ErrorLogView } from '../components/ErrorReport';
 import { buildReport, type ErrorEntry } from '../lib/errorLog';
 import { errorLog } from '../lib/errorReporting';
+import type { BodyweightEntry } from '../domain/types';
+import { generateDemoBodyweight } from '../domain/demo';
+import { bodyweightChange } from '../domain/bodyweight';
+import { isoDay } from '../domain/dayNotes';
+import { BodyweightChart, BodyweightSheet, BodyweightTable, ChangeLine } from '../components/Bodyweight';
+import { BodyweightTileView } from './home/tiles';
 
 const cols: SetColumn[] = [{ key: 'weight', label: 'KG' }, { key: 'reps', label: 'REPS' }];
 const noop = () => {};
@@ -136,6 +142,50 @@ const errorMock: ErrorEntry[] = [
 const errorReportMock = () => buildReport(errorMock, { now: Date.UTC(2026, 11, 13, 8, 0), appVersion: '1.1.0', buildDate: '2026-12-12T09:00:00.000Z', userAgent: 'Mozilla/5.0 (iPhone)' });
 
 /** Renders normally until asked to throw, so the real crash screen can be tried. */
+function BodyweightGallery() {
+  const [sheet, setSheet] = useState(false);
+  const now = Date.now();
+  const day = (ago: number) => isoDay(now - ago * 86_400_000);
+  let n = 0;
+  const many = generateDemoBodyweight(now, () => `g${++n}`);
+  const one: BodyweightEntry[] = [{ id: 'one', date: day(0), weightKg: 81.4 }];
+  const heavy: BodyweightEntry[] = [{ id: 'h1', date: day(31), weightKg: 154.2 }, { id: 'h2', date: day(0), weightKg: 152.4 }];
+  // Sparse: isolated points and two short runs, months apart.
+  const sparse: BodyweightEntry[] = [[300, 80.2], [200, 79], [190, 78.6], [186, 78.9], [90, 81.3], [40, 80.1], [36, 79.7], [33, 79.9], [2, 79.2]]
+    .map(([ago, kg]) => ({ id: `s${ago}`, date: day(ago), weightKg: kg }));
+  const change = bodyweightChange(many);
+  return (
+    <>
+      <Section title="Bodyweight tile: none / one entry / many (small and wide) / lb">
+        <div className="grid grid-cols-2 gap-2.5">
+          <BodyweightTileView size="small" entries={[]} unit="kg" now={now} onOpen={noop} onLog={() => setSheet(true)} />
+          <BodyweightTileView size="small" entries={one} unit="kg" now={now} onOpen={noop} onLog={() => setSheet(true)} />
+          <BodyweightTileView size="small" entries={many} unit="kg" now={now} onOpen={noop} onLog={() => setSheet(true)} />
+          <BodyweightTileView size="small" entries={heavy} unit="lb" now={now} onOpen={noop} onLog={() => setSheet(true)} />
+          <div className="col-span-2"><BodyweightTileView size="wide" entries={many} unit="kg" now={now} onOpen={noop} onLog={() => setSheet(true)} /></div>
+          <div className="col-span-2"><BodyweightTileView size="wide" entries={[]} unit="lb" now={now} onOpen={noop} onLog={() => setSheet(true)} /></div>
+        </div>
+      </Section>
+      <Section title="Bodyweight sheet (uses this phone's real log)">
+        <Button onClick={() => setSheet(true)}>Open the log sheet</Button>
+        <BodyweightSheet open={sheet} onClose={() => setSheet(false)} />
+      </Section>
+      <Section title="Bodyweight chart: 14 months with a holiday gap / sparse / lb / empty">
+        <BodyweightChart entries={many} now={now} unit="kg" />
+        <BodyweightChart entries={sparse} now={now} unit="kg" />
+        <BodyweightChart entries={heavy} now={now} unit="lb" height={140} />
+        <BodyweightChart entries={[]} now={now} unit="kg" />
+      </Section>
+      <Section title="Bodyweight as text (chart's table) / change line">
+        <BodyweightTable entries={sparse} now={now} unit="kg" />
+        {change && <ChangeLine change={change} unit="kg" />}
+        {change && <ChangeLine change={{ ...change, deltaKg: 1.24 }} unit="lb" />}
+        {change && <ChangeLine change={{ ...change, deltaKg: 0.01 }} unit="kg" />}
+      </Section>
+    </>
+  );
+}
+
 function CrashOnDemand({ crash }: { crash: boolean }) {
   if (crash) throw new Error('Test crash from the component gallery');
   return null;
@@ -354,6 +404,7 @@ export function DevComponentsScreen() {
       </Section>
 
       <ErrorLogGallery />
+      <BodyweightGallery />
 
       <Section title="ExerciseList (library)">
         <div className="h-96 overflow-y-auto border border-border rounded-lg">

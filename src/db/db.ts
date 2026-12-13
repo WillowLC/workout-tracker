@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Exercise, Gym, PersonalRecord, Template, Workout } from '../domain/types';
+import type { BodyweightEntry, Exercise, Gym, PersonalRecord, Template, Workout } from '../domain/types';
 import { buildPRHistory } from '../domain/prs';
 import { migrateSettings } from '../domain/weightSteps';
 import { backfillSeedTags } from './seed';
@@ -22,6 +22,8 @@ export const DB_NAME = 'jim';
  * v3: gyms and personalRecords tables; built-in exercises get muscle tags;
  *     settings move to per-equipment weight steps; PR history is rebuilt
  *     from existing workouts.
+ * v4: bodyweight table (one entry per local day, indexed by date). Purely
+ *     additive: no existing row changes.
  */
 export class JimDB extends Dexie {
   exercises!: Table<Exercise, string>;
@@ -30,6 +32,7 @@ export class JimDB extends Dexie {
   meta!: Table<MetaRow, string>;
   gyms!: Table<Gym, string>;
   personalRecords!: Table<PersonalRecord, string>;
+  bodyweight!: Table<BodyweightEntry, string>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -85,7 +88,16 @@ export class JimDB extends Dexie {
         const prs: PersonalRecord[] = buildPRHistory(workouts, (id) => tracking.get(id), settings.countWarmupsInStats);
         await tx.table('personalRecords').bulkPut(prs);
       });
+    this.version(4).stores({
+      exercises: 'id, name, bodyPart, equipment',
+      workouts: 'id, startedAt, finishedAt',
+      templates: 'id, name, folder',
+      meta: 'key',
+      gyms: 'id, name',
+      personalRecords: 'id, exerciseId, workoutId, date',
+      bodyweight: 'id, date',
+    });
   }
 }
 
-export const CURRENT_DB_VERSION = 3;
+export const CURRENT_DB_VERSION = 4;

@@ -1,4 +1,5 @@
-import type { DayNote, Exercise, FolderInfo, Gym, Settings, Template, Workout } from './types';
+import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, Settings, Template, Workout } from './types';
+import { sanitizeBodyweight } from './bodyweight';
 import { sanitizeDayNotes } from './dayNotes';
 import { sanitizeLayout, type HomeTile } from './homeLayout';
 
@@ -44,6 +45,8 @@ export interface Backup {
   dayNotes?: DayNote[];
   /** Older backups have none. */
   appState?: BackupAppState;
+  /** Bodyweight log (v2); older backups have none. */
+  bodyweight?: BodyweightEntry[];
 }
 
 const isNumArr = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x));
@@ -121,10 +124,13 @@ export function validateBackup(raw: unknown): ValidationResult {
     if (!isObj(t) || !isStr(t.id) || !Array.isArray(t.exercises)) return { ok: false, error: `Template #${i + 1} is invalid.` };
   }
   if (raw.dayNotes !== undefined && !Array.isArray(raw.dayNotes)) return { ok: false, error: 'Invalid "dayNotes" list.' };
+  if (raw.bodyweight !== undefined && !Array.isArray(raw.bodyweight)) return { ok: false, error: 'Invalid "bodyweight" list.' };
   // Malformed calendar notes are dropped rather than failing the whole import.
   const dayNotes = raw.dayNotes === undefined ? undefined : sanitizeDayNotes(raw.dayNotes);
   const appState = raw.appState === undefined ? undefined : sanitizeAppState(raw.appState);
-  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes, appState } };
+  // Malformed or implausible bodyweight entries are dropped the same way.
+  const bodyweight = raw.bodyweight === undefined ? undefined : sanitizeBodyweight(raw.bodyweight);
+  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes, appState, bodyweight } };
 }
 
 export interface MergeResult<T> {
@@ -146,6 +152,7 @@ export function backupSummary(b: Backup) {
     exercises: b.exercises.length,
     customExercises: b.exercises.filter((e) => e.isCustom).length,
     templates: b.templates.length,
+    bodyweight: b.bodyweight?.length ?? 0,
   };
 }
 

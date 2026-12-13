@@ -4,7 +4,7 @@
 // cleanly in shared recap images.
 import { useLayoutEffect, useRef, useState } from 'react';
 
-function useWidth<T extends HTMLElement>(fallback = 240) {
+export function useWidth<T extends HTMLElement>(fallback = 240) {
   const ref = useRef<T>(null);
   const [w, setW] = useState(fallback);
   useLayoutEffect(() => {

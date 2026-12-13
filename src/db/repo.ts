@@ -1,5 +1,5 @@
 // Thin persistence layer over Dexie. All reads/writes of user data go through here.
-import type { Exercise, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
+import type { BodyweightEntry, Exercise, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
 import { migrateSettings } from '../domain/weightSteps';
 import { JimDB } from './db';
 import { backfillSeedTags, SEED_EXERCISES } from './seed';
@@ -53,19 +53,21 @@ export interface LoadedData {
   settings: Settings;
   gyms: Gym[];
   personalRecords: PersonalRecord[];
+  bodyweight: BodyweightEntry[];
 }
 
 export async function loadAll(): Promise<LoadedData> {
   await seedIfNeeded();
-  const [exercises, workouts, templates, settings, gyms, personalRecords] = await Promise.all([
+  const [exercises, workouts, templates, settings, gyms, personalRecords, bodyweight] = await Promise.all([
     db.exercises.toArray(),
     db.workouts.toArray(),
     db.templates.toArray(),
     getMeta<unknown>('settings'),
     db.gyms.toArray(),
     db.personalRecords.toArray(),
+    db.bodyweight.toArray(),
   ]);
-  return { exercises, workouts, templates, settings: migrateSettings(settings), gyms, personalRecords };
+  return { exercises, workouts, templates, settings: migrateSettings(settings), gyms, personalRecords, bodyweight };
 }
 
 export const putWorkout = (w: Workout) => db.workouts.put(w);
@@ -81,6 +83,8 @@ export const saveSettings = (s: Settings) => setMeta('settings', s);
 export const putGym = (g: Gym) => db.gyms.put(g);
 export const putGyms = (gs: Gym[]) => db.gyms.bulkPut(gs);
 export const deleteGymRows = (ids: string[]) => db.gyms.bulkDelete(ids);
+export const putBodyweight = (es: BodyweightEntry[]) => db.bodyweight.bulkPut(es);
+export const deleteBodyweightRows = (ids: string[]) => db.bodyweight.bulkDelete(ids);
 export const addPersonalRecords = (rows: PersonalRecord[]) => db.personalRecords.bulkPut(rows);
 
 /** Replace the whole PR table (after history changed). */
@@ -91,31 +95,33 @@ export async function replacePersonalRecords(rows: PersonalRecord[]) {
   });
 }
 
-type Data = { exercises: Exercise[]; workouts: Workout[]; templates: Template[]; gyms?: Gym[] };
+type Data = { exercises: Exercise[]; workouts: Workout[]; templates: Template[]; gyms?: Gym[]; bodyweight?: BodyweightEntry[] };
 
 export async function replaceAllData(data: Data) {
-  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.gyms], async () => {
-    await Promise.all([db.exercises.clear(), db.workouts.clear(), db.templates.clear(), db.gyms.clear()]);
+  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.gyms, db.bodyweight], async () => {
+    await Promise.all([db.exercises.clear(), db.workouts.clear(), db.templates.clear(), db.gyms.clear(), db.bodyweight.clear()]);
     await db.exercises.bulkPut(data.exercises);
     await db.workouts.bulkPut(data.workouts);
     await db.templates.bulkPut(data.templates);
     await db.gyms.bulkPut(data.gyms ?? []);
+    await db.bodyweight.bulkPut(data.bodyweight ?? []);
   });
   await seedIfNeeded();
 }
 
 export async function bulkAddMissing(data: Data) {
-  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.gyms], async () => {
+  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.gyms, db.bodyweight], async () => {
     await db.exercises.bulkPut(data.exercises);
     await db.workouts.bulkPut(data.workouts);
     await db.templates.bulkPut(data.templates);
     await db.gyms.bulkPut(data.gyms ?? []);
+    await db.bodyweight.bulkPut(data.bodyweight ?? []);
   });
 }
 
 export async function resetAllData() {
-  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.meta, db.gyms, db.personalRecords], async () => {
-    await Promise.all([db.exercises.clear(), db.workouts.clear(), db.templates.clear(), db.meta.clear(), db.gyms.clear(), db.personalRecords.clear()]);
+  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.meta, db.gyms, db.personalRecords, db.bodyweight], async () => {
+    await Promise.all([db.exercises.clear(), db.workouts.clear(), db.templates.clear(), db.meta.clear(), db.gyms.clear(), db.personalRecords.clear(), db.bodyweight.clear()]);
   });
   await seedIfNeeded();
 }

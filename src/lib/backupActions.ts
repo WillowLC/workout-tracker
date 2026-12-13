@@ -1,6 +1,7 @@
 import { useAppStore } from '../store/appStore';
 import { makeBackup, type Backup } from '../domain/backup';
 import { workoutsToCsv } from '../domain/csv';
+import { bodyweightToCsv } from '../domain/bodyweight';
 import { downloadFile, dateStamp } from './files';
 
 /** Everything the app keeps, as one backup. The workout in progress is included. */
@@ -16,6 +17,7 @@ export function buildBackup(s: ReturnType<typeof useAppStore.getState>, now: num
     folders: s.folders,
     gyms: s.gyms,
     dayNotes: s.dayNotes,
+    bodyweight: s.bodyweight,
     appState: { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles },
   }, now);
 }
@@ -31,4 +33,10 @@ export function exportCsv() {
   const s = useAppStore.getState();
   const csv = workoutsToCsv(s.workouts, new Map(s.exercises.map((e) => [e.id, e])), s.settings.unit);
   downloadFile(`jim-workouts-${dateStamp()}.csv`, csv, 'text/csv');
+}
+
+/** The bodyweight log as its own CSV file (the workouts CSV keeps Strong's columns). */
+export function exportBodyweightCsv() {
+  const s = useAppStore.getState();
+  downloadFile(`jim-bodyweight-${dateStamp()}.csv`, bodyweightToCsv(s.bodyweight, s.settings.unit), 'text/csv');
 }

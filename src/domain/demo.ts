@@ -1,7 +1,8 @@
 // "Load demo data": ~14 months of push/pull/legs history across two gyms,
 // shaped so every progress feature has something to show. Everything is
 // tagged `demo: true` so "Clear demo data" never touches real workouts.
-import type { Gym, SetType, Workout, WorkoutExercise, WorkoutSet } from './types';
+import type { BodyweightEntry, Gym, SetType, Workout, WorkoutExercise, WorkoutSet } from './types';
+import { isoDay } from './dayNotes';
 import { DAY_MS } from './muscles';
 import { pickComparison, seededRng } from './volumeComparison';
 import { workoutVolume } from './records';
@@ -71,8 +72,9 @@ const round = (x: number, step: number) => Math.round(x / step) * step;
  * - Overhead Press: stuck for 6+ weeks after a 52.5 kg best → plateau alert.
  * - Lateral Raise: the last two main-gym sessions were below 10 reps → "↓ Consider lighter".
  * - Leg Press: much lighter at the hotel gym → switching gyms changes PREVIOUS.
+ * - Bodyweight: see generateDemoBodyweight.
  */
-export function generateDemoData(now: number, newId: () => string): { gyms: Gym[]; workouts: Workout[] } {
+export function generateDemoData(now: number, newId: () => string): { gyms: Gym[]; workouts: Workout[]; bodyweight: BodyweightEntry[] } {
   const rng = seededRng('jim-demo');
   const start = new Date(now - 420 * DAY_MS);
   start.setHours(0, 0, 0, 0);
@@ -180,5 +182,43 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
     }
     workouts.push(w);
   });
-  return { gyms: DEMO_GYMS.map((g) => ({ ...g })), workouts };
+  return { gyms: DEMO_GYMS.map((g) => ({ ...g })), workouts, bodyweight: generateDemoBodyweight(now, newId) };
+}
+
+/** Days ago with no bodyweight entries (a holiday): longer than BW_MAX_GAP_DAYS, so charts show a gap. */
+export const DEMO_BW_GAP: readonly [number, number] = [150, 131];
+
+/**
+ * ~14 months of bodyweight, about three mornings a week, with a gentle,
+ * realistic drift: a slow cut from about 83 kg to 79.5 kg over the first
+ * eight months, a holiday with no entries and a little gained, then a slow
+ * lean gain. Day-to-day noise of a few hundred grams. Its own seeded
+ * generator, so no other demo value changes.
+ */
+export function generateDemoBodyweight(now: number, newId: () => string): BodyweightEntry[] {
+  const rng = seededRng('jim-demo-bodyweight');
+  const out: BodyweightEntry[] = [];
+  const total = 420;
+  const today = new Date(now);
+  for (let ago = total; ago >= 0; ago--) {
+    if (ago <= DEMO_BW_GAP[0] && ago >= DEMO_BW_GAP[1]) continue;
+    // Calendar arithmetic at local noon: one entry per day, also across DST changes.
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ago, 12);
+    const wd = (d.getDay() + 6) % 7; // 0 = Monday
+    // Mondays, Wednesdays and Fridays mostly; now and then another day, or a missed one.
+    const planned = wd === 0 || wd === 2 || wd === 4;
+    if (planned ? rng() < 0.12 : rng() > 0.08) continue;
+    const t = total - ago; // days since the start
+    const cutEnd = 240;
+    let trend = t <= cutEnd ? 83 - 3.5 * (t / cutEnd) : 79.5 + 1.1 * ((t - cutEnd) / (total - cutEnd));
+    // The holiday left about a kilo that fades over the next month.
+    const sinceHoliday = DEMO_BW_GAP[1] - ago;
+    if (sinceHoliday >= 0) trend += 1.2 * Math.max(0, 1 - sinceHoliday / 35);
+    const noise = (rng() + rng() + rng() - 1.5) * 0.5;
+    const e: BodyweightEntry = { id: newId(), date: isoDay(d.getTime()), weightKg: Math.round((trend + noise) * 10) / 10, demo: true };
+    if (!out.length) e.note = 'Morning, before breakfast';
+    if (sinceHoliday >= 0 && !out.some((x) => x.note === 'Back from holiday')) e.note = 'Back from holiday';
+    out.push(e);
+  }
+  return out;
 }

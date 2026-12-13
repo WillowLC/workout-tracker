@@ -159,6 +159,37 @@ describe('prepareAnalysis', () => {
     expect(withBw.excluded.noBodyweight).toEqual([]);
   });
 
+  it('takes bodyweight from the log (Phase 3): nearest entry within 14 days, real entries for real workouts', () => {
+    // series() puts sessions 3 days apart from T0 (5 Jan 2026): 5, 8 and 11 January.
+    const ws = series('dip', [10, 10, 10], {}, 6);
+    const exercises = exMap(ex('dip', 'weighted_bodyweight', 'Bodyweight'), ex('assisted', 'assisted_bodyweight', 'Assisted'));
+    const entries = [
+      { id: 'a', date: '2026-01-04', weightKg: 80 },
+      { id: 'b', date: '2026-01-10', weightKg: 82 },
+      // Demo entries never feed real workouts.
+      { id: 'd', date: '2026-01-05', weightKg: 120, demo: true },
+    ];
+    const d = prepareAnalysis({ workouts: ws, exercises, countWarmups: false, bodyweightEntries: entries });
+    expect(d.lifts.get('dip')!.sessions.map((x) => x.loadKg)).toEqual([90, 92, 92]);
+    expect(d.lifts.get('dip')!.sessions[0].e1rmKg).toBeCloseTo(estimate1RM(90, 6)!, 10);
+
+    // Only the demo entry: real workouts get no bodyweight.
+    const demoOnly = prepareAnalysis({ workouts: ws, exercises, countWarmups: false, bodyweightEntries: [entries[2]] });
+    expect(demoOnly.excluded.noBodyweight).toEqual([{ exerciseId: 'dip', sessions: 3 }]);
+
+    // Demo workouts use demo entries only.
+    const demoWs = series('dip', [10], { demo: true }, 6);
+    const demo = prepareAnalysis({ workouts: demoWs, exercises, countWarmups: false, bodyweightEntries: entries });
+    expect(demo.source).toBe('demo');
+    expect(demo.lifts.get('dip')!.sessions[0].loadKg).toBe(130);
+
+    // Assisted: bodyweight minus assistance. More than 14 days from any entry: left out.
+    const assisted = [workout(T0, [we('assisted', [set(30, 8)])]), workout(T0 + 30 * DAY, [we('assisted', [set(30, 8)])])];
+    const a = prepareAnalysis({ workouts: assisted, exercises, countWarmups: false, bodyweightEntries: entries });
+    expect(a.lifts.get('assisted')!.sessions.map((x) => x.loadKg)).toEqual([50]);
+    expect(a.excluded.noBodyweight).toEqual([{ exerciseId: 'assisted', sessions: 1 }]);
+  });
+
   it('skips lifts without a load and unknown exercises, and honours the period', () => {
     const ws = [
       workout(T0, [we('plank', [set(undefined, undefined, 'normal', { durationSec: 60 })]), we('ghost', [set(50, 5)]), we('bench', [set(80, 5)])]),

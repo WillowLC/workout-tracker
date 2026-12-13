@@ -1,7 +1,7 @@
 // Application data store. Holds everything in memory (the data set is small)
 // and writes through to IndexedDB on every change via src/db/repo.ts.
 import { create } from 'zustand';
-import type { DayNote, Exercise, FolderInfo, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
+import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
 import { DEFAULT_SETTINGS } from '../domain/types';
 import * as repo from '../db/repo';
 import { buildPRHistory, PR_HISTORY_VERSION, workoutPRRecords } from '../domain/prs';
@@ -17,6 +17,7 @@ import { RECENT_COMPARISONS_KEPT } from '../domain/volumeComparison';
 import { renameFolderInfo } from '../domain/templates';
 import { drawInspiration } from '../domain/inspiration';
 import { sanitizeLayout, type HomeTile } from '../domain/homeLayout';
+import { mergeBodyweight, upsertBodyweight } from '../domain/bodyweight';
 
 export interface AppMeta {
   lastBackupAt?: number;
@@ -54,6 +55,8 @@ interface AppState {
   gyms: Gym[];
   /** One row per PR ever set (derived from history; see domain/prs.ts). */
   personalRecords: PersonalRecord[];
+  /** Bodyweight log, one entry per local day (any order). */
+  bodyweight: BodyweightEntry[];
 
   init: () => Promise<void>;
 
@@ -80,6 +83,11 @@ interface AppState {
   // Calendar notes
   saveDayNote: (n: DayNote) => Promise<void>;
   deleteDayNote: (id: string) => Promise<DayNote | undefined>;
+
+  // Bodyweight
+  /** Add or edit an entry. Another entry on the same day is replaced; those are returned (for undo). */
+  saveBodyweight: (e: BodyweightEntry) => Promise<BodyweightEntry[]>;
+  deleteBodyweight: (id: string) => Promise<BodyweightEntry | undefined>;
 
   // Exercises
   saveExercise: (e: Exercise) => Promise<void>;
@@ -124,6 +132,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   meta: {},
   gyms: [],
   personalRecords: [],
+  bodyweight: [],
 
   init: async () => {
     const data = await repo.loadAll();
@@ -154,6 +163,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       active,
       gyms: data.gyms,
       personalRecords: data.personalRecords,
+      bodyweight: data.bodyweight,
       meta: { lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles: sanitizeLayout(homeTiles) },
     });
     // The PR rules changed since the table was built: replay history once.
@@ -261,6 +271,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     const notes = get().dayNotes.filter((x) => x.id !== id);
     set({ dayNotes: notes });
     await repo.setMeta('dayNotes', notes);
+    return gone;
+  },
+
+  saveBodyweight: async (e) => {
+    const { entries, replaced } = upsertBodyweight(get().bodyweight, e);
+    set({ bodyweight: entries });
+    if (replaced.length) await repo.deleteBodyweightRows(replaced.map((x) => x.id));
+    await repo.putBodyweight([e]);
+    return replaced;
+  },
+
+  deleteBodyweight: async (id) => {
+    const gone = get().bodyweight.find((x) => x.id === id);
+    set((s) => ({ bodyweight: s.bodyweight.filter((x) => x.id !== id) }));
+    await repo.deleteBodyweightRows([id]);
     return gone;
   },
 
@@ -377,6 +402,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const gy = mergeById(s.gyms, b.gyms ?? []);
     const newFolders = (b.folders ?? []).filter((f) => !s.folders.some((x) => x.name === f.name));
     if (newFolders.length) await repo.setMeta('folders', [...s.folders, ...newFolders]);
+    const bw = mergeBodyweight(s.bodyweight, b.bodyweight ?? []);
     const notes = mergeById(s.dayNotes, b.dayNotes ?? []);
     if (notes.added) await repo.setMeta('dayNotes', notes.items);
     if (b.appState) {
@@ -388,6 +414,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       workouts: wo.items.slice(s.workouts.length + activeRow.length),
       templates: tp.items.slice(s.templates.length),
       gyms: gy.items.slice(s.gyms.length),
+      bodyweight: bw.add,
     });
     await get().init();
     await get().rebuildPRs();
@@ -401,10 +428,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   loadDemoData: async () => {
     await get().clearDemoData();
-    const { gyms, workouts } = generateDemoData(Date.now(), newId);
+    const { gyms, workouts, bodyweight: demoBw } = generateDemoData(Date.now(), newId);
+    // Your own bodyweight entries win: demo entries only fill days you haven't logged.
+    const bw = mergeBodyweight(get().bodyweight, demoBw);
     await repo.putGyms(gyms);
     await repo.putWorkouts(workouts);
-    set((s) => ({ gyms: [...s.gyms, ...gyms], workouts: [...s.workouts, ...workouts] }));
+    await repo.putBodyweight(bw.add);
+    set((s) => ({ gyms: [...s.gyms, ...gyms], workouts: [...s.workouts, ...workouts], bodyweight: bw.items }));
     if (!get().settings.currentGymId) await get().updateSettings({ currentGymId: gyms[0].id });
     await get().rebuildPRs();
     return workouts.length;
@@ -414,7 +444,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const s = get();
     const demoGyms = new Set(s.gyms.filter((g) => g.demo).map((g) => g.id));
     const demoWorkouts = s.workouts.filter((w) => w.demo).map((w) => w.id);
-    if (!demoGyms.size && !demoWorkouts.length) return 0;
+    const demoBw = s.bodyweight.filter((e) => e.demo).map((e) => e.id);
+    if (!demoGyms.size && !demoWorkouts.length && !demoBw.length) return 0;
     // Real workouts that were tagged with a demo gym just lose the gym.
     const retagged = s.workouts.filter((w) => !w.demo && w.gymId && demoGyms.has(w.gymId)).map((w) => ({ ...w, gymId: undefined }));
     const active = s.active?.gymId && demoGyms.has(s.active.gymId) ? { ...s.active, gymId: undefined } : s.active;
@@ -422,9 +453,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       gyms: s.gyms.filter((g) => !demoGyms.has(g.id)),
       workouts: s.workouts.filter((w) => !drop.has(w.id)).map((w) => retagged.find((r) => r.id === w.id) ?? w),
+      bodyweight: s.bodyweight.filter((e) => !e.demo),
       active,
     });
     await repo.deleteWorkoutRows(demoWorkouts);
+    await repo.deleteBodyweightRows(demoBw);
     await repo.deleteGymRows([...demoGyms]);
     await repo.putWorkouts(active && active !== s.active ? [...retagged, active] : retagged);
     if (s.settings.currentGymId && demoGyms.has(s.settings.currentGymId)) await get().updateSettings({ currentGymId: undefined });

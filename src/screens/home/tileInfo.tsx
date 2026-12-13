@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { TileKind } from '../../domain/homeLayout';
 import {
   IconAlert, IconBulb, IconCalendar, IconCheckCircle, IconDownload, IconFolder, IconGauge, IconHistory, IconLocation,
-  IconPlay, IconQuote, IconTimer, IconTrophy, IconWeight, IconWorkout, IconChevronRight, IconMoon, IconExercises,
+  IconPlay, IconQuote, IconTimer, IconTrophy, IconWeight, IconWorkout, IconChevronRight, IconMoon, IconExercises, IconScale,
 } from '../../components/icons';
 
 /** Name, one-line description and icon of each tile, for "Add tile" and screen readers. */
@@ -28,5 +28,6 @@ export const TILE_INFO: Record<TileKind, { name: string; description: string; ic
   backup: { name: 'Backup', description: 'When you last backed up, with a one-tap backup', icon: <IconDownload size={20} /> },
   allTime: { name: 'All time', description: 'Everything you’ve ever lifted', icon: <IconWeight size={20} /> },
   quote: { name: 'Words to lift by', description: 'A quote or gym fact, new each day', icon: <IconQuote size={20} /> },
+  bodyweight: { name: 'Bodyweight', description: 'Your latest weight and trend, with a quick Log button', icon: <IconScale size={20} /> },
   templates: { name: 'Templates', description: 'Your templates by folder, to preview and start', icon: <IconFolder size={20} /> },
 };

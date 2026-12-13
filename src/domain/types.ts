@@ -68,6 +68,20 @@ export interface Gym {
   demo?: boolean;
 }
 
+/**
+ * One bodyweight measurement. At most one entry per local day; logging a day
+ * that already has one replaces it (see domain/bodyweight.ts).
+ */
+export interface BodyweightEntry {
+  id: string;
+  /** Local calendar day, YYYY-MM-DD (like day notes). */
+  date: string;
+  weightKg: number;
+  note?: string;
+  /** Created by "Load demo data"; removed by "Clear demo data". */
+  demo?: boolean;
+}
+
 export type SetType = 'normal' | 'warmup' | 'drop' | 'failure';
 
 export interface WorkoutSet {

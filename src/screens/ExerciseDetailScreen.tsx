@@ -20,13 +20,15 @@ import { e1rmForDisplay } from '../lib/e1rmDisplay';
 import { IconChevronLeft, IconPin } from '../components/icons';
 import { Sparkline } from '../components/Trend';
 import { liftTrendView, trendMonthLabels } from '../lib/trendDisplay';
+import { bodyweightLookupFrom, formatRelativeStrength, relativeStrength } from '../domain/bodyweight';
+import { isReliableLift, liftMedianWorkingReps } from '../lib/analysis/sessions';
 
 type Tab = 'about' | 'history' | 'records' | 'charts';
 
 export function ExerciseDetailScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { exercises, workouts, settings, saveExercise, gyms } = useAppStore();
+  const { exercises, workouts, settings, saveExercise, gyms, bodyweight } = useAppStore();
   const [gymFilter, setGymFilter] = useState<string>('');
   const showToast = useUiStore((s) => s.showToast);
   const ex = exercises.find((e) => e.id === id);
@@ -44,6 +46,16 @@ export function ExerciseDetailScreen() {
   );
   const e1 = useMemo(() => (ex ? e1rmForDisplay(records, ex.trackingType, 'ExerciseDetail.records', ex.id) : undefined), [ex, records]);
   const trend = useMemo(() => (ex ? liftTrendView(workouts, ex, settings, Date.now()) : undefined), [ex, workouts, settings]);
+  // Best e1RM ÷ bodyweight on that day: weight & reps lifts trained mostly at 12 reps or fewer, same scope as Records.
+  const relStrength = useMemo(() => {
+    if (!ex || ex.trackingType !== 'weight_reps' || !e1 || !records?.bestE1RMSet) return undefined;
+    const scoped = gymFilter ? workouts.filter((w) => w.gymId === gymFilter) : workouts;
+    if (!isReliableLift(liftMedianWorkingReps(scoped, ex.id, settings.countWarmupsInStats))) return undefined;
+    const setId = records.bestE1RMSet.id;
+    const at = sessions.find((s) => s.we.sets.some((x) => x.id === setId))?.workout.startedAt;
+    const r = relativeStrength(e1.kg, at, bodyweightLookupFrom(bodyweight));
+    return r && at !== undefined ? { ...r, at } : undefined;
+  }, [ex, e1, records, gymFilter, workouts, sessions, settings.countWarmupsInStats, bodyweight]);
   const gymsUsed = useMemo(() => gyms.filter((g) => sessions.some((s) => s.workout.gymId === g.id)), [gyms, sessions]);
 
   if (!ex || !records) return <div><PageHeader title="Exercise" left={<Button variant="ghost" aria-label="Back" onClick={() => navigate(-1)}><IconChevronLeft size={20} /></Button>} /><EmptyState title="Exercise not found" /></div>;
@@ -138,6 +150,10 @@ export function ExerciseDetailScreen() {
                 <dt className="text-muted">Best set</dt><dd className="text-right font-semibold tabular">{formatSet(records.bestSet, t, unit)}</dd>
                 {hasLoadVolume(t) && <><dt className="text-muted">Best est. 1RM</dt><dd className="text-right font-semibold tabular">{e1 ? w(e1.kg) : records.bestE1RM === undefined ? '—' : formatSet(records.bestSet, t, unit)}</dd>
                   {e1?.highRep && records.bestE1RMSet && <dd className="col-span-2 text-xs text-muted -mt-1">High-rep estimate, from {formatSet(records.bestE1RMSet, t, unit)}. Estimates from more than 12 reps are rougher.</dd>}</>}
+                {relStrength && <><dt className="text-muted">Relative strength</dt><dd className="text-right font-semibold tabular">{formatRelativeStrength(relStrength.ratio)}</dd>
+                  <dd className="col-span-2 text-xs text-muted -mt-1">Best est. 1RM, set on {formatDate(relStrength.at, { day: 'numeric', month: 'short', year: 'numeric' })}, ÷ your bodyweight then ({formatKg(relStrength.bodyweightKg, unit)}).</dd></>}
+                {t === 'weight_reps' && e1 && !bodyweight.length && <dd className="col-span-2 text-xs text-muted">
+                  <button type="button" className="underline min-h-[44px] text-left" onClick={() => navigate('/settings/bodyweight')}>Log your bodyweight</button> to see this lift relative to it.</dd>}
                 <dt className="text-muted">Best session volume</dt><dd className="text-right font-semibold tabular">{volumeText(records.bestVolume)}</dd>
                 <dt className="text-muted">Sessions</dt><dd className="text-right tabular">{records.sessionCount}</dd>
               </dl>

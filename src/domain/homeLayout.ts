@@ -6,7 +6,7 @@
 export const TILE_KINDS = [
   'today', 'week', 'streak', 'recap', 'prs', 'sets', 'rested', 'gym', 'mainLift', 'lastWorkout',
   'volume', 'intensity', 'pushPull', 'tomorrow', 'time', 'calendar', 'plateau', 'rhythm', 'backup',
-  'allTime', 'quote', 'templates',
+  'allTime', 'quote', 'templates', 'bodyweight',
 ] as const;
 export type TileKind = (typeof TILE_KINDS)[number];
 export type TileSize = 'small' | 'wide';
@@ -40,11 +40,12 @@ export const TILE_SIZES: Record<TileKind, readonly TileSize[]> = {
   allTime: ['wide', 'small'],
   quote: ['wide', 'small'],
   templates: ['wide'],
+  bodyweight: ['small', 'wide'],
 };
 
 /** The layout a new user starts with (and "Reset to default"). */
 export const DEFAULT_LAYOUT: readonly HomeTile[] = (
-  ['today', 'week', 'streak', 'recap', 'prs', 'sets', 'rested', 'gym', 'mainLift', 'lastWorkout', 'volume', 'intensity',
+  ['today', 'week', 'streak', 'recap', 'prs', 'sets', 'rested', 'gym', 'bodyweight', 'mainLift', 'lastWorkout', 'volume', 'intensity',
     'pushPull', 'tomorrow', 'time', 'calendar', 'plateau', 'rhythm', 'backup', 'allTime', 'quote', 'templates'] as TileKind[]
 ).map((kind) => ({ kind, size: TILE_SIZES[kind][0] }));
 

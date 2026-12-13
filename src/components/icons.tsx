@@ -306,3 +306,12 @@ export const IconMore = ({ size = 24, className }: IconProps) => (
     <circle cx="18.5" cy="12" r="1.7" />
   </svg>
 );
+
+/** Bodyweight: bathroom scale with a dial */
+export const IconScale = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+    <path d="M7.5 10a6 6 0 0 1 9 0" />
+    <path d="M12 10.5l1.6-2.6" />
+  </Icon>
+);

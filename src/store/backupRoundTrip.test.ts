@@ -22,6 +22,7 @@ function snapshot() {
     settings: s.settings,
     gyms: sortById(s.gyms),
     personalRecords: sortById(s.personalRecords),
+    bodyweight: sortById(s.bodyweight),
     meta: {
       inspirationDeck: s.meta.inspirationDeck,
       lastInspiration: s.meta.lastInspiration,
@@ -47,6 +48,7 @@ describe('backup round trip', () => {
     await st().createExercise({ name: 'My Press', bodyPart: 'Chest', equipment: 'Machine', trackingType: 'weight_reps', primaryMuscles: ['chest_mid'], secondaryMuscles: [] });
     await st().saveTemplate({ id: 't1', name: 'Push', folder: 'PPL', order: 0, exercises: [{ exerciseId: ex.id, order: 0, sets: [{ type: 'warmup' }, { type: 'normal', targetReps: 8 }], repRange: { min: 5, max: 8 } }] });
     await st().saveFolders([{ name: 'PPL', order: 0, mode: 'cycle', cycle: ['t1', null], collapsed: true }]);
+    await st().saveBodyweight({ id: 'bw-mine', date: '2026-12-02', weightKg: 81.4, note: 'After "flu", light' });
     await st().saveDayNote({ id: 'n1', from: '2026-12-01', to: '2026-12-03', text: 'Flu', category: 'sick', createdAt: 1, updatedAt: 2 });
     await st().updateSettings({ showRpe: true, weeklySetTarget: { min: 12, max: 18 }, muscleTargets: { calves: { min: 6, max: 10 } } });
     await st().rateWorkout(st().workouts[0].id, 8);
@@ -61,6 +63,8 @@ describe('backup round trip', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const before = snapshot();
+    expect(before.bodyweight.length).toBeGreaterThan(100);
+    expect(before.bodyweight.some((e) => !e.demo)).toBe(true);
     const file = JSON.parse(JSON.stringify(buildBackup(st(), Date.now())));
 
     // A brand-new device: nothing stored at all.

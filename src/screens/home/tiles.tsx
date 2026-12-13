@@ -32,6 +32,11 @@ import {
   IconLocation, IconPlus, IconQuote, IconReorder, IconTrophy,
 } from '../../components/icons';
 import { TILE_INFO } from './tileInfo';
+import type { BodyweightEntry, Settings } from '../../domain/types';
+import { bodyweightChange, latestEntry } from '../../domain/bodyweight';
+import { isoToNoon } from '../../domain/dayNotes';
+import { BodyweightSpark, ChangeLine } from '../../components/Bodyweight';
+import { IconScale } from '../../components/icons';
 
 /** What the home screen shares with its tiles. */
 export interface HomeCtx {
@@ -46,6 +51,8 @@ export interface HomeCtx {
   start: (t?: Template) => void;
   openPlateau: (exerciseId: string) => void;
   openGym: () => void;
+  /** Open the quick bodyweight entry sheet. */
+  openBodyweight: () => void;
   openReorder: () => void;
 }
 
@@ -353,6 +360,57 @@ export function GymTile({ ctx }: TileProps) {
       </span>
     </TileCard>
   );
+}
+
+/**
+ * Bodyweight: latest value, the 30-day change and a 3-month line, with a Log
+ * button for the quick-entry sheet. With nothing logged it invites the first
+ * entry. Presentational, so the gallery can show every state.
+ */
+export function BodyweightTileView({ size, entries, unit, now, onOpen, onLog }: {
+  size: TileSize; entries: readonly BodyweightEntry[]; unit: Settings['unit']; now: number; onOpen: () => void; onLog: () => void;
+}) {
+  const latest = latestEntry(entries);
+  const change = useMemo(() => bodyweightChange(entries), [entries]);
+  // Wide: "+ Log" in the heading row. Small: a round plus at the bottom, so the heading isn't cut short.
+  // Either way a 44 px target around a smaller pill.
+  const wide = size === 'wide';
+  const log = (
+    <button type="button" onClick={onLog} aria-label="Log bodyweight"
+      className={`pointer-events-auto min-h-[44px] flex items-center shrink-0 ${wide ? '-my-3.5 -mr-2 px-2' : '-m-1.5 min-w-[44px] justify-center'}`}>
+      <span className={`h-8 rounded-full bg-accent-soft text-accent text-[13px] font-semibold inline-flex items-center justify-center gap-1 ${wide ? 'px-3' : 'w-8'}`}>
+        <IconPlus size={16} />{wide && 'Log'}
+      </span>
+    </button>
+  );
+  return (
+    <TileCard compact title="Bodyweight" aside={wide ? log : undefined} onOpen={onOpen} openLabel={latest ? `Open bodyweight, latest ${formatKg(latest.weightKg, unit)}` : 'Open bodyweight'}>
+      {latest ? (
+        <span className="flex flex-col gap-1 min-w-0">
+          <span className={`${big} ${wide ? 'text-[34px]' : 'text-[28px]'} leading-none whitespace-nowrap`}>{formatKg(latest.weightKg, unit)}</span>
+          {change ? <ChangeLine change={change} unit={unit} wrap /> : <Muted className="!text-xs">{entries.length === 1 ? 'Log again to see a trend' : daysAgo(isoToNoon(latest.date), now)}</Muted>}
+        </span>
+      ) : (
+        <span className="flex flex-col gap-2">
+          <span className="w-9 h-9 rounded-full bg-surface-2 flex items-center justify-center"><IconScale size={20} /></span>
+          <Muted className="!text-xs">Log your weight to see your trend here.</Muted>
+        </span>
+      )}
+      {(entries.length > 1 || !wide) && (
+        <span className="flex items-end gap-2 min-w-0">
+          <span className="flex-1 min-w-0">{entries.length > 1 && <BodyweightSpark entries={entries} now={now} height={wide ? 40 : 28} />}</span>
+          {!wide && log}
+        </span>
+      )}
+    </TileCard>
+  );
+}
+
+export function BodyweightTile({ size, ctx }: TileProps) {
+  const navigate = useNavigate();
+  const entries = useAppStore((s) => s.bodyweight);
+  const unit = useAppStore((s) => s.settings.unit);
+  return <BodyweightTileView size={size} entries={entries} unit={unit} now={ctx.now} onOpen={() => navigate('/settings/bodyweight')} onLog={ctx.openBodyweight} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -818,4 +876,5 @@ export const TILE_COMPONENTS: Record<TileKind, (p: TileProps) => JSX.Element | n
   allTime: AllTimeTile,
   quote: QuoteTile,
   templates: TemplatesTile,
+  bodyweight: BodyweightTile,
 };

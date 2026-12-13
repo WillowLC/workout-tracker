@@ -14,6 +14,7 @@ import { InstallHint } from '../components/shell';
 import { JimLogo } from '../components/JimLogo';
 import { ReorderList } from '../components/ReorderList';
 import { GymMenu } from '../components/GymSelector';
+import { BodyweightSheet } from '../components/Bodyweight';
 import { IconClose, IconEdit, IconFolder, IconPlus, IconReset } from '../components/icons';
 import { PlateauIdeas } from '../components/Plateau';
 import { MuscleSelect } from '../components/MuscleSelect';
@@ -48,6 +49,7 @@ export function WorkoutHome() {
   const [confirmDelete, setConfirmDelete] = useState<Template | null>(null);
   const [reordering, setReordering] = useState(false);
   const [gymSheet, setGymSheet] = useState(false);
+  const [bwSheet, setBwSheet] = useState(false);
   const groups = useMemo(() => groupTemplatesByFolder(templates, folders), [templates, folders]);
   const folderList = groups.map(([f]) => f).filter(Boolean);
   const byId = useMemo(() => new Map(templates.map((t) => [t.id, t])), [templates]);
@@ -106,6 +108,7 @@ export function WorkoutHome() {
     start,
     openPlateau: setPlateauFor,
     openGym: () => setGymSheet(true),
+    openBodyweight: () => setBwSheet(true),
     openReorder: () => setReordering(true),
   };
   const showInstall = !editing && !meta.installHintDismissed && !isStandalone();
@@ -204,6 +207,7 @@ export function WorkoutHome() {
         }]}
       />
 
+      <BodyweightSheet open={bwSheet} onClose={() => setBwSheet(false)} />
       <Sheet open={gymSheet} title="Current gym" onClose={() => setGymSheet(false)}>
         <GymMenu gyms={gyms} currentId={settings.currentGymId} allowNone
           onPick={(id) => { void setCurrentGym(id); setGymSheet(false); }}

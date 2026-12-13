@@ -84,6 +84,16 @@ describe('pre-v2 backup fixture', () => {
     expect(ids(s.templates)).toEqual(ids(b.templates));
   });
 
+  it('has no bodyweight: Replace clears the log, Merge keeps yours', async () => {
+    const b = load();
+    expect(b.bodyweight).toBeUndefined();
+    await st().saveBodyweight({ id: 'bw1', date: '2026-12-01', weightKg: 80 });
+    await st().importBackup(b, 'merge');
+    expect(st().bodyweight).toEqual([{ id: 'bw1', date: '2026-12-01', weightKg: 80 }]);
+    await st().importBackup(load(), 'replace');
+    expect(st().bodyweight).toEqual([]);
+  });
+
   it('merging the same backup twice adds nothing the second time', async () => {
     const b = load();
     await st().importBackup(b, 'merge');

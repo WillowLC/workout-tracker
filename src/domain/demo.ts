@@ -1,7 +1,7 @@
 // "Load demo data": ~14 months of push/pull/legs history across two gyms,
 // shaped so every progress feature has something to show. Everything is
 // tagged `demo: true` so "Clear demo data" never touches real workouts.
-import type { BodyweightEntry, Gym, SetType, Workout, WorkoutExercise, WorkoutSet } from './types';
+import type { BodyweightEntry, DayNote, DayNoteCategory, Gym, SetType, Workout, WorkoutExercise, WorkoutSet } from './types';
 import { isoDay } from './dayNotes';
 import { DAY_MS } from './muscles';
 import { pickComparison, seededRng } from './volumeComparison';
@@ -109,6 +109,22 @@ export const DEMO_HOTEL_READS_HEAVIER: Readonly<Record<string, number>> = {
 };
 
 /**
+ * Breaks in training (comeback cues, Phase 8): no workouts from `fromAgo` to
+ * `toAgo` days ago (both included), a day note saying why, and each lift's
+ * first sessions back lighter by `dips` (then the normal climb). The travel
+ * and holiday breaks are both 3 weeks or so, so comebacks after breaks like
+ * them get a personal factor. The holiday is the bodyweight log's gap.
+ */
+export const DEMO_BREAKS: readonly { fromAgo: number; toAgo: number; category: DayNoteCategory; text: string; dips: number[] }[] = [
+  { fromAgo: 300, toAgo: 280, category: 'travel', text: 'Work trip', dips: [0.9, 0.95, 0.98] },
+  { fromAgo: 230, toAgo: 218, category: 'sick', text: '', dips: [0.86, 0.92, 0.96] },
+  { fromAgo: 150, toAgo: 131, category: 'holiday', text: '', dips: [0.92, 0.96, 0.99] },
+];
+
+/** Skipped in the last this-many days (sore elbow, no note): its own comeback hint when added to a workout. */
+export const DEMO_SKIPPED_LIFT = { id: 'seed-incline-bench-press-dumbbell', days: 24 };
+
+/**
  * Deterministic demo history ending just before `now`. Scenarios:
  * - Bench Press: the last session at the main gym hit the top of 5–8 on every set → "↑ Try +2.5 kg".
  * - Overhead Press: stuck for 6+ weeks after a 52.5 kg best → plateau alert.
@@ -120,8 +136,10 @@ export const DEMO_HOTEL_READS_HEAVIER: Readonly<Record<string, number>> = {
  *   weaker): logged left and right for the last DEMO_SIDES_FROM_DAYS days → PREVIOUS
  *   "20 kg × 8 / 9" and the Left vs right line on Exercise detail.
  * - Bodyweight: see generateDemoBodyweight.
+ * - Breaks (DEMO_BREAKS): a work trip, two weeks sick and a holiday, each
+ *   with a dip and a recovery; Incline Bench Press skipped lately (DEMO_SKIPPED_LIFT).
  */
-export function generateDemoData(now: number, newId: () => string): { gyms: Gym[]; workouts: Workout[]; bodyweight: BodyweightEntry[] } {
+export function generateDemoData(now: number, newId: () => string): { gyms: Gym[]; workouts: Workout[]; bodyweight: BodyweightEntry[]; dayNotes: DayNote[] } {
   const rng = seededRng('jim-demo');
   const start = new Date(now - 420 * DAY_MS);
   start.setHours(0, 0, 0, 0);
@@ -129,16 +147,23 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
   const workouts: Workout[] = [];
   let dayIdx = 0;
 
-  const slots: { at: number; day: number; gymId: string }[] = [];
+  const today = new Date(now);
+  const agoIso = (n: number) => isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - n, 12).getTime());
+  const breaks = DEMO_BREAKS.map((b) => ({ ...b, from: agoIso(b.fromAgo), to: agoIso(b.toAgo) }));
+  const slots: { at: number; day: number; gymId: string; afterBreak: number }[] = [];
   for (let d = new Date(start); d.getTime() < now; d.setDate(d.getDate() + 1)) {
     const wd = (d.getDay() + 6) % 7; // 0 = Monday
     if (wd !== 0 && wd !== 2 && wd !== 4) continue;
+    const iso = isoDay(d.getTime());
+    if (breaks.some((b) => b.from <= iso && iso <= b.to)) continue;
     const at = new Date(d);
     // Mostly evenings, some morning Fridays.
     if (wd === 4 && slots.length % 4 === 1) at.setHours(7, 30 + Math.floor(rng() * 20));
     else at.setHours(17 + Math.floor(rng() * 2), Math.floor(rng() * 50));
     if (at.getTime() + 80 * 60_000 > now) continue;
-    slots.push({ at: at.getTime(), day: dayIdx % 3, gymId: slots.length % 5 === 3 ? DEMO_GYM_TRAVEL : DEMO_GYM_MAIN });
+    let afterBreak = -1;
+    breaks.forEach((b, k) => { if (b.to < iso) afterBreak = k; });
+    slots.push({ at: at.getTime(), day: dayIdx % 3, gymId: slots.length % 5 === 3 ? DEMO_GYM_TRAVEL : DEMO_GYM_MAIN, afterBreak });
     dayIdx++;
   }
   // The last session of each exercise at the main gym (for scripted endings).
@@ -154,12 +179,15 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
   for (const sl of slots) totals.set(sl.day, (totals.get(sl.day) ?? 0) + 1);
 
   const recent: string[] = [];
+  // Sessions of each lift since the last break, for the dips.
+  const sinceBreak = new Map<string, number>();
   slots.forEach((slot, i) => {
     const day = DAYS[slot.day];
     const daysAgo = (now - slot.at) / DAY_MS;
     const travel = slot.gymId === DEMO_GYM_TRAVEL;
     let clock = slot.at + 5 * 60_000;
-    const exercises: WorkoutExercise[] = day.plans.map((p, order) => {
+    const plans = day.plans.filter((p) => !(p.id === DEMO_SKIPPED_LIFT.id && daysAgo <= DEMO_SKIPPED_LIFT.days));
+    const exercises: WorkoutExercise[] = plans.map((p, order) => {
       const k = sessionsOf.get(p.id) ?? 0;
       sessionsOf.set(p.id, k + 1);
       const total = totals.get(slot.day)!;
@@ -181,6 +209,19 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
       }
       if (p.id === 'seed-lateral-raise-dumbbell') {
         if (i === lastMain.get(slot.day) || i === secondLastMain.get(slot.day)) { weights = [12, 12, 12]; reps = [8, 8, 7]; }
+      }
+      if (slot.afterBreak >= 0) {
+        // Back from a break: lighter for the first few sessions. Where the step is too coarse
+        // for the dip (a 15 kg face pull), the weight stays and the reps drop instead.
+        const key = `${p.id}:${slot.afterBreak}`;
+        const n = sinceBreak.get(key) ?? 0;
+        sinceBreak.set(key, n + 1);
+        const dip = DEMO_BREAKS[slot.afterBreak].dips[n];
+        if (dip !== undefined) {
+          const lighter = Math.max(p.step, round(weight * dip, p.step));
+          if (lighter < weight) weights = weights.map((w) => (w === weight ? lighter : Math.min(w, lighter)));
+          else reps = reps.map((r) => Math.max(1, Math.round(r - (1 - dip) * 30)));
+        }
       }
       if (travel) {
         // Different kit at the hotel. Leg press, seated row and lat pulldown read about
@@ -230,7 +271,10 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
     }
     workouts.push(w);
   });
-  return { gyms: DEMO_GYMS.map((g) => structuredClone(g)), workouts, bodyweight: generateDemoBodyweight(now, newId) };
+  const dayNotes: DayNote[] = breaks.map((b) => ({
+    id: newId(), from: b.from, to: b.to, text: b.text, category: b.category, createdAt: now, updatedAt: now, demo: true,
+  }));
+  return { gyms: DEMO_GYMS.map((g) => structuredClone(g)), workouts, bodyweight: generateDemoBodyweight(now, newId), dayNotes };
 }
 
 const ladders = new Map<string, { weight: number; pos: number; len: number }[]>();

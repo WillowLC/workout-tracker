@@ -43,6 +43,8 @@ import { Button, ConfirmDialog, EmptyState, MenuList, Sheet, inputClass } from '
 import { useWorkoutContext } from './useExerciseContext';
 import { IconPlus } from '../../components/icons';
 import { useIdleCalibration } from '../../lib/calibrationCache';
+import { useIdleComeback } from '../../lib/comebackCache';
+import { comebackHintLabel, comebackHintText } from '../../lib/comebackDisplay';
 import { gymLabel, gymStatus, sheetGym } from '../../lib/calibrationDisplay';
 import { CalibrationSheet, type CalibrationTarget } from '../calibration/CalibrationSheet';
 
@@ -79,7 +81,9 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const gyms = useAppStore((s) => s.gyms);
   // Gym calibration is looked up, never computed here (see lib/calibrationCache).
   const calibration = useIdleCalibration();
-  const { exMap, trackingOf, perExercise, prs, rows, prior } = useWorkoutContext(w, history, settings, template, calibration);
+  // Comeback history, likewise looked up only (lib/comebackCache).
+  const comebackHistory = useIdleComeback(mode === 'active' && settings.comebackSuggestions);
+  const { exMap, trackingOf, perExercise, prs, rows, prior } = useWorkoutContext(w, history, settings, template, calibration, comebackHistory);
 
   const [setMenu, setSetMenu] = useState<{ weId: string; setId: string } | null>(null);
   const [exMenu, setExMenu] = useState<string | null>(null);
@@ -240,6 +244,11 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     const e1 = e1rmForDisplay(rec, t, 'ExerciseCard.BestLine', we.exerciseId);
     const info = perExercise.get(we.exerciseId);
     const suggestion = mode === 'active' && settings.progressionHints ? info?.suggestion : null;
+    // After a break, the Comeback chip replaces the normal hint for this exercise.
+    const cb = mode === 'active' ? info?.comeback : undefined;
+    const hint = cb
+      ? { kind: 'comeback' as const, text: comebackHintText(hintWeight(cb.weightKg, t, settings.unit)), label: comebackHintLabel(hintWeight(cb.weightKg, t, settings.unit), cb.gapDays, cb.factor), onApply: () => applySuggestion(we.id, cb.weightKg) }
+      : suggestion ? { kind: suggestion.kind, text: hintText(suggestion, t, settings.unit), onApply: () => applySuggestion(we.id, suggestion.weightKg) } : undefined;
     // A record set in this workout clears the plateau straight away.
     const brokeRecord = [...prs.values()].some((h) => h.exerciseId === we.exerciseId && (h.kinds.includes('weight') || h.kinds.includes('e1rm')));
     const plateau = mode === 'active' && info?.plateau && !brokeRecord && (plateauSnoozes?.[we.exerciseId] ?? 0) < Date.now() ? info.plateau : null;
@@ -258,7 +267,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
         superset={g ? { letter: g.letter, colorIndex: g.colorIndex } : undefined}
         columns={columns}
         showRpe={settings.showRpe}
-        hint={suggestion ? { kind: suggestion.kind, text: hintText(suggestion, t, settings.unit), onApply: () => applySuggestion(we.id, suggestion.weightKg) } : undefined}
+        hint={hint}
         plateauWeeks={plateau ? plateau.weeks : undefined}
         onPlateau={() => setPlateauFor(we.exerciseId)}
         previousNote={info?.previous?.otherGym ? 'other gym' : undefined}

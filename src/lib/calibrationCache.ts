@@ -61,8 +61,8 @@ export function useCalibration(): CalibrationResult {
   return calibrationFor(useCalibrationKey());
 }
 
-type IdleHandle = { cancel: () => void };
-function whenIdle(fn: () => void): IdleHandle {
+export type IdleHandle = { cancel: () => void };
+export function whenIdle(fn: () => void): IdleHandle {
   const w = globalThis as typeof globalThis & {
     requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
     cancelIdleCallback?: (id: number) => void;

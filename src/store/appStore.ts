@@ -449,13 +449,15 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   loadDemoData: async () => {
     await get().clearDemoData();
-    const { gyms, workouts, bodyweight: demoBw } = generateDemoData(Date.now(), newId);
+    const { gyms, workouts, bodyweight: demoBw, dayNotes: demoNotes } = generateDemoData(Date.now(), newId);
     // Your own bodyweight entries win: demo entries only fill days you haven't logged.
     const bw = mergeBodyweight(get().bodyweight, demoBw);
     await repo.putGyms(gyms);
     await repo.putWorkouts(workouts);
     await repo.putBodyweight(bw.add);
-    set((s) => ({ gyms: [...s.gyms, ...gyms], workouts: [...s.workouts, ...workouts], bodyweight: bw.items }));
+    const notes = [...get().dayNotes, ...demoNotes];
+    await repo.setMeta('dayNotes', notes);
+    set((s) => ({ gyms: [...s.gyms, ...gyms], workouts: [...s.workouts, ...workouts], bodyweight: bw.items, dayNotes: notes }));
     if (!get().settings.currentGymId) await get().updateSettings({ currentGymId: gyms[0].id });
     await get().rebuildPRs();
     return workouts.length;
@@ -468,7 +470,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const demoBw = s.bodyweight.filter((e) => e.demo).map((e) => e.id);
     // Overrides set on or against a demo gym go with it.
     const demoCal = overridesTouchingGyms(s.calibrationOverrides, demoGyms).map((o) => o.id);
-    if (!demoGyms.size && !demoWorkouts.length && !demoBw.length) return 0;
+    const demoNotes = s.dayNotes.some((n) => n.demo);
+    if (!demoGyms.size && !demoWorkouts.length && !demoBw.length && !demoNotes) return 0;
     // Real workouts that were tagged with a demo gym just lose the gym.
     const retagged = s.workouts.filter((w) => !w.demo && w.gymId && demoGyms.has(w.gymId)).map((w) => ({ ...w, gymId: undefined }));
     const active = s.active?.gymId && demoGyms.has(s.active.gymId) ? { ...s.active, gymId: undefined } : s.active;
@@ -477,11 +480,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       gyms: s.gyms.filter((g) => !demoGyms.has(g.id)),
       workouts: s.workouts.filter((w) => !drop.has(w.id)).map((w) => retagged.find((r) => r.id === w.id) ?? w),
       bodyweight: s.bodyweight.filter((e) => !e.demo),
+      dayNotes: s.dayNotes.filter((n) => !n.demo),
       calibrationOverrides: s.calibrationOverrides.filter((o) => !demoCal.includes(o.id)),
       active,
     });
     await repo.deleteWorkoutRows(demoWorkouts);
     await repo.deleteBodyweightRows(demoBw);
+    if (demoNotes) await repo.setMeta('dayNotes', s.dayNotes.filter((n) => !n.demo));
     await repo.deleteCalibrationOverrideRows(demoCal);
     await repo.deleteGymRows([...demoGyms]);
     await repo.putWorkouts(active && active !== s.active ? [...retagged, active] : retagged);

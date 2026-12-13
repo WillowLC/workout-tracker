@@ -16,6 +16,10 @@ import { formatDateTime, formatPR } from '../../lib/format';
 import { WorkoutSummary } from '../../components/WorkoutSummary';
 import { Button } from '../../components/ui';
 import { IntensityPicker } from '../../components/IntensityPicker';
+import { ComebackSummaryLine } from '../../components/Comeback';
+import { useComeback } from '../../lib/comebackCache';
+import { comebackProgress } from '../../lib/analysis/comeback';
+import { progressText } from '../../lib/comebackDisplay';
 
 export function SummaryScreen() {
   const navigate = useNavigate();
@@ -25,6 +29,9 @@ export function SummaryScreen() {
   const exMap = useExerciseMap();
   const trackingOf = useTrackingOf();
   const [saved, setSaved] = useState<string | null>(null);
+  // Comeback progress (Phase 8): computed here, after the workout, never in the workout itself.
+  const comebackHistory = useComeback(settings.comebackSuggestions);
+  const comeback = useMemo(() => (summary && comebackHistory ? comebackProgress(comebackHistory, summary.workout) : undefined), [summary, comebackHistory]);
 
   const prs = useMemo(() => (summary ? personalRecords.filter((p) => p.workoutId === summary.workout.id) : []), [summary, personalRecords]);
   if (!summary) return <Navigate to="/" replace />;
@@ -60,7 +67,10 @@ export function SummaryScreen() {
           date={formatDateTime(w.startedAt)}
           duration={formatDuration(workoutDurationMs(w))}
           volume={formatVolume(volumeKg, settings.unit)}
-          comparison={pick && <VolumeComparisonLine volume={formatVolume(volumeKg, settings.unit)} comparison={formatComparison(pick)} className="text-center" />}
+          comparison={<>
+            {pick && <VolumeComparisonLine volume={formatVolume(volumeKg, settings.unit)} comparison={formatComparison(pick)} className="text-center" />}
+            {comeback && <ComebackSummaryLine text={progressText(comeback)} back={comeback.back} total={comeback.total} />}
+          </>}
           sets={completedSetCount(w, settings.countWarmupsInStats)}
           prs={prList}
           count={count}

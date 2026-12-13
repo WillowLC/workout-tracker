@@ -115,7 +115,7 @@ export function sanitizeDayNotes(raw: unknown): DayNote[] {
     const [from, to] = orderRange(r.from, r.to);
     const createdAt = typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : 0;
     const updatedAt = typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : createdAt;
-    out.push({ id: r.id, from, to, text, ...(category ? { category } : {}), createdAt, updatedAt });
+    out.push({ id: r.id, from, to, text, ...(category ? { category } : {}), createdAt, updatedAt, ...(r.demo === true ? { demo: true } : {}) });
   }
   return out;
 }

@@ -60,7 +60,7 @@ describe('pre-v2 backup fixture', () => {
     expect(s.active?.name).toBe('In progress');
     expect(s.settings).toMatchObject({ showRpe: true, weeklySetTarget: { min: 12, max: 18 } });
     // Phase 6: a pre-v2 backup leaves the rest timer off, with its defaults.
-    expect(s.settings).toMatchObject({ restTimer: false, defaultRestSeconds: 120, autoStartRestTimer: true, restSound: false });
+    expect(s.settings).toMatchObject({ restTimer: false, defaultRestSeconds: 120, autoStartRestTimer: true, restSound: false, comebackSuggestions: true });
     expect(s.exercises.some((e) => e.defaultRestSeconds !== undefined)).toBe(false);
     expect(s.meta).toMatchObject({ tagPromptDismissed: true, dismissedRecaps: ['month:2026-11'] });
     expect(s.personalRecords.length).toBeGreaterThan(0);

@@ -193,9 +193,17 @@ export interface Workout {
    * the last one. Removed when the workout is finished.
    */
   backfillFrom?: number;
+  /**
+   * The answer to the comeback banner in this (unfinished) workout: applied
+   * with the factor shown, so ghost weights are scaled, or dismissed ("Not
+   * today"). Removed when the workout is finished (see domain/comebackWeights.ts).
+   */
+  comeback?: WorkoutComebackChoice;
   /** Created by "Load demo data"; removed by "Clear demo data". */
   demo?: boolean;
 }
+
+export type WorkoutComebackChoice = { state: 'applied'; factor: number } | { state: 'dismissed' };
 
 export interface TemplateSet {
   type: SetType;
@@ -243,6 +251,8 @@ export interface DayNote {
   category?: DayNoteCategory;
   createdAt: number;
   updatedAt: number;
+  /** Created by "Load demo data"; removed by "Clear demo data". */
+  demo?: boolean;
 }
 
 export interface FolderInfo {
@@ -283,6 +293,8 @@ export interface Settings {
   autoStartRestTimer: boolean;
   /** A short beep at zero (Web Audio). */
   restSound: boolean;
+  /** Comeback cues after a break (Phase 8): the banner, Comeback hints and the summary line. On by default. */
+  comebackSuggestions: boolean;
 }
 
 export type WarmupScheme = 'standard' | 'short';
@@ -314,6 +326,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultRestSeconds: 120,
   autoStartRestTimer: true,
   restSound: false,
+  comebackSuggestions: true,
 };
 
 export type PRKind = 'weight' | 'e1rm' | 'volume';

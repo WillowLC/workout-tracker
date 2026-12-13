@@ -21,7 +21,7 @@ export interface ExerciseCardProps {
   columns: SetColumn[];
   showRpe: boolean;
   /** Progression suggestion chip under the BEST line. */
-  hint?: { kind: HintKind; text: string; onApply?: () => void };
+  hint?: { kind: HintKind; text: string; label?: string; onApply?: () => void };
   /** Weeks without a new record (shows the plateau tag). */
   plateauWeeks?: number;
   onPlateau?: () => void;

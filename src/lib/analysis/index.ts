@@ -9,3 +9,4 @@ export * from './quality';
 export * from './sessions';
 export * from './invariants';
 export * from './calibration';
+export * from './comeback';

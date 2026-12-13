@@ -69,6 +69,16 @@ export const COMEBACK_DEFAULTS: { minDays: number; factor: number }[] = [
 ];
 /** Added to the factor after illness or injury. */
 export const COMEBACK_ILLNESS_OR_INJURY = -0.05;
+/** Personal factor: break-length groups (days, lower bounds): 10–20, 21–41, 42+. */
+export const COMEBACK_LENGTH_GROUPS: readonly number[] = [10, 21, 42];
+/** Personal factor: a matching group needs this many past breaks and lift observations. */
+export const COMEBACK_MIN_BREAKS = 2;
+export const COMEBACK_MIN_OBSERVATIONS = 6;
+/** Baseline = median of a lift's last this-many sessions within COMEBACK_BEFORE_DAYS before the break. */
+export const COMEBACK_BASELINE_SESSIONS = 3;
+export const COMEBACK_BEFORE_DAYS = 42;
+/** A restart counts when the lift's first session after the break is within this many days of the return. */
+export const COMEBACK_AFTER_DAYS = 21;
 
 /**
  * Plausibility bounds every shown rate must sit within (Shared definitions,
@@ -81,6 +91,8 @@ export const BOUNDS = {
   goodDayResidualPct: [-25, 25] as const,
   /** Gym calibration factor. */
   calibrationFactor: [0.5, 2.0] as const,
+  /** Personal comeback factor (median restart ratio) before it is capped at 1. */
+  comebackFactor: [0.5, 1.5] as const,
 };
 
 /**

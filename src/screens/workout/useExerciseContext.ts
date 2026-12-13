@@ -12,6 +12,10 @@ import { detectPlateau, type Plateau } from '../../domain/plateau';
 import { useExerciseMap } from '../../store/selectors';
 import { conversionFor, convertValues, hintSessions, isAdjusted, type GymConversion } from '../../domain/gymConversion';
 import { isCalibrationEligible, type CalibrationResult } from '../../lib/analysis/calibration';
+import { workoutComeback, type ComebackHistory, type LiftComebackCue, type WorkoutComeback } from '../../lib/analysis/comeback';
+import { comebackScales, comebackWeightKg } from '../../domain/comebackWeights';
+import { barFor, inventoryFor } from '../../domain/inventory';
+import { useAppStore } from '../../store/appStore';
 
 export interface ExerciseContext {
   /** Session PREVIOUS comes from (gym-aware). */
@@ -26,6 +30,12 @@ export interface ExerciseContext {
    * hint are converted with it (Phase 7B).
    */
   conversion?: GymConversion;
+  /**
+   * Comeback cue (Phase 8): the exercise comes back after a break, and the
+   * suggested weight (last time's top working weight, gym-converted, times
+   * the factor, rounded down). Replaces the normal hint in the active workout.
+   */
+  comeback?: LiftComebackCue & { weightKg: number };
 }
 
 export interface RowContext {
@@ -39,9 +49,13 @@ export interface RowContext {
  * `calibration`: gym factors, looked up only (computed off this render path,
  * see lib/calibrationCache). Undefined until ready: nothing is converted, and
  * hints that would need a factor wait.
+ * `comebackHistory`: likewise looked up only (lib/comebackCache); undefined
+ * until ready, or when comeback suggestions are off: no comeback cues.
  */
-export function useWorkoutContext(w: Workout, history: Workout[], settings: Settings, template?: Template, calibration?: CalibrationResult) {
+export function useWorkoutContext(w: Workout, history: Workout[], settings: Settings, template?: Template, calibration?: CalibrationResult, comebackHistory?: ComebackHistory) {
   const exMap = useExerciseMap();
+  const dayNotes = useAppStore((s) => s.dayNotes);
+  const gym = useAppStore((s) => s.gyms.find((g) => g.id === w.gymId));
   const trackingOf = useMemo(() => (id: string) => exMap.get(id)?.trackingType, [exMap]);
 
   // History strictly before this workout (so editing past workouts shows what was "previous" then).
@@ -64,6 +78,15 @@ export function useWorkoutContext(w: Workout, history: Workout[], settings: Sett
     return map;
   }, [exerciseIds, prior, exMap, settings.countWarmupsInStats, w.gymId, w.finishedAt, w.startedAt]);
 
+  // Comeback cues: only for a workout in progress, and only once the history is ready.
+  const live = w.finishedAt === undefined;
+  const cues = useMemo<WorkoutComeback | undefined>(() => {
+    if (!live || !settings.comebackSuggestions || !comebackHistory) return undefined;
+    const ids = exerciseIds.split('|').filter(Boolean);
+    return workoutComeback({ startedAt: w.startedAt, workoutId: w.id, history, exerciseIds: ids, dayNotes, factorFor: comebackHistory.factorFor });
+  }, [live, settings.comebackSuggestions, comebackHistory, exerciseIds, w.startedAt, w.id, history, dayNotes]);
+  const inventory = useMemo(() => inventoryFor(gym, settings), [gym, settings]);
+
   // Cheap lookups only, so a calibration result arriving doesn't redo records and plateaus.
   const perExercise = useMemo(() => {
     const map = new Map<string, ExerciseContext>();
@@ -76,35 +99,53 @@ export function useWorkoutContext(w: Workout, history: Workout[], settings: Sett
       // A hint from another gym's session is converted, or left out when there's no usable factor.
       const hintFrom = hintSessions(pool, w.gymId, eligible, lookup, stepKg);
       const conversion = conversionFor(pool[0], w.gymId, eligible, lookup);
+      // "Not today" on the banner turns off the cues that came with it.
+      const cue = cues?.lifts.get(id);
+      // A factor of 100% (you usually pick up where you left off) needs no cue.
+      const cueOn = !!cue && cue.factor.factor < 1 && !(cue.kind === 'workout' && w.comeback?.state === 'dismissed');
+      const wantCue = cueOn && comebackScales(t);
+      // Last time's top working weight, at this gym (no suggestion without one, or without a usable gym factor).
+      const top = wantCue && hintFrom ? Math.max(0, ...hintFrom[0].filter((s) => s.type === 'normal' || s.type === 'failure').map((s) => s.weight ?? 0)) : 0;
+      const barbell = ex?.equipment === 'Barbell' && t === 'weight_reps' ? { inventory, bar: barFor(inventory, ex, w.gymId) } : undefined;
+      const comeback = cue && wantCue && top > 0 ? { ...cue, weightKg: comebackWeightKg(top, cue.factor.factor, stepKg, barbell) } : undefined;
       map.set(id, {
         previous: pool[0],
         records,
-        suggestion: hintFrom ? suggestProgression({ sessions: hintFrom, range: effectiveRepRange(ex, template), stepKg, tracking: t }) : null,
+        // After a break the normal hint ("↑ Try more") would mislead, even where there's no comeback weight to suggest.
+        suggestion: hintFrom && !cueOn ? suggestProgression({ sessions: hintFrom, range: effectiveRepRange(ex, template), stepKg, tracking: t }) : null,
         plateau,
         stepKg,
         ...(conversion ? { conversion } : {}),
+        ...(comeback ? { comeback } : {}),
       });
     }
     return map;
-  }, [base, exMap, settings, template, w.gymId, calibration]);
+  }, [base, exMap, settings, template, w.gymId, calibration, cues, w.comeback?.state, inventory]);
 
   const prs = useMemo(() => detectPRs(w, prior, trackingOf, settings.countWarmupsInStats), [w, prior, trackingOf, settings.countWarmupsInStats]);
 
   /** PREVIOUS set + placeholder values for every set row, keyed by set id. */
+  const applied = w.comeback?.state === 'applied';
   const rows = useMemo(() => {
     const out = new Map<string, RowContext>();
     for (const we of w.exercises) {
       const info = perExercise.get(we.exerciseId);
       const matched = previousForRows(we.sets, info?.previous?.sets);
       const adjusted = isAdjusted(info?.conversion);
+      const ex = exMap.get(we.exerciseId);
+      const scale = applied && info?.comeback?.kind === 'workout' ? info.comeback.factor.factor : undefined;
+      const barbell = scale && ex?.equipment === 'Barbell' && ex.trackingType === 'weight_reps' ? { inventory, bar: barFor(inventory, ex, w.gymId) } : undefined;
       we.sets.forEach((s, i) => {
-        const placeholder = placeholderFrom(matched[i], templateTargetReps(template, we, i));
+        let placeholder = placeholderFrom(matched[i], templateTargetReps(template, we, i));
         const conv = adjusted && matched[i]?.weight !== undefined;
-        out.set(s.id, { previous: matched[i], placeholder: conv ? convertValues(placeholder, info!.conversion, info!.stepKg) : placeholder, ...(conv ? { adjusted: true } : {}) });
+        if (conv) placeholder = convertValues(placeholder, info!.conversion, info!.stepKg);
+        // Comeback applied: working-set ghosts scaled and rounded down; typed values are never touched.
+        if (scale && s.type !== 'warmup' && placeholder?.weight !== undefined) placeholder = { ...placeholder, weight: comebackWeightKg(placeholder.weight, scale, info!.stepKg, barbell) };
+        out.set(s.id, { previous: matched[i], placeholder, ...(conv ? { adjusted: true } : {}) });
       });
     }
     return out;
-  }, [w.exercises, perExercise, template]);
+  }, [w.exercises, perExercise, template, applied, exMap, inventory, w.gymId]);
 
-  return { exMap, trackingOf, prior, perExercise, prs, rows };
+  return { exMap, trackingOf, prior, perExercise, prs, rows, comeback: cues };
 }

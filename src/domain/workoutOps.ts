@@ -247,6 +247,6 @@ export function finalizeWorkout(
       return { ...we, sets };
     })
     .filter((we) => we.sets.length > 0);
-  const { backfillFrom: _catchingUp, ...rest } = w;
+  const { backfillFrom: _catchingUp, comeback: _comeback, ...rest } = w;
   return { ...rest, exercises: normalizeOrder(exercises), finishedAt: now };
 }

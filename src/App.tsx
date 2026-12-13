@@ -11,6 +11,7 @@ import { TabBar, ResumeBar, ToastView, UpdateBanner } from './components/shell';
 import { PRToast } from './components/PRToast';
 import { RestTimerKeeper, useRestStatus } from './screens/workout/RestTimerControls';
 import { CalibrationKeeper } from './lib/calibrationCache';
+import { ComebackKeeper } from './lib/comebackCache';
 import { WorkoutHome } from './screens/WorkoutHome';
 import { ActiveWorkoutScreen } from './screens/workout/ActiveWorkoutScreen';
 import { SummaryScreen } from './screens/workout/SummaryScreen';
@@ -73,6 +74,7 @@ function Layout() {
       </div>
       <RestTimerKeeper />
       <CalibrationKeeper />
+      <ComebackKeeper />
       {!fullScreen && <TabBar />}
     </div>
   );

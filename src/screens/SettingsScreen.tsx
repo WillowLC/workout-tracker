@@ -116,6 +116,9 @@ export function SettingsScreen() {
             <Row label="Progression hints" hint="“↑ Try 82.5 kg × 8” under each exercise">
               <Toggle label="Progression hints" checked={settings.progressionHints} onChange={(v) => void updateSettings({ progressionHints: v })} />
             </Row>
+            <Row label="Comeback suggestions" hint="After a break: a lighter start and how fast you get back">
+              <Toggle label="Comeback suggestions" checked={settings.comebackSuggestions} onChange={(v) => void updateSettings({ comebackSuggestions: v })} />
+            </Row>
             <Row label="Celebrations" hint="Confetti and a toast when you set a PR">
               <Toggle label="Celebrations" checked={settings.celebrations} onChange={(v) => void updateSettings({ celebrations: v })} />
             </Row>

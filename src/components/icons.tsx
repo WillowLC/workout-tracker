@@ -323,3 +323,12 @@ export const IconAdjusted = (p: IconProps) => (
     <path d="M4.5 15.5c2.2-2.2 4.8-2.2 7.5 0s5.3 2.2 7.5 0" />
   </Icon>
 );
+
+/** Comeback after a break: an arrow curving back up to a line */
+export const IconComeback = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 18.5h16" />
+    <path d="M6 14.5c0-4.4 3-8 7.5-8H18" />
+    <path d="M15 3.5l3 3-3 3" />
+  </Icon>
+);

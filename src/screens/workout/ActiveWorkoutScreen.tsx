@@ -17,6 +17,9 @@ import { ConfirmDialog, Sheet } from '../../components/ui';
 import { WorkoutEditor } from './WorkoutEditor';
 import { useWorkoutContext } from './useExerciseContext';
 import { useIdleCalibration } from '../../lib/calibrationCache';
+import { useIdleComeback } from '../../lib/comebackCache';
+import { appliedToast, bannerQuestion, breakHeadline, canScale, factorNote, INJURY_LINE, showInjuryLine } from '../../lib/comebackDisplay';
+import { ComebackBanner } from '../../components/Comeback';
 import { useFinishWorkout } from './useFinishWorkout';
 import { RestStartControl, RestStripControl } from './RestTimerControls';
 import { IconChevronDown, IconPin } from '../../components/icons';
@@ -33,7 +36,7 @@ export function ActiveWorkoutScreen() {
   const gyms = useAppStore((s) => s.gyms);
   const setCurrentGym = useAppStore((s) => s.setCurrentGym);
   const [gymSheet, setGymSheet] = useState<'pick' | 'add' | null>(null);
-  const { setSummary, setHighlight, staleDismissedId, dismissStale } = useUiStore();
+  const { setSummary, setHighlight, staleDismissedId, dismissStale, showToast } = useUiStore();
   const finishWorkout = useFinishWorkout();
   const now = useNow(1000);
   const [dialog, setDialog] = useState<'pending' | 'empty' | 'cancel' | null>(null);
@@ -42,7 +45,9 @@ export function ActiveWorkoutScreen() {
   // Hooks must run unconditionally; use an inert placeholder when there's no workout.
   // Same calibration lookup as the editor, so finishing fills pending sets with the same (adjusted) ghosts.
   const calibration = useIdleCalibration();
-  const ctx = useWorkoutContext(active ?? { id: '', name: '', startedAt: 0, exercises: [] }, history, settings, template, calibration);
+  // Comeback history: looked up only, like calibration (lib/comebackCache).
+  const comebackHistory = useIdleComeback(settings.comebackSuggestions);
+  const ctx = useWorkoutContext(active ?? { id: '', name: '', startedAt: 0, exercises: [] }, history, settings, template, calibration, comebackHistory);
 
   if (!active) return <Navigate to="/" replace />;
   // Left open for hours (e.g. overnight): offer to finish it when the last set was done.
@@ -55,6 +60,12 @@ export function ActiveWorkoutScreen() {
   };
   const when = (ts: number) => `${dayWord(ts)} at ${clock(ts)}`;
   const gymName = gyms.find((g) => g.id === active.gymId)?.name;
+  // Comeback banner: after a break, until answered. Never applied by itself.
+  const brk = !catchingUp && active.comeback === undefined ? ctx.comeback?.break : undefined;
+  const answerComeback = (choice: NonNullable<typeof active.comeback>, message: string) => {
+    updateActive((w) => ({ ...w, comeback: choice }));
+    showToast(message, () => updateActive((w) => { const { comeback: _c, ...rest } = w; return rest; }));
+  };
 
   const complete = async (mode: 'complete' | 'discard', at = Date.now()) => {
     setDialog(null);
@@ -126,6 +137,16 @@ export function ActiveWorkoutScreen() {
               Use real time instead
             </button>
           </section>
+        )}
+        {brk && (
+          <ComebackBanner
+            headline={breakHeadline(brk.gapDays, brk.reason)}
+            question={bannerQuestion(brk.factor)}
+            note={factorNote(brk.factor)}
+            injuryLine={showInjuryLine(brk.reason) ? INJURY_LINE : undefined}
+            onApply={canScale(brk.factor) ? () => answerComeback({ state: 'applied', factor: brk.factor.factor }, appliedToast(brk.factor)) : undefined}
+            onDismiss={() => answerComeback({ state: 'dismissed' }, canScale(brk.factor) ? 'Comeback suggestions hidden for this workout' : 'Comeback note hidden')}
+          />
         )}
         <WorkoutEditor workout={active} onChange={updateActive} mode="active" template={template} />
         <button type="button" className="w-full h-11 mt-3 text-sm font-medium text-danger" onClick={() => setDialog('cancel')}>Cancel Workout</button>

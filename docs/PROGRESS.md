@@ -6,7 +6,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 | Phase | Status (not started / in progress / done) | Date | Commit |
 |---|---|---|---|
 | 0 Orientation, safety net, e1RM bug | done | 2026-12-13 | c7f7708 |
-| 1 Statistics toolkit and data-quality layer | done | 2026-12-13 | (this commit) |
+| 1 Statistics toolkit and data-quality layer | done | 2026-12-13 | 94ad5dc |
 | 2 Error log and report | not started | | |
 | 3 Bodyweight log | not started | | |
 | 4 Plate and bar inventory, warm-up generator | not started | | |

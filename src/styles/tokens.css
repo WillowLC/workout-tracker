@@ -7,6 +7,8 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   /* Big numbers and titles on the Workout tab tiles (bundled, see index.css). */
   --font-display: 'Space Grotesk', var(--font-sans);
+  /* Error reports and other technical text. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
   /* Light mode — same structure as the dark mockup; orange darkened for contrast on white. */
   --color-bg: #f4f3f1;

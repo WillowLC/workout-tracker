@@ -1,6 +1,6 @@
 // Design reference: every key visual component in its main states, with mock data.
 // Route: /dev/components
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Muscle, SetType } from '../domain/types';
 import { MUSCLES } from '../domain/types';
 import { ProgressionHint } from '../components/ProgressionHint';
@@ -31,6 +31,9 @@ import { ExerciseList } from '../components/ExerciseList';
 import { BackupBanner, InstallHint, ResumeBar, ToastView, UpdateBanner } from '../components/shell';
 import { Button, Chip, EmptyState, Tabs } from '../components/ui';
 import { SEED_EXERCISES } from '../db/seed';
+import { CrashScreen, ErrorLogView } from '../components/ErrorReport';
+import { buildReport, type ErrorEntry } from '../lib/errorLog';
+import { errorLog } from '../lib/errorReporting';
 
 const cols: SetColumn[] = [{ key: 'weight', label: 'KG' }, { key: 'reps', label: 'REPS' }];
 const noop = () => {};
@@ -124,6 +127,42 @@ const yearMock: RecapDisplay = {
     lifetime: { volume: '1.2 million kg', text: '3 Space Stations' },
   },
 };
+
+const errorMock: ErrorEntry[] = [
+  { id: 'e1', at: Date.UTC(2026, 11, 12, 18, 4), count: 1, kind: 'invariant', message: 'e1rm.below-heaviest in BestLine', route: '/workout', appVersion: '1.1.0', buildDate: '2026-12-12T09:00:00.000Z', userAgent: 'Mozilla/5.0 (iPhone)', detail: { exerciseId: 'seed-lateral-raise', valueKg: 11.2, heaviestKg: 12 } },
+  { id: 'e2', at: Date.UTC(2026, 11, 12, 18, 9), lastAt: Date.UTC(2026, 11, 12, 18, 10), count: 4, kind: 'other', message: 'Unhandled promise rejection: QuotaExceededError: The quota has been exceeded.', route: '/history/2b1d0c7e-4f7a-4f52-9a0e-6f1d2c3b4a59/edit', appVersion: '1.1.0', buildDate: '2026-12-12T09:00:00.000Z', userAgent: 'Mozilla/5.0 (iPhone)' },
+  { id: 'e3', at: Date.UTC(2026, 11, 13, 7, 30), count: 1, kind: 'crash', message: "TypeError: Cannot read properties of undefined (reading 'weight')", stack: 'TypeError: Cannot read properties of undefined\n    at SetRow (index-abc123.js:1:2345)', route: '/folders/:name', appVersion: '1.1.0', buildDate: '2026-12-12T09:00:00.000Z', userAgent: 'Mozilla/5.0 (iPhone)' },
+];
+const errorReportMock = () => buildReport(errorMock, { now: Date.UTC(2026, 11, 13, 8, 0), appVersion: '1.1.0', buildDate: '2026-12-12T09:00:00.000Z', userAgent: 'Mozilla/5.0 (iPhone)' });
+
+/** Renders normally until asked to throw, so the real crash screen can be tried. */
+function CrashOnDemand({ crash }: { crash: boolean }) {
+  if (crash) throw new Error('Test crash from the component gallery');
+  return null;
+}
+
+function ErrorLogGallery() {
+  const [crash, setCrash] = useState(false);
+  return (
+    <>
+      <Section title="Crash screen">
+        <div className="border border-border rounded-lg"><CrashScreen report={errorReportMock} onReload={noop} onHome={noop} /></div>
+      </Section>
+      <Section title="Error log: empty / with entries">
+        <ErrorLogView entries={[]} onShare={noop} onCopy={noop} onClear={noop} />
+        <ErrorLogView entries={errorMock} onShare={noop} onCopy={noop} onClear={noop} />
+      </Section>
+      <Section title="Error log: try it for real">
+        <p className="text-sm text-muted">Adds to this phone's real error log (Settings, Error log). The crash shows the real crash screen; Reload comes back.</p>
+        <div className="flex gap-2 flex-wrap">
+          <Button onClick={() => errorLog.add({ kind: 'other', message: 'Test entry from the component gallery' })}>Log a test entry</Button>
+          <Button variant="danger" onClick={() => setCrash(true)}>Throw a test crash</Button>
+        </div>
+        <CrashOnDemand crash={crash} />
+      </Section>
+    </>
+  );
+}
 
 export function DevComponentsScreen() {
   const weeks = Array.from({ length: 3 }, (_, w) =>
@@ -313,6 +352,8 @@ export function DevComponentsScreen() {
         <EmptyState title="No workouts yet" message="Finished workouts show up here." action={<Button variant="primary">Start a workout</Button>} />
         <EmptyState title="No exercises yet" message="Add exercises from the library to start logging sets." />
       </Section>
+
+      <ErrorLogGallery />
 
       <Section title="ExerciseList (library)">
         <div className="h-96 overflow-y-auto border border-border rounded-lg">

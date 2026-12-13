@@ -20,6 +20,8 @@ import { TemplateEditorScreen } from './screens/TemplateEditorScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { FolderPlanScreen } from './screens/FolderPlanScreen';
 import { GymsScreen } from './screens/GymsScreen';
+import { ErrorLogScreen } from './screens/ErrorLogScreen';
+import { RouteErrorScreen } from './components/ErrorReport';
 import { RecapScreen, RecapsScreen } from './screens/RecapsScreen';
 import { TrophiesScreen } from './screens/TrophiesScreen';
 import { EmptyState, Button } from './components/ui';
@@ -79,6 +81,8 @@ const router = createBrowserRouter(
   [
     {
       element: <Layout />,
+      // Render errors in any screen and failed lazy loads: crash screen + error log.
+      errorElement: <RouteErrorScreen />,
       children: [
         { path: '/', element: <WorkoutHome /> },
         { path: '/workout', element: <ActiveWorkoutScreen /> },
@@ -98,6 +102,7 @@ const router = createBrowserRouter(
         { path: '/folders/:name', element: <FolderPlanScreen /> },
         { path: '/settings', element: <SettingsScreen /> },
         { path: '/settings/gyms', element: <GymsScreen /> },
+        { path: '/settings/errors', element: <ErrorLogScreen /> },
         { path: '/dev/components', lazy: () => import('./screens/DevComponentsScreen').then((m) => ({ Component: m.DevComponentsScreen })) },
         { path: '*', element: <NotFound /> },
       ],

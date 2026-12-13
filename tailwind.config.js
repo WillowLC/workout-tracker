@@ -55,7 +55,7 @@ export default {
         band: 'var(--color-band)',
       },
       borderRadius: { DEFAULT: 'var(--radius)', md: 'var(--radius-md)', lg: 'var(--radius-lg)', tile: 'var(--radius-tile)', hero: 'var(--radius-hero)' },
-      fontFamily: { sans: 'var(--font-sans)', display: 'var(--font-display)' },
+      fontFamily: { sans: 'var(--font-sans)', display: 'var(--font-display)', mono: 'var(--font-mono)' },
     },
   },
   plugins: [],

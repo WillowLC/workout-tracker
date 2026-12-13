@@ -11,6 +11,7 @@ import { fromDisplayWeight, toDisplayWeight } from '../domain/units';
 import { formatDateTime, relativeDays } from '../lib/format';
 import { exportCsv, exportJsonBackup } from '../lib/backupActions';
 import { checkForUpdates } from '../pwa/PwaManager';
+import { useErrorLog } from '../lib/errorReporting';
 import { Button, Card, ConfirmDialog, PageHeader } from '../components/ui';
 import { NumberInput } from '../components/inputs';
 import { IconAlert, IconCheckCircle, IconChevronDown, IconChevronRight } from '../components/icons';
@@ -66,6 +67,7 @@ export function SettingsScreen() {
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const unit = settings.unit;
+  const errorCount = useErrorLog().length;
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -185,7 +187,10 @@ export function SettingsScreen() {
                 <Button size="sm" onClick={async () => setUpdateMsg(await checkForUpdates())}>Check for updates</Button>
               )}
             </Row>
-            {updateMsg && <p role="status" className="px-3 py-2 text-xs text-muted">{updateMsg}</p>}
+            {updateMsg && <p role="status" className="px-3 py-2 text-xs text-muted border-b border-border">{updateMsg}</p>}
+            <Row label={`Error log (${errorCount})`} hint="Crashes and failed checks on this phone. Never includes workout data.">
+              <Button size="sm" onClick={() => navigate('/settings/errors')}>Open</Button>
+            </Row>
           </Card>
         </section>
 

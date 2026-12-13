@@ -289,6 +289,15 @@ export const IconLocation = (p: IconProps) => (
   </Icon>
 );
 
+/** Error log: a bug */
+export const IconBug = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M9 7.5a3 3 0 0 1 6 0" />
+    <rect x="7" y="7.5" width="10" height="12" rx="5" />
+    <path d="M12 11.5v8M4 13.5h3M17 13.5h3M5 8.5l2.4 1.7M19 8.5l-2.4 1.7M5.5 19.5l2.2-1.8M18.5 19.5l-2.2-1.8" />
+  </Icon>
+);
+
 /** More: three dots (exercise options). Filled, not stroked. */
 export const IconMore = ({ size = 24, className }: IconProps) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden className={`inline-block shrink-0 ${className ?? ''}`}>

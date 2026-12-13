@@ -7,7 +7,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 |---|---|---|---|
 | 0 Orientation, safety net, e1RM bug | done | 2026-12-13 | c7f7708 |
 | 1 Statistics toolkit and data-quality layer | done | 2026-12-13 | 94ad5dc |
-| 2 Error log and report | not started | | |
+| 2 Error log and report | done | 2026-12-13 | (see git log: "Jim v2 phase 2") |
 | 3 Bodyweight log | not started | | |
 | 4 Plate and bar inventory, warm-up generator | not started | | |
 | 5 Unilateral tracking | not started | | |
@@ -27,7 +27,7 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 - Dev server: `npm run dev`
 - Typecheck: `npx tsc --noEmit`
 - Lint: **none configured** (no ESLint in the repo). `tsc --noEmit` with `noUnusedLocals` is the only static gate. See Open questions.
-- Tests: `npm test` (Vitest, `environment: 'node'`, files `src/**/*.test.ts` only, so no `.test.tsx`). IndexedDB tests import `fake-indexeddb/auto`. About 4 s, 41 files / 385 tests after Phase 1.
+- Tests: `npm test` (Vitest, `environment: 'node'`, files `src/**/*.test.ts` only, so no `.test.tsx`). IndexedDB tests import `fake-indexeddb/auto`. About 4 s, 44 files / 416 tests after Phase 2.
 - Single test file: `npx vitest run src/domain/e1rmInvariant.test.ts`
 - Build: `npm run build` (runs tsc, vite build, then postbuild). `npm run build:pages` uses the Pages base path; never change `/workout-tracker/`.
 - Preview / e2e: `npx vite preview --port 4173`, then `BASE_URL=http://localhost:4173/ npm run e2e` (Playwright Chromium is installed; not in CI).
@@ -58,6 +58,7 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 - **Gallery:** `src/screens/DevComponentsScreen.tsx` at `/dev/components`.
 - **Test helpers:** `src/test/fixtures.ts` (`set`, `we`, `workout` builders).
 - **No-emoji guard:** `src/noEmoji.test.ts` and `src/lib/noEmoji.ts`.
+- **Error log (Phase 2):** `src/lib/errorLog.ts` (pure: `createErrorLog(store, env)` ring buffer of `ERROR_LOG_MAX = 50` in localStorage key `jim.errorLog.v1`, repeat collapsing, `scrubText`, `sanitizeDetail`, `sanitizeRoute`, `describeThrown`, `buildReport`, `mailtoUrl`, `SUPPORT_EMAIL` placeholder). `src/lib/errorReporting.ts` (the app-wide `errorLog`, `installErrorReporting` (window `error`, `unhandledrejection`, `storage`, and `setInvariantReporter`), `logCrash`, `currentReport`, `useErrorLog` hook). `src/lib/reportShare.ts` (`shareReport`: Web Share, then copy, then mailto; `copyReport`; deps injectable). UI: `src/components/ErrorReport.tsx` (`CrashScreen`, `ReportPreview`, `ReportText`, `ErrorLogList`, `ErrorLogView`, `AppErrorBoundary` wrapping `<App/>` in `main.tsx`, `RouteErrorScreen` as the root route's `errorElement`). Screen: `src/screens/ErrorLogScreen.tsx` at `/settings/errors`; Settings → App → "Error log (N)". Tests: `src/lib/errorLog.test.ts`, `reportShare.test.ts`, `errorReporting.test.ts`.
 - **Workers / idle:** the codebase has no Web Worker and no `requestIdleCallback` yet.
 - **v2 analysis toolkit (Phase 1), `src/lib/analysis/`** (pure, no UI, nothing stored; import from `src/lib/analysis` via `index.ts`):
   - `config.ts`: every threshold from the plan's "Config defaults" plus `SUSPECT_NEIGHBOURS_EACH_SIDE`/`SUSPECT_MIN_NEIGHBOURS`, `COMEBACK_DEFAULTS` (+ `COMEBACK_ILLNESS_OR_INJURY`), `BOUNDS` (plausibility), `GYM_SPECIFIC_EQUIPMENT`, `DAYS_PER_MONTH`. `E1RM_MAX_REPS` is `EPLEY_MAX_REPS`.
@@ -91,19 +92,32 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 - 2026-12-13 (Phase 1): benchmark, whole toolkit over demo data (180 workouts, 15 lifts, 678 sessions, 10 best-of-bins tests and bootstraps at 2,000 resamples): **39 to 48 ms** in Node on the author's Mac, well under the ~300 ms aim. The test asserts < 1,500 ms so slower CI machines don't fail it.
 - 2026-12-13 (Phase 1): no demo, gallery, backup or CSV changes: Phase 1 has no UI and stores nothing.
 - 2026-12-13 (author): **demo lifts start more realistically.** The demo generator clamps early weights to one step (overhead press from 2.5 kg, leg press from 10 kg, several dumbbell lifts at 2 kg for months), so the suspect filter flags early sessions and demo insights would look odd. Approved: the next phase that extends the demo (7A or 8) starts each lift at about 60% of its final weight. This shifts existing demo screens (trends, recaps, Trophies); update `benchmark.test.ts`, which pins the current early-session suspects.
+- 2026-12-13 (Phase 2): the error log lives in **localStorage** (as the plan says), not IndexedDB: no schema change, and it still works when the database is what failed. It is not in backups and "Reset all data" does not clear it (it holds no user data; it has its own Clear).
+- 2026-12-13 (Phase 2): **privacy is enforced in the log, not only by callers.** Browser error messages can quote user data (a JSON parse error quotes the start of the file, e.g. `"Bench pres"...`), so messages and stacks have double-quoted and backtick-quoted text replaced by `[text]`; single-quoted text is kept only when it is a code identifier (`reading 'weight'`). Invariant details keep numbers, booleans, null and lowercase ID-like strings; anything else becomes `[text]`. Routes drop the base path, query and hash; a folder name becomes `:name` and any other non-ID path segment `:text`. Emoji are stripped. Messages are cut at 500 characters, stacks at 4,000.
+- 2026-12-13 (Phase 2): the same error from the same route within 60 s bumps a count on the last entry instead of adding rows, so a render loop can't push everything else out of the 50. ResizeObserver loop warnings are ignored (browser noise). Each crash object is logged once even when React, the router and `window.onerror` all see it.
+- 2026-12-13 (Phase 2): two boundaries: the router's root `errorElement` (screen render errors and failed lazy chunk loads, which a plain React boundary can't see under a data router) and `AppErrorBoundary` around `<App/>` for anything outside the router. Both show the same crash screen.
+- 2026-12-13 (Phase 2): the crash screen adds a quiet "Open the Workout tab" button under Reload, Share report and Copy report. In the installed app there's no address bar, so if one screen crashes on every load, Reload alone would loop.
+- 2026-12-13 (Phase 2): **Share** first shows the full report (a sheet in Settings, inline on the crash screen); "Share now" then uses Web Share with the text, or a `.txt` file when the report is over 20,000 characters and the phone can share files. Closing the share sheet counts as cancelled (no fallback). Otherwise it falls back to copying (Clipboard API, then a hidden-textarea copy), then to a `mailto:` link whose body is cut at 1,800 characters with a note to use Copy. `SUPPORT_EMAIL` is an empty placeholder in `src/lib/errorLog.ts` (see Open questions).
+- 2026-12-13 (Phase 2): report timestamps are ISO UTC (unambiguous for debugging); the on-screen list uses local time. Each entry repeats the app version or device only when it differs from the current one.
+- 2026-12-13 (Phase 2): added a `--font-mono` token (mapped to Tailwind `font-mono`) for report text, and `IconBug` for the "Error" kind. Kinds are told apart by text labels (Crash, Failed check, Error) as well as icons.
+- 2026-12-13 (Phase 2): no demo data for the error log (fake errors in a real phone's log would mislead). Instead the gallery has "Log a test entry" and "Throw a test crash", which use the real log and the real crash screen. No DB, backup or CSV changes in this phase; the old-backup fixture test still passes.
+- 2026-12-13 (Phase 2): this closes the Phase 0 follow-up: the e1RM display guard and the Phase 1 `guardItem` now report into the error log (tested). In development they still also log to the console.
 ## Open questions for the author
+- **Support email:** `SUPPORT_EMAIL` in `src/lib/errorLog.ts` is empty, so the last-resort email fallback opens the mail app with no recipient. Give an address if you want it filled in. (Only used when the phone can neither share nor copy.)
 - **Linting:** the repo has no ESLint. Add one (a separate small change), or keep `tsc --noEmit` as the only static check?
 - **Heads-up, no decision needed unless you disagree:** with the plan's rule (median working reps at most 12), lifts trained across 10 to 15 reps come out unreliable, e.g. demo triceps pushdown, leg curl and calf raise (median 13). They will be left out of e1RM-based insights and named in the UI. The cut-off is `E1RM_MAX_REPS` in `src/lib/analysis/config.ts` if you'd rather loosen it.
 - The plan's "Demo Gym 2" (Phase 7A) will be the existing "Demo Hotel Gym" (`demo-gym-travel`) unless you'd rather have a third demo gym. Note that the demo leg press is already built to be much lighter at the hotel gym.
 
 ## Last session
-- Done (Phase 1, 2026-12-13): `src/lib/analysis/` with the config file, statistics toolkit (median, quantiles, MAD, Theil-Sen, Spearman, seeded PRNG, bootstrap CI for a difference of medians, permutation test with strata and best-of-bins, Benjamini-Hochberg), effective load, performance sets, session performance, demo-vs-real workout selection, reliable-lift check, gym handling with a calibration hook, the suspect filter, the shared `prepareAnalysis` pipeline and the invariant checkers (finite, share, count, rate bounds, e1RM vs loads, best e1RM vs heaviest in scope, evidence citations, `guardItem`). 94 new tests: hand-computed cases, brute-force references (every-pair Theil-Sen, exact permutation enumeration with and without strata, exact bootstrap distribution, BH step-up), null calibration of the best-of-bins test (and that a fixed-bin test is inflated), determinism, planted typos, planted invariant violations, and a property test over demo plus 30 random histories. Benchmark: 39 to 48 ms. Mutation checks (ignore strata, break BH monotonicity, disable the high-suspect rule) each fail tests. tsc, tests (385) and build pass.
-- Not finished (and exact state): nothing in Phase 1 is open.
-- Resume exactly here: Phase 2 (error log and report). Register the error log with `setInvariantReporter` (`src/lib/invariants.ts`); that wires both the Phase 0 display guard and the Phase 1 `guardItem` into it.
+- Done (Phase 2, 2026-12-13): local error log (ring buffer of 50 in localStorage: time, kind, message, stack, route, app version and build date, user agent, invariant detail), with privacy scrubbing of messages, stacks, routes and details. Global `error` and `unhandledrejection` handlers, a router `errorElement` plus an outer error boundary, and the invariant reporter, so the Phase 0 e1RM guard and Phase 1 `guardItem` now land in the log. Crash screen ("Something went wrong. Your data is safe on this phone.": Reload, Share report, Copy report, Open the Workout tab). Settings → App → "Error log (N)" opens `/settings/errors` with Share report (full text shown first), Copy and Clear (confirmed). Share falls back to copy, then mailto. Gallery: crash screen, empty log, log with entries, and live "Log a test entry" / "Throw a test crash" buttons. 31 new tests (ring buffer, persistence, repeat collapsing, corrupt/full/missing storage, two tabs, scrubbing incl. a real `JSON.parse` message, a report fed user text in every field, report format, mailto, share fallback chain, invariant and e1RM-guard wiring, global handlers, crash de-duplication, not in backups). Mutation checks (no quote scrubbing, no 50 cap) fail tests. tsc, 416 tests, build and `npm run e2e` pass. Checked in Chromium at 360 px, light and dark: gallery, real crash flow, Settings row, log screen and sheet, Clear.
+- Not finished (and exact state): nothing in Phase 2 is open.
+- Resume exactly here: Phase 3 (bodyweight log). The analysis hook is `bodyweightLookup(points)` in `src/lib/analysis/loads.ts`.
 - Gotchas for next time:
   - Vitest only picks up `src/**/*.test.ts`, not `.tsx`. Environment is `node`; IndexedDB tests need `import 'fake-indexeddb/auto'`. Vitest won't run a test file outside the repo (it scans `/` and fails), so throwaway probes go in `src/` and are deleted after.
   - `import.meta.env.DEV` is true under Vitest, so `reportInvariant` logs `console.error` in tests. Spy on it when a test plants a failure.
   - `reportInvariant` dedupes per page load (module-level Set). Tests that expect a report need distinct detail values.
+  - In Node tests the app-wide `errorLog` has no storage (memory only). Tests build their own with `createErrorLog(store, env)`; `installErrorReporting` tests stub `globalThis.window` with an `EventTarget`. The tsconfig lib has no `Array.prototype.at`.
+  - Node Playwright scripts must run from the repo root to resolve `playwright` (copy the script in, run, delete it). `timeout` is not installed on this Mac.
   - Demo data is generated relative to `Date.now()` in the app; tests should pass a fixed `now` to `generateDemoData`.
   - Demo data yields 5 "low" suspects (early overhead press and leg press sessions; the demo start is to be fixed in 7A or 8, see Decisions log) and 74 other-gym sessions (hotel-gym machine and cable work). `benchmark.test.ts` pins that suspects are only in the first 3 sessions of a lift; update it if the demo start changes.
   - `prepareAnalysis` takes `exercises` as a map of `{ id, trackingType, equipment }`; tests use `SEED_BY_ID` from `src/db/seed` for demo exercise IDs.
@@ -115,6 +129,6 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 ```
 Continue the Jim v2 work. Read docs/PROGRESS.md, then in docs/feature-plan.md read
 "How this plan is run", "Ground rules", "Shared definitions", "Session protocol and
-handoff" and the section for Phase 2. Do that phase only, following the
+handoff" and the section for Phase 3. Do that phase only, following the
 session protocol, and stop at a clean checkpoint.
 ```

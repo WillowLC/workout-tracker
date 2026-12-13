@@ -332,3 +332,18 @@ export const IconComeback = (p: IconProps) => (
     <path d="M15 3.5l3 3-3 3" />
   </Icon>
 );
+
+/** Beat last time: a chevron rising above a line */
+export const IconBeat = (p: IconProps) => (
+  <Icon {...p} strokeWidth={p.size !== undefined && p.size < 16 ? 2.6 : 1.8}>
+    <path d="M6.5 13.5l5.5-5.5 5.5 5.5" />
+    <path d="M6 18.5h12" />
+  </Icon>
+);
+
+/** Level with last time: an equals sign */
+export const IconLevel = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 9.5h12M6 14.5h12" />
+  </Icon>
+);

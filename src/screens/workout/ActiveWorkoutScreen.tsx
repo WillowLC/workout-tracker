@@ -21,6 +21,7 @@ import { useIdleComeback } from '../../lib/comebackCache';
 import { appliedToast, bannerQuestion, breakHeadline, canScale, factorNote, INJURY_LINE, showInjuryLine } from '../../lib/comebackDisplay';
 import { ComebackBanner } from '../../components/Comeback';
 import { useFinishWorkout } from './useFinishWorkout';
+import { RaceHeaderLine, useRace } from './Race';
 import { RestStartControl, RestStripControl } from './RestTimerControls';
 import { IconChevronDown, IconPin } from '../../components/icons';
 
@@ -48,6 +49,8 @@ export function ActiveWorkoutScreen() {
   // Comeback history: looked up only, like calibration (lib/comebackCache).
   const comebackHistory = useIdleComeback(settings.comebackSuggestions);
   const ctx = useWorkoutContext(active ?? { id: '', name: '', startedAt: 0, exercises: [] }, history, settings, template, calibration, comebackHistory);
+  // Race your last session: cheap (one scan and one pass), memoised; gym factors only looked up.
+  const race = useRace(active ?? undefined, settings.raceLastSession, calibration);
 
   if (!active) return <Navigate to="/" replace />;
   // Left open for hours (e.g. overnight): offer to finish it when the last set was done.
@@ -123,6 +126,7 @@ export function ActiveWorkoutScreen() {
           <button type="button" onClick={onFinish} className="justify-self-end h-11 px-[18px] rounded-[12px] bg-accent text-accent-contrast text-[15px] font-bold">Finish</button>
         </div>
         {settings.restTimer && <RestStripControl />}
+        <RaceHeaderLine race={race} />
       </header>
       <main className="px-4 pt-1 max-w-2xl mx-auto">
         {catchingUp && (
@@ -148,7 +152,7 @@ export function ActiveWorkoutScreen() {
             onDismiss={() => answerComeback({ state: 'dismissed' }, canScale(brk.factor) ? 'Comeback suggestions hidden for this workout' : 'Comeback note hidden')}
           />
         )}
-        <WorkoutEditor workout={active} onChange={updateActive} mode="active" template={template} />
+        <WorkoutEditor workout={active} onChange={updateActive} mode="active" template={template} beaten={race?.beaten} />
         <button type="button" className="w-full h-11 mt-3 text-sm font-medium text-danger" onClick={() => setDialog('cancel')}>Cancel Workout</button>
       </main>
 

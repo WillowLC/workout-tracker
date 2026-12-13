@@ -60,6 +60,7 @@ export function repeatWorkout(w: Workout, now: number): Workout {
     name: w.name,
     startedAt: now,
     templateId: w.templateId,
+    repeatOf: w.id,
     exercises: sortedExercises(w).map((we, i) => {
       let g: string | undefined;
       if (we.supersetGroupId) {

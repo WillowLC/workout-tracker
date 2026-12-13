@@ -67,6 +67,8 @@ describe('backup round trip', () => {
     await st().setCalibrationOverride('seed-lat-pulldown-cable', '', makeOverride('seed-lat-pulldown-cable', '', g0, 'same', undefined, 7));
     // Phase 8: comeback suggestions switched off (demo day notes for its breaks come with the demo).
     await st().updateSettings({ comebackSuggestions: false });
+    // Phase 9: race your last session switched on.
+    await st().updateSettings({ raceLastSession: true });
     await st().createExercise({ name: 'My Press', bodyPart: 'Chest', equipment: 'Machine', trackingType: 'weight_reps', primaryMuscles: ['chest_mid'], secondaryMuscles: [] });
     await st().saveTemplate({ id: 't1', name: 'Push', folder: 'PPL', order: 0, exercises: [{ exerciseId: ex.id, order: 0, sets: [{ type: 'warmup' }, { type: 'normal', targetReps: 8 }], repRange: { min: 5, max: 8 } }] });
     await st().saveFolders([{ name: 'PPL', order: 0, mode: 'cycle', cycle: ['t1', null], collapsed: true }]);
@@ -80,7 +82,8 @@ describe('backup round trip', () => {
     await st().setMeta({ tagPromptDismissed: true });
     await st().setMeta({ homeTiles: [{ kind: 'gym', size: 'wide' }, { kind: 'today', size: 'wide' }] });
     st().nextInspiration();
-    st().startWorkout();
+    // Phase 9: the workout in progress repeats a finished one (the race compares with it).
+    st().startWorkout({ repeat: st().workouts[1] });
     st().updateActive((w) => ({ ...w, name: 'In progress', note: 'Halfway', intensity: undefined, backfillFrom: w.startedAt, comeback: { state: 'applied', factor: 0.9 } }));
     await new Promise((r) => setTimeout(r, 20));
 
@@ -95,6 +98,8 @@ describe('backup round trip', () => {
     expect(before.exercises.find((e) => e.id === ex.id)?.defaultRestSeconds).toBe(180);
     expect(before.exercises.find((e) => e.id === row.id)?.defaultRestSeconds).toBe(0);
     expect(before.settings.comebackSuggestions).toBe(false);
+    expect(before.settings.raceLastSession).toBe(true);
+    expect(before.active?.repeatOf).toBe(st().workouts[1].id);
     expect(before.dayNotes.filter((n) => n.demo).map((n) => n.category).sort()).toEqual(['holiday', 'sick', 'travel']);
     expect(before.dayNotes.some((n) => !n.demo)).toBe(true);
     expect(before.workouts.some((w) => w.exercises.some((we) => we.sets.some((s) => s.repsLeft !== undefined && s.repsRight !== undefined)))).toBe(true);

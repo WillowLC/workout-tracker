@@ -51,6 +51,7 @@ import { SideBalanceLine } from '../components/SideBalance';
 import { columnsFor } from '../lib/format';
 import { CalibrationGallery } from './dev/CalibrationGallery';
 import { ComebackGallery } from './dev/ComebackGallery';
+import { RaceGallery } from './dev/RaceGallery';
 import { RestStartButton, RestStepper, RestTimerStrip, restStatusText, type RestStripProps } from '../components/RestTimer';
 import { adjustRest, canShorten, overrunSec, remainingSec, restPhase, restProgress, startRest, type RestTimer } from '../domain/restTimer';
 import { useNow } from '../lib/useNow';
@@ -493,6 +494,7 @@ export function DevComponentsScreen() {
 
       <CalibrationGallery />
       <ComebackGallery />
+      <RaceGallery />
 
       <Section title="ExerciseCard with hint, plateau and “other gym”">
         <ExerciseCard name="Overhead Press (Barbell)" best="52.5 kg × 5" e1rm="61.3 kg" columns={cols} showRpe={false} onMenu={noop} onAddSet={noop}

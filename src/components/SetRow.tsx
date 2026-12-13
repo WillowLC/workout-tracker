@@ -5,6 +5,7 @@ import { formatNumber, fromDisplayWeight, toDisplayWeight } from '../domain/unit
 import { SetTypeBadge } from './SetTypeBadge';
 import { PreviousCell } from './PreviousCell';
 import { PRBadge } from './PRBadge';
+import { BeatMark } from './Race';
 import { ClockInput, NumberInput } from './inputs';
 import { IconCheck } from './icons';
 import type { SetColumnKey } from '../lib/format';
@@ -65,6 +66,8 @@ export interface SetRowProps {
   showRpe: boolean;
   completed: boolean;
   prKinds?: PRKind[];
+  /** Race your last session: this completed set beat its match last time. */
+  beat?: boolean;
   highlighted?: boolean;
   weightStepKg?: number;
   /** Is a barbell exercise → offer the plate calculator. */
@@ -159,6 +162,7 @@ export function SetRow(p: SetRowProps) {
         <div className="min-w-0 flex items-center justify-center gap-[5px]">
           <PreviousCell text={p.previousText} onClick={p.onPreviousClick} wrap={isCompactRow(p.columns)} adjusted={p.previousAdjusted} />
           {p.prKinds && p.prKinds.length > 0 && <PRBadge kinds={p.prKinds} compact />}
+          {p.beat && p.completed && <BeatMark />}
         </div>
         {p.columns.map(field)}
         {p.showRpe && (

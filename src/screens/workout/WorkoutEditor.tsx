@@ -64,7 +64,14 @@ export function hintText(s: Suggestion, t: TrackingType, unit: 'kg' | 'lb'): str
 
 const usesWeightTracking = (t: TrackingType) => t === 'weight_reps' || t === 'weighted_bodyweight' || t === 'assisted_bodyweight';
 
-export function WorkoutEditor({ workout: w, onChange, mode, template }: { workout: Workout; onChange: (fn: (w: Workout) => Workout) => void; mode: 'active' | 'edit'; template?: Template }) {
+export function WorkoutEditor({ workout: w, onChange, mode, template, beaten }: {
+  workout: Workout;
+  onChange: (fn: (w: Workout) => Workout) => void;
+  mode: 'active' | 'edit';
+  template?: Template;
+  /** Race your last session: sets that beat last time (active workout only). */
+  beaten?: ReadonlySet<string>;
+}) {
   const navigate = useNavigate();
   const history = useAppStore((s) => s.workouts);
   const settings = useAppStore((s) => s.settings);
@@ -292,6 +299,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
               showRpe={settings.showRpe}
               completed={s.completed}
               prKinds={prs.get(s.id)?.kinds}
+              beat={beaten?.has(s.id)}
               highlighted={highlightSetId === s.id && !s.completed}
               weightStepKg={stepKg}
               plates={ex?.equipment === 'Barbell' && t === 'weight_reps'}

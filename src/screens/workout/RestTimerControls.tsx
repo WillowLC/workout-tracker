@@ -1,6 +1,6 @@
 // Wiring for the rest timer (Phase 6). Each piece ticks on its own, so the
 // countdown re-renders only itself, never the workout cards.
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Exercise, Settings, Workout } from '../../domain/types';
 import {
   canShorten, manualRestSeconds, overrunSec, remainingSec, restPhase, restProgress, shouldAlarm,
@@ -10,6 +10,7 @@ import { useAppStore } from '../../store/appStore';
 import { useUiStore } from '../../store/uiStore';
 import { useRestTimerStore } from '../../store/restTimerStore';
 import { useNow } from '../../lib/useNow';
+import { useKeepScroll } from '../../lib/useKeepScroll';
 import { primeAudio, restFinishedAlert } from '../../lib/feedback';
 import { RestStartButton, RestTimerStrip, restStatusText } from '../../components/RestTimer';
 
@@ -45,10 +46,6 @@ export function RestStartControl({ workout, exMap, settings }: { workout: Workou
   );
 }
 
-// Scroll anchoring (Chrome, Firefox) keeps the sets still when the strip
-// appears above them; elsewhere (Safari) the page is scrolled by hand.
-const nativeAnchoring = () => typeof CSS !== 'undefined' && !!CSS.supports?.('overflow-anchor', 'auto');
-
 /** The strip under the header: countdown, ±15 s, Skip; then "Rest ended 0:40 ago". */
 export function RestStripControl() {
   const timer = useActiveRestTimer();
@@ -60,20 +57,7 @@ export function RestStripControl() {
   const shown = !!timer && phase !== 'expired';
   const ref = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
-    if (!shown || nativeAnchoring()) return;
-    const h = ref.current?.offsetHeight ?? 0;
-    // Absolute targets: when the strip goes, the browser may already have
-    // clamped the scroll (shorter page), so a relative scroll would double up.
-    let y = window.scrollY;
-    if (y > 0) window.scrollTo(0, (y += h));
-    const track = () => { y = window.scrollY; };
-    window.addEventListener('scroll', track, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', track);
-      if (y > 0) window.scrollTo(0, Math.max(0, y - h));
-    };
-  }, [shown]);
+  useKeepScroll(shown, ref);
 
   if (!timer || !shown) return null;
   const t = timer;

@@ -4,6 +4,7 @@ import { sanitizeCalibrationOverrides } from './calibrationOverrides';
 import { sanitizeInventory } from './inventory';
 import { sanitizeDayNotes } from './dayNotes';
 import { sanitizeWorkoutComeback } from './comebackWeights';
+import { sanitizeRepeatOf } from './race';
 import { sanitizeSetSides } from './unilateral';
 import { sanitizeExerciseRest } from './restTimer';
 import { sanitizeLayout, type HomeTile } from './homeLayout';
@@ -143,8 +144,9 @@ export function validateBackup(raw: unknown): ValidationResult {
   // A broken plate inventory falls back to the standard set rather than failing the import.
   const gyms = raw.gyms === undefined ? undefined : (raw.gyms as Gym[]).map(sanitizeGym);
   // Left/right values that aren't plain counts are dropped; reps stay the weaker side.
-  // So is a malformed comeback answer on a workout in progress (the banner just asks again).
-  const sanitizedWorkouts = (workouts as Workout[]).map(sanitizeWorkoutSides).map(sanitizeWorkoutComeback);
+  // So is a malformed comeback answer on a workout in progress (the banner just asks again),
+  // and a "repeated from" link that isn't a workout ID (the race just has nothing to compare).
+  const sanitizedWorkouts = (workouts as Workout[]).map(sanitizeWorkoutSides).map(sanitizeWorkoutComeback).map(sanitizeRepeatOf);
   // A non-boolean side flag or an invalid rest length is dropped (the exercise uses the defaults).
   const sanitizedExercises = (exercises as Exercise[]).map((e) => {
     let out = e;

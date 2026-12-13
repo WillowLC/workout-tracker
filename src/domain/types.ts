@@ -180,6 +180,11 @@ export interface Workout {
   exercises: WorkoutExercise[];
   note?: string;
   templateId?: string;
+  /**
+   * Started with "Repeat workout" from this workout. "Race your last session"
+   * compares with it when there's no earlier workout from the same template.
+   */
+  repeatOf?: string;
   /** Gym the workout was done at. Undefined = no gym ("anywhere"). */
   gymId?: string;
   /** Silly volume comparison picked when the workout was finished (see data/volumeComparisons.ts). */
@@ -295,6 +300,8 @@ export interface Settings {
   restSound: boolean;
   /** Comeback cues after a break (Phase 8): the banner, Comeback hints and the summary line. On by default. */
   comebackSuggestions: boolean;
+  /** Race your last session (Phase 9): a running comparison with the last time you did this workout. Off by default. */
+  raceLastSession: boolean;
 }
 
 export type WarmupScheme = 'standard' | 'short';
@@ -327,6 +334,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoStartRestTimer: true,
   restSound: false,
   comebackSuggestions: true,
+  raceLastSession: false,
 };
 
 export type PRKind = 'weight' | 'e1rm' | 'volume';

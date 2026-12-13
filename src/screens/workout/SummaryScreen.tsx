@@ -20,6 +20,10 @@ import { ComebackSummaryLine } from '../../components/Comeback';
 import { useComeback } from '../../lib/comebackCache';
 import { comebackProgress } from '../../lib/analysis/comeback';
 import { progressText } from '../../lib/comebackDisplay';
+import { RaceSummaryLine } from '../../components/Race';
+import { raceLine, raceSummaryText } from '../../lib/raceDisplay';
+import { useIdleCalibration } from '../../lib/calibrationCache';
+import { useRace } from './Race';
 
 export function SummaryScreen() {
   const navigate = useNavigate();
@@ -32,6 +36,12 @@ export function SummaryScreen() {
   // Comeback progress (Phase 8): computed here, after the workout, never in the workout itself.
   const comebackHistory = useComeback(settings.comebackSuggestions);
   const comeback = useMemo(() => (summary && comebackHistory ? comebackProgress(comebackHistory, summary.workout) : undefined), [summary, comebackHistory]);
+
+  // Race your last session (Phase 9): only with the setting on. Gym factors are
+  // looked up at idle (finishing just changed the data); the line waits for them so it never changes under you.
+  const calibration = useIdleCalibration();
+  const race = useRace(summary?.workout, settings.raceLastSession && !!calibration, calibration);
+  const raceText = race ? raceSummaryText(race, settings.unit) : undefined;
 
   const prs = useMemo(() => (summary ? personalRecords.filter((p) => p.workoutId === summary.workout.id) : []), [summary, personalRecords]);
   if (!summary) return <Navigate to="/" replace />;
@@ -69,6 +79,7 @@ export function SummaryScreen() {
           volume={formatVolume(volumeKg, settings.unit)}
           comparison={<>
             {pick && <VolumeComparisonLine volume={formatVolume(volumeKg, settings.unit)} comparison={formatComparison(pick)} className="text-center" />}
+            {race && raceText && <RaceSummaryLine standing={raceLine(race).standing} text={raceText} />}
             {comeback && <ComebackSummaryLine text={progressText(comeback)} back={comeback.back} total={comeback.total} />}
           </>}
           sets={completedSetCount(w, settings.countWarmupsInStats)}

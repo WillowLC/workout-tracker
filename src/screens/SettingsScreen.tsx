@@ -119,6 +119,9 @@ export function SettingsScreen() {
             <Row label="Comeback suggestions" hint="After a break: a lighter start and how fast you get back">
               <Toggle label="Comeback suggestions" checked={settings.comebackSuggestions} onChange={(v) => void updateSettings({ comebackSuggestions: v })} />
             </Row>
+            <Row label="Race your last session" hint="“4% ahead of last Push Day” as you go, and a mark on each set that beats last time">
+              <Toggle label="Race your last session" checked={settings.raceLastSession} onChange={(v) => void updateSettings({ raceLastSession: v })} />
+            </Row>
             <Row label="Celebrations" hint="Confetti and a toast when you set a PR">
               <Toggle label="Celebrations" checked={settings.celebrations} onChange={(v) => void updateSettings({ celebrations: v })} />
             </Row>

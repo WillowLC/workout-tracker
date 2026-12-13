@@ -1,36 +1,124 @@
-import { platesPerSide, PLATES_KG, PLATES_LB } from '../domain/plates';
-import { formatNumber, toDisplayWeight } from '../domain/units';
-import type { Settings } from '../domain/types';
+import type { Bar, GymInventory, Settings } from '../domain/types';
+import { barInUnit, loadBarbell, unitToKg } from '../domain/inventory';
+import type { Loading } from '../domain/plates';
+import { formatNumber, kgToLb, lbToKg, toDisplayWeight } from '../domain/units';
+import { IconArrowDown, IconArrowUp, IconEdit } from './icons';
 
-/** Plates per side for a barbell weight. All inputs in kg; shown in the user's unit. */
-export function PlateCalculator({ weightKg, barKg, unit }: { weightKg: number; barKg: number; unit: Settings['unit'] }) {
-  const total = toDisplayWeight(weightKg, unit);
-  const bar = toDisplayWeight(barKg, unit);
-  const sizes = unit === 'lb' ? PLATES_LB : PLATES_KG;
-  const r = platesPerSide(total, bar, sizes);
+type Unit = Settings['unit'];
+
+/** A weight in one unit, in another: one decimal (it's an equivalent, not a plate). */
+function convert(x: number, from: Unit, to: Unit): number {
+  if (from === to) return x;
+  const v = from === 'lb' ? lbToKg(x) : kgToLb(x);
+  return Math.round(v * 10) / 10;
+}
+
+/** "225 lb = 102.1 kg" when the plates and the app differ, else "102.5 kg". */
+export function loadedText(total: number, plateUnit: Unit, appUnit: Unit): string {
+  const own = `${formatNumber(total)} ${plateUnit}`;
+  return plateUnit === appUnit ? own : `${own} = ${formatNumber(convert(total, plateUnit, appUnit))} ${appUnit}`;
+}
+
+export interface PlateCalculatorProps {
+  /** Weight wanted, kg (the set's typed or ghost weight). */
+  weightKg: number;
+  inventory: GymInventory;
+  bar: Bar;
+  /** The app's unit. */
+  unit: Unit;
+  /** Where the plates come from, e.g. the gym's name; undefined = no gym (standard plates). */
+  source?: string;
+  onBarChange?: (barId: string) => void;
+  /** A nearest-weight chip was tapped: the loadable weight, kg. */
+  onPick?: (kg: number) => void;
+  onEditPlates?: () => void;
+}
+
+/**
+ * Plates per side for a barbell weight, from a gym's plates and a chosen bar.
+ * Solved in the gym's plate unit; totals are also shown in the app's unit
+ * when they differ. When the weight can't be made, the nearest makeable
+ * weights either side are offered as chips.
+ */
+export function PlateCalculator({ weightKg, inventory, bar, unit, source, onBarChange, onPick, onEditPlates }: PlateCalculatorProps) {
+  const r = loadBarbell(weightKg, inventory, bar);
+  const pu = inventory.plateUnit;
+  const wantedApp = `${formatNumber(toDisplayWeight(weightKg, unit))} ${unit}`;
+  const wantedText = pu === unit ? wantedApp : `${wantedApp} (${formatNumber(Math.round(r.target * 10) / 10)} ${pu})`;
+  const empty = !(weightKg > 0);
+  const belowBar = !empty && !r.exact && !r.below && !!r.above;
+
+  const chip = (l: Loading, dir: 'down' | 'up') => {
+    const label = `${dir === 'down' ? 'Lighter' : 'Heavier'}: ${loadedText(l.total, pu, unit)}`;
+    return (
+      <button key={dir} type="button" onClick={onPick ? () => onPick(unitToKg(l.total, pu)) : undefined} disabled={!onPick}
+        aria-label={`${label}${l.perSide.length ? `, ${l.perSide.map(formatNumber).join(', ')} per side` : ', just the bar'}`}
+        className="min-h-[44px] px-3.5 rounded-full border border-border-strong bg-surface text-sm font-semibold tabular inline-flex items-center gap-1.5 disabled:opacity-100">
+        {dir === 'down' ? <IconArrowDown size={16} /> : <IconArrowUp size={16} />}
+        {loadedText(l.total, pu, unit)}
+      </button>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-3">
+      {inventory.bars.length > 1 && (
+        <div role="radiogroup" aria-label="Bar" className="flex flex-wrap gap-2">
+          {inventory.bars.map((b) => (
+            <button key={b.id} type="button" role="radio" aria-checked={b.id === bar.id} onClick={() => onBarChange?.(b.id)}
+              className={`min-h-[44px] px-3.5 rounded-full border text-sm inline-flex items-center gap-1.5 max-w-full ${b.id === bar.id ? 'bg-accent-soft text-accent border-accent-line font-semibold' : 'bg-surface border-border text-secondary'}`}>
+              <span className="truncate">{b.name || 'Bar'}</span>
+              <span className="tabular shrink-0">{formatNumber(barInUnit(b, pu))} {pu}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <p className="text-sm text-muted">
-        {formatNumber(total)} {unit} total · bar {formatNumber(bar)} {unit}
+        {empty ? 'No weight yet' : wantedText} · {inventory.bars.length > 1 ? 'bar' : bar.name || 'Bar'} {formatNumber(r.bar)} {pu}
       </p>
-      {total >= bar && <Barbell plates={r.perSide} sizes={sizes} unit={unit} />}
-      {total < bar ? (
-        <p>Weight is less than the bar.</p>
-      ) : r.perSide.length === 0 ? (
-        <p>Just the bar.</p>
+
+      {empty ? (
+        <p>Enter a weight to see the plates.</p>
+      ) : r.exact ? (
+        <>
+          <Barbell plates={r.exact.perSide} sizes={r.sizes} unit={pu} />
+          {r.exact.perSide.length === 0 ? (
+            <p>Just the bar.</p>
+          ) : (
+            <>
+              <p className="font-semibold">Per side:</p>
+              <div className="flex flex-wrap gap-2" aria-label="Plates per side">
+                {r.exact.perSide.map((pl, i) => (
+                  <span key={i} className="rounded border border-border bg-surface-2 px-3 py-2 font-semibold tabular">{formatNumber(pl)}</span>
+                ))}
+              </div>
+            </>
+          )}
+          {pu !== unit && <p className="text-sm tabular">Loaded {loadedText(r.exact.total, pu, unit)}</p>}
+        </>
       ) : (
         <>
-          <p className="font-semibold">Per side:</p>
-          <div className="flex flex-wrap gap-2" aria-label="Plates per side">
-            {r.perSide.map((pl, i) => (
-              <span key={i} className="rounded border border-border bg-surface-2 px-3 py-2 font-semibold tabular">
-                {formatNumber(pl)}
-              </span>
-            ))}
+          <p>
+            {belowBar ? 'That’s less than the bar.' : !r.above ? 'That’s more than these plates can load.' : `Can’t make that exactly with these plates.`}
+            {(r.below || r.above) && ' Nearest:'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {r.below && chip(r.below, 'down')}
+            {r.above && chip(r.above, 'up')}
           </div>
         </>
       )}
-      {r.remainder > 0.001 && <p className="text-sm text-warning">Can't make {formatNumber(r.remainder)} {unit} per side with standard plates.</p>}
+
+      <div className="flex items-center gap-2 border-t border-border pt-2 -mb-1">
+        <p className="flex-1 min-w-0 text-xs text-muted">
+          {source ? <>Plates at <span className="font-semibold">{source}</span> ({pu})</> : `Standard ${pu} plates. Pick a gym to use its plates.`}
+        </p>
+        {onEditPlates && (
+          <button type="button" onClick={onEditPlates} className="min-h-[44px] px-2 text-sm font-semibold text-accent inline-flex items-center gap-1.5 shrink-0">
+            <IconEdit size={16} /> Edit plates
+          </button>
+        )}
+      </div>
     </div>
   );
 }

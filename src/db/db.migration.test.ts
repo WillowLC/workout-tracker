@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { CURRENT_DB_VERSION, JimDB } from './db';
+import { defaultInventory } from '../domain/inventory';
 import { seedIfNeeded } from './repo';
 
 describe('Dexie migrations', () => {
@@ -104,7 +105,7 @@ describe('Dexie migrations', () => {
     db.close();
   });
 
-  it('upgrades a v3 database (the pre-v2 release) to v4 without losing data', async () => {
+  it('upgrades a v3 database (the pre-v2 release) to the current version without losing data', async () => {
     const name = 'jim-migration-v3-test';
     const v3 = new Dexie(name);
     v3.version(3).stores({
@@ -129,7 +130,8 @@ describe('Dexie migrations', () => {
     expect(await db.exercises.get('c1')).toEqual(exercise);
     expect(await db.workouts.toArray()).toEqual([w]);
     expect(await db.templates.count()).toBe(1);
-    expect(await db.gyms.toArray()).toEqual([{ id: 'g1', name: 'Home' }]);
+    // v5: the gym gets the plates the calculator used before (lb app: standard lb plates, the 20 kg default bar).
+    expect(await db.gyms.toArray()).toEqual([{ id: 'g1', name: 'Home', inventory: defaultInventory({ unit: 'lb', barWeightKg: 20 }) }]);
     expect(await db.personalRecords.toArray()).toEqual([pr]);
     expect((await db.meta.get('settings'))?.value).toEqual({ unit: 'lb' });
     expect((await db.meta.get('dayNotes'))?.value).toHaveLength(1);
@@ -137,6 +139,56 @@ describe('Dexie migrations', () => {
     expect(await db.bodyweight.count()).toBe(0);
     await db.bodyweight.bulkAdd([{ id: 'b1', date: '2026-01-02', weightKg: 80 }, { id: 'b2', date: '2026-01-01', weightKg: 81 }]);
     expect((await db.bodyweight.orderBy('date').toArray()).map((e) => e.id)).toEqual(['b2', 'b1']);
+    db.close();
+  });
+
+  it('upgrades a v4 database to v5: gyms get default plates and bars, nothing else changes', async () => {
+    const name = 'jim-migration-v4-test';
+    const v4 = new Dexie(name);
+    v4.version(4).stores({
+      exercises: 'id, name, bodyPart, equipment', workouts: 'id, startedAt, finishedAt', templates: 'id, name, folder', meta: 'key',
+      gyms: 'id, name', personalRecords: 'id, exerciseId, workoutId, date', bodyweight: 'id, date',
+    });
+    await v4.open();
+    const exercise = { id: 'c1', name: 'Bench Press (Barbell)', bodyPart: 'Chest', equipment: 'Barbell', trackingType: 'weight_reps', isCustom: false, archived: false, cableHeights: { g1: 'low' } };
+    const w = { id: 'w1', name: 'Push', startedAt: 1_000, finishedAt: 2_000, gymId: 'g1', exercises: [{ id: 'we1', exerciseId: 'c1', order: 0, sets: [{ id: 's1', type: 'warmup', weight: 20, reps: 10, completed: true }, { id: 's2', type: 'normal', weight: 100, reps: 5, completed: true }] }] };
+    const custom = { plateUnit: 'lb', plates: [{ weight: 45, pairs: 2 }], bars: [{ id: 'b', name: 'Bar', weightKg: 20.41 }], defaultBarId: 'b' };
+    await v4.table('exercises').add(exercise);
+    await v4.table('workouts').add(w);
+    await v4.table('gyms').bulkAdd([{ id: 'g1', name: 'Home' }, { id: 'g2', name: 'Away', demo: true }, { id: 'g3', name: 'Has one', inventory: custom }]);
+    await v4.table('bodyweight').add({ id: 'b1', date: '2026-01-02', weightKg: 80 });
+    await v4.table('meta').add({ key: 'settings', value: { unit: 'kg', barWeightKg: 15, countWarmupsInStats: true } });
+    v4.close();
+
+    const db = new JimDB(name);
+    await db.open();
+    expect(db.verno).toBe(CURRENT_DB_VERSION);
+    const inv = defaultInventory({ unit: 'kg', barWeightKg: 15 });
+    expect(inv.bars[0].weightKg).toBe(15);
+    expect(await db.gyms.get('g1')).toEqual({ id: 'g1', name: 'Home', inventory: inv });
+    expect(await db.gyms.get('g2')).toEqual({ id: 'g2', name: 'Away', demo: true, inventory: inv });
+    expect(await db.gyms.get('g3')).toEqual({ id: 'g3', name: 'Has one', inventory: custom });
+    expect(await db.exercises.get('c1')).toEqual(exercise);
+    expect(await db.workouts.toArray()).toEqual([w]);
+    expect(await db.bodyweight.toArray()).toEqual([{ id: 'b1', date: '2026-01-02', weightKg: 80 }]);
+    // Settings are not rewritten by this step (the new warm-up scheme comes from defaults on load).
+    expect((await db.meta.get('settings'))?.value).toEqual({ unit: 'kg', barWeightKg: 15, countWarmupsInStats: true });
+    db.close();
+  });
+
+  it('v5 fills kg defaults when there are no settings yet', async () => {
+    const name = 'jim-migration-v4-nosettings';
+    const v4 = new Dexie(name);
+    v4.version(4).stores({
+      exercises: 'id, name, bodyPart, equipment', workouts: 'id, startedAt, finishedAt', templates: 'id, name, folder', meta: 'key',
+      gyms: 'id, name', personalRecords: 'id, exerciseId, workoutId, date', bodyweight: 'id, date',
+    });
+    await v4.open();
+    await v4.table('gyms').add({ id: 'g1', name: 'Home' });
+    v4.close();
+    const db = new JimDB(name);
+    await db.open();
+    expect((await db.gyms.get('g1'))?.inventory).toEqual(defaultInventory({ unit: 'kg', barWeightKg: 20 }));
     db.close();
   });
 });

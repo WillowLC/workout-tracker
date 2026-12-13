@@ -3,6 +3,7 @@ import type { BodyweightEntry, Exercise, Gym, PersonalRecord, Template, Workout 
 import { buildPRHistory } from '../domain/prs';
 import { migrateSettings } from '../domain/weightSteps';
 import { backfillSeedTags } from './seed';
+import { defaultInventory } from '../domain/inventory';
 
 export interface MetaRow {
   key: string;
@@ -24,6 +25,9 @@ export const DB_NAME = 'jim';
  *     from existing workouts.
  * v4: bodyweight table (one entry per local day, indexed by date). Purely
  *     additive: no existing row changes.
+ * v5: every gym gets a plate and bar inventory (optional field), filled with
+ *     what the plate calculator used before: standard plates in the app's
+ *     unit and one bar of the global bar weight. Nothing else changes.
  */
 export class JimDB extends Dexie {
   exercises!: Table<Exercise, string>;
@@ -97,7 +101,24 @@ export class JimDB extends Dexie {
       personalRecords: 'id, exerciseId, workoutId, date',
       bodyweight: 'id, date',
     });
+    this.version(5)
+      .stores({
+        exercises: 'id, name, bodyPart, equipment',
+        workouts: 'id, startedAt, finishedAt',
+        templates: 'id, name, folder',
+        meta: 'key',
+        gyms: 'id, name',
+        personalRecords: 'id, exerciseId, workoutId, date',
+        bodyweight: 'id, date',
+      })
+      .upgrade(async (tx) => {
+        const row = await tx.table('meta').get('settings');
+        const inventory = defaultInventory(migrateSettings(row?.value));
+        await tx.table('gyms').toCollection().modify((g: Gym) => {
+          g.inventory ??= structuredClone(inventory);
+        });
+      });
   }
 }
 
-export const CURRENT_DB_VERSION = 4;
+export const CURRENT_DB_VERSION = 5;

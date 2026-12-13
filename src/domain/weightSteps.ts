@@ -59,6 +59,7 @@ export function migrateSettings(raw: unknown): Settings {
     out.weightStepsKg = { ...defaultWeightSteps(unit), ...(r.weightStepsKg as Partial<WeightSteps>) };
   }
   if (!isRange(out.weeklySetTarget)) out.weeklySetTarget = { ...DEFAULT_SETTINGS.weeklySetTarget };
+  if (out.warmupScheme !== 'standard' && out.warmupScheme !== 'short') out.warmupScheme = DEFAULT_SETTINGS.warmupScheme;
   if (out.muscleTargets) {
     // A target set on a pre-split muscle (chest, biceps, triceps) applies to each of its parts.
     const entries = Object.entries(out.muscleTargets).flatMap(([m, v]) => (LEGACY_MUSCLES[m] ?? [m]).map((x) => [x, v] as const));

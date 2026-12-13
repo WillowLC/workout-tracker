@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore } from './appStore';
 import { validateBackup, type Backup } from '../domain/backup';
 import { db } from '../db/repo';
+import { defaultInventory, inventoryFor, loadBarbell } from '../domain/inventory';
 
 const raw = JSON.parse(readFileSync(new URL('../test/fixtures/backup-pre-v2.json', import.meta.url), 'utf8'));
 const st = useAppStore.getState;
@@ -92,6 +93,20 @@ describe('pre-v2 backup fixture', () => {
     expect(st().bodyweight).toEqual([{ id: 'bw1', date: '2026-12-01', weightKg: 80 }]);
     await st().importBackup(load(), 'replace');
     expect(st().bodyweight).toEqual([]);
+  });
+
+  it('pre-v2 gyms have no inventory: they get the standard plates, and warm-ups the default scheme', async () => {
+    const b = load();
+    expect((b.gyms ?? []).length).toBeGreaterThan(0);
+    expect((b.gyms ?? []).every((g) => g.inventory === undefined)).toBe(true);
+    await st().importBackup(b, 'replace');
+    const s = st();
+    for (const g of s.gyms) {
+      const inv = inventoryFor(g, s.settings);
+      expect(inv).toEqual(defaultInventory(s.settings));
+      expect(loadBarbell(100, inv, inv.bars[0]).exact?.perSide).toEqual([25, 15]);
+    }
+    expect(s.settings.warmupScheme).toBe('standard');
   });
 
   it('merging the same backup twice adds nothing the second time', async () => {

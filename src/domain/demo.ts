@@ -6,13 +6,35 @@ import { isoDay } from './dayNotes';
 import { DAY_MS } from './muscles';
 import { pickComparison, seededRng } from './volumeComparison';
 import { workoutVolume } from './records';
+import { lbToKg } from './units';
 
 export const DEMO_GYM_MAIN = 'demo-gym-main';
 export const DEMO_GYM_TRAVEL = 'demo-gym-travel';
 
+/**
+ * Plates and bars: the main gym has kg plates (a few sizes limited) and three
+ * bars; the hotel gym has a short stack of lb plates and one 45 lb bar, so the
+ * plate calculator shows lb plates in a kg app and nearest-weight chips.
+ */
 export const DEMO_GYMS: Gym[] = [
-  { id: DEMO_GYM_MAIN, name: 'Demo Gym Downtown', demo: true },
-  { id: DEMO_GYM_TRAVEL, name: 'Demo Hotel Gym', demo: true },
+  {
+    id: DEMO_GYM_MAIN, name: 'Demo Gym Downtown', demo: true,
+    inventory: {
+      plateUnit: 'kg',
+      plates: [{ weight: 25, pairs: 4 }, { weight: 20, pairs: 3 }, { weight: 15, pairs: 2 }, { weight: 10, pairs: 3 }, { weight: 5, pairs: 2 }, { weight: 2.5, pairs: 2 }, { weight: 1.25, pairs: 2 }],
+      bars: [{ id: 'demo-bar-olympic', name: 'Olympic bar', weightKg: 20 }, { id: 'demo-bar-technique', name: 'Technique bar', weightKg: 15 }, { id: 'demo-bar-ez', name: 'EZ curl bar', weightKg: 10 }],
+      defaultBarId: 'demo-bar-olympic',
+    },
+  },
+  {
+    id: DEMO_GYM_TRAVEL, name: 'Demo Hotel Gym', demo: true,
+    inventory: {
+      plateUnit: 'lb',
+      plates: [{ weight: 45, pairs: 2 }, { weight: 25, pairs: 2 }, { weight: 10, pairs: 2 }, { weight: 5, pairs: 2 }, { weight: 2.5, pairs: 1 }],
+      bars: [{ id: 'demo-bar-hotel', name: 'Hotel bar', weightKg: lbToKg(45) }],
+      defaultBarId: 'demo-bar-hotel',
+    },
+  },
 ];
 
 interface Plan {
@@ -182,7 +204,7 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
     }
     workouts.push(w);
   });
-  return { gyms: DEMO_GYMS.map((g) => ({ ...g })), workouts, bodyweight: generateDemoBodyweight(now, newId) };
+  return { gyms: DEMO_GYMS.map((g) => structuredClone(g)), workouts, bodyweight: generateDemoBodyweight(now, newId) };
 }
 
 /** Days ago with no bodyweight entries (a holiday): longer than BW_MAX_GAP_DAYS, so charts show a gap. */

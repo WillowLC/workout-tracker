@@ -1,5 +1,6 @@
 import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, Settings, Template, Workout } from './types';
 import { sanitizeBodyweight } from './bodyweight';
+import { sanitizeInventory } from './inventory';
 import { sanitizeDayNotes } from './dayNotes';
 import { sanitizeLayout, type HomeTile } from './homeLayout';
 
@@ -130,7 +131,17 @@ export function validateBackup(raw: unknown): ValidationResult {
   const appState = raw.appState === undefined ? undefined : sanitizeAppState(raw.appState);
   // Malformed or implausible bodyweight entries are dropped the same way.
   const bodyweight = raw.bodyweight === undefined ? undefined : sanitizeBodyweight(raw.bodyweight);
-  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes, appState, bodyweight } };
+  // A broken plate inventory falls back to the standard set rather than failing the import.
+  const gyms = raw.gyms === undefined ? undefined : (raw.gyms as Gym[]).map(sanitizeGym);
+  return { ok: true, backup: { ...(raw as unknown as Backup), dayNotes, appState, bodyweight, gyms } };
+}
+
+function sanitizeGym(g: Gym): Gym {
+  if (g.inventory === undefined) return g;
+  const inventory = sanitizeInventory(g.inventory);
+  const out: Gym = { ...g, inventory };
+  if (!inventory) delete out.inventory;
+  return out;
 }
 
 export interface MergeResult<T> {

@@ -59,11 +59,35 @@ export interface Exercise {
   weightStepKg?: number;
   /** Pulley height per gym ID ('' = no gym), free text like "12" or "low". Cable exercises only. */
   cableHeights?: Record<string, string>;
+  /** Bar picked in the plate calculator, per gym ID ('' = no gym): a bar ID from that gym's inventory. */
+  barIds?: Record<string, string>;
+}
+
+/** One plate size a gym has. `weight` is in the gym's plate unit; `pairs` null = unlimited. */
+export interface PlateStock {
+  weight: number;
+  pairs: number | null;
+}
+
+export interface Bar {
+  id: string;
+  name: string;
+  weightKg: number;
+}
+
+/** What a gym has to load a barbell with (see domain/inventory.ts). */
+export interface GymInventory {
+  plateUnit: 'kg' | 'lb';
+  plates: PlateStock[];
+  bars: Bar[];
+  defaultBarId: string;
 }
 
 export interface Gym {
   id: string;
   name: string;
+  /** Plates and bars. Undefined = the standard set (see inventoryFor); filled in by the v5 migration. */
+  inventory?: GymInventory;
   /** Created by "Load demo data"; removed by "Clear demo data". */
   demo?: boolean;
 }
@@ -206,7 +230,11 @@ export interface Settings {
   celebrations: boolean;
   /** Gym new workouts are tagged with. */
   currentGymId?: string;
+  /** Default scheme for "Add warm-up sets" (see domain/warmup.ts). */
+  warmupScheme: WarmupScheme;
 }
+
+export type WarmupScheme = 'standard' | 'short';
 
 export const DEFAULT_WEIGHT_STEPS_KG: WeightSteps = {
   Dumbbell: 2,
@@ -230,6 +258,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weeklySetTarget: { min: 10, max: 20 },
   progressionHints: true,
   celebrations: true,
+  warmupScheme: 'standard',
 };
 
 export type PRKind = 'weight' | 'e1rm' | 'volume';

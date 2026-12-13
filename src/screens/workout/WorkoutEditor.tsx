@@ -15,7 +15,9 @@ import { toDisplayWeight } from '../../domain/units';
 import { detectPRs } from '../../domain/prs';
 import { effectiveRepRange, exerciseRepRange, formatRepRange, type Suggestion } from '../../domain/progression';
 import { cableHeightFor, isCableExercise, withCableHeight } from '../../domain/cable';
-import { effectiveStepKg } from '../../domain/weightSteps';
+import { effectiveStepKg, roundToStep } from '../../domain/weightSteps';
+import { barFor, inventoryFor, nearestLoadableKg, withBar } from '../../domain/inventory';
+import { WARMUP_SCHEMES, firstWorkingSet, insertWarmups, planWarmups } from '../../domain/warmup';
 import { fireConfetti } from '../../lib/celebrate';
 import { formatPR } from '../../lib/format';
 import { PlateauIdeas } from '../../components/Plateau';
@@ -34,7 +36,7 @@ import { ExercisePicker } from '../../components/ExercisePicker';
 import { PlateCalculator } from '../../components/PlateCalculator';
 import { backfillTime } from '../../domain/duration';
 import { ReorderList } from '../../components/ReorderList';
-import { Button, EmptyState, MenuList, Sheet, inputClass } from '../../components/ui';
+import { Button, ConfirmDialog, EmptyState, MenuList, Sheet, inputClass } from '../../components/ui';
 import { useWorkoutContext } from './useExerciseContext';
 import { IconPlus } from '../../components/icons';
 
@@ -64,7 +66,8 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const saveTemplate = useAppStore((s) => s.saveTemplate);
   const plateauSnoozes = useAppStore((s) => s.meta.plateauSnoozes);
   const snoozePlateau = useAppStore((s) => s.snoozePlateau);
-  const gymName = useAppStore((s) => s.gyms.find((g) => g.id === w.gymId)?.name);
+  const gym = useAppStore((s) => s.gyms.find((g) => g.id === w.gymId));
+  const gymName = gym?.name;
   const { showToast, highlightSetId, setHighlight, showPRToast } = useUiStore();
   const recentIds = useRecentExerciseIds();
   const { exMap, trackingOf, perExercise, prs, rows, prior } = useWorkoutContext(w, history, settings, template);
@@ -75,12 +78,14 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const [ssChooser, setSsChooser] = useState<string | null>(null);
   const [noteFor, setNoteFor] = useState<{ weId: string; kind: 'session' | 'exercise' } | null>(null);
   const [reorder, setReorder] = useState(false);
-  const [plates, setPlates] = useState<number | null>(null);
+  const [plates, setPlates] = useState<{ weId: string; setId: string; exerciseId: string; kg: number } | null>(null);
+  const [warmupAsk, setWarmupAsk] = useState<{ weId: string; count: number; done: number } | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [plateauFor, setPlateauFor] = useState<string | null>(null);
   const [repRangeFor, setRepRangeFor] = useState<{ exerciseId: string; min?: number; max?: number } | null>(null);
   const [stepFor, setStepFor] = useState<{ exerciseId: string; value?: number } | null>(null);
 
+  const inventory = useMemo(() => inventoryFor(gym, settings), [gym, settings]);
   const sorted = useMemo(() => sortedExercises(w), [w]);
   const progress = useMemo(() => {
     const all = w.exercises.flatMap((we) => we.sets);
@@ -222,7 +227,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
               highlighted={highlightSetId === s.id && !s.completed}
               weightStepKg={stepKg}
               plates={ex?.equipment === 'Barbell' && t === 'weight_reps'}
-              onPlates={(kg) => setPlates(kg)}
+              onPlates={(kg) => setPlates({ weId: we.id, setId: s.id, exerciseId: we.exerciseId, kg })}
               onTypeClick={() => setSetMenu({ weId: we.id, setId: s.id })}
               onPreviousClick={() => row?.previous && onChange((cur) => updateSet(cur, we.id, s.id, { ...pickValues(row.previous!), rpe: s.rpe }))}
               onChange={(patch) => onChange((cur) => updateSet(cur, we.id, s.id, patch))}
@@ -252,6 +257,35 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     if (template && templateOverrides(exerciseId)) {
       await saveTemplate({ ...template, exercises: template.exercises.map((te) => (te.exerciseId === exerciseId ? { ...te, repRange: range ?? undefined } : te)) });
     }
+  };
+
+  /** Warm-ups for an exercise from its first working set's weight (typed or ghost); null = not offered. */
+  const warmupPlan = (weId: string) => {
+    const we = weById(weId);
+    const ex = we && exMap.get(we.exerciseId);
+    if (!we || !ex || ex.trackingType !== 'weight_reps') return null;
+    const first = firstWorkingSet(we.sets);
+    const kg = first ? first.weight ?? rows.get(first.id)?.placeholder?.weight : undefined;
+    if (kg === undefined || !(kg > 0)) return null;
+    const step = effectiveStepKg(ex, settings);
+    const bar = ex.equipment === 'Barbell' ? barFor(inventory, ex, w.gymId) : undefined;
+    const round = bar ? (x: number) => nearestLoadableKg(x, inventory, bar) ?? roundToStep(x, step) : (x: number) => roundToStep(x, step);
+    return planWarmups({ workingKg: kg, scheme: settings.warmupScheme, barKg: bar?.weightKg, round });
+  };
+
+  const addWarmups = (weId: string, replace: boolean) => {
+    const plan = warmupPlan(weId);
+    if (!plan?.length) {
+      showToast('No warm-up sets: the working weight is already light');
+      return;
+    }
+    withUndo(`Added ${plan.length} warm-up set${plan.length === 1 ? '' : 's'}`, (cur) => insertWarmups(cur, weId, plan, replace));
+  };
+
+  const askWarmups = (weId: string) => {
+    const existing = weById(weId)?.sets.filter((s) => s.type === 'warmup') ?? [];
+    if (existing.length) setWarmupAsk({ weId, count: existing.length, done: existing.filter((s) => s.completed).length });
+    else addWarmups(weId, false);
   };
 
   const chooseType = (type: SetType) => {
@@ -323,6 +357,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
                 { label: `Rep range: ${formatRepRange(effectiveRepRange(menuEx, template))}`, onClick: () => { const r = effectiveRepRange(menuEx, template); setRepRangeFor({ exerciseId: menuEx.id, min: r?.min, max: r?.max }); setExMenu(null); } },
                 { label: `Weight step: ${formatKg(effectiveStepKg(menuEx, settings), settings.unit)}`, onClick: () => { setStepFor({ exerciseId: menuEx.id, value: menuEx.weightStepKg !== undefined ? toDisplayWeight(menuEx.weightStepKg, settings.unit) : undefined }); setExMenu(null); } },
               ] : []),
+              ...(warmupPlan(menuWe.id) ? [{ label: 'Add warm-up sets', hint: WARMUP_SCHEMES[settings.warmupScheme].label, onClick: () => { const id = menuWe.id; setExMenu(null); askWarmups(id); } }] : []),
               { label: 'Superset with…', onClick: () => { setSsChooser(menuWe.id); setExMenu(null); } },
               ...(menuWe.supersetGroupId ? [{ label: 'Remove from superset', onClick: () => { onChange((cur) => unlinkSuperset(cur, menuWe.id)); setExMenu(null); } }] : []),
               { label: 'Replace exercise', onClick: () => { setPicker({ kind: 'replace', weId: menuWe.id }); setExMenu(null); } },
@@ -438,8 +473,20 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
         })()}
       </Sheet>
 
+      <ConfirmDialog open={!!warmupAsk} title="Replace existing warm-ups?" onClose={() => setWarmupAsk(null)}
+        message={warmupAsk && `This removes the ${warmupAsk.count === 1 ? 'warm-up set' : `${warmupAsk.count} warm-up sets`} already here${warmupAsk.done ? `, including ${warmupAsk.done} you’ve checked off` : ''}, then adds new ones. You can undo it.`}
+        actions={[{ label: 'Replace warm-ups', variant: 'primary', onClick: () => { const id = warmupAsk!.weId; setWarmupAsk(null); addWarmups(id, true); } }]} />
+
       <Sheet open={plates !== null} title="Plate calculator" onClose={() => setPlates(null)}>
-        {plates !== null && <PlateCalculator weightKg={plates} barKg={settings.barWeightKg} unit={settings.unit} />}
+        {plates !== null && (() => {
+          const ex = exMap.get(plates.exerciseId);
+          return (
+            <PlateCalculator weightKg={plates.kg} inventory={inventory} bar={barFor(inventory, ex, w.gymId)} unit={settings.unit} source={gym?.name}
+              onBarChange={(barId) => ex && void saveExercise(withBar(ex, w.gymId, barId, inventory))}
+              onPick={(kg) => { onChange((cur) => updateSet(cur, plates.weId, plates.setId, { weight: kg })); setPlates({ ...plates, kg }); }}
+              onEditPlates={gym ? () => { setPlates(null); navigate(`/settings/gyms/${gym.id}`); } : undefined} />
+          );
+        })()}
       </Sheet>
 
       {picker && (

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { filterExercises, matchScore } from './search';
-import { platesPerSide, PLATES_KG } from './plates';
 import { validateBackup, mergeById, shouldRemindBackup, makeBackup } from './backup';
 import { workoutMatchesTemplate, templateFromWorkout } from './templates';
 import { workoutFromTemplate, addSet, finalizeWorkout, replaceExercise } from './workoutOps';
@@ -41,14 +40,6 @@ describe('search', () => {
     const both = filterExercises(SEED_EXERCISES, { query: '', bodyParts: ['Arms', 'Chest'], equipment: [], muscles: ['brachialis'] });
     const chest = filterExercises(SEED_EXERCISES, { query: '', bodyParts: ['Chest'], equipment: [] });
     expect(both.length).toBe(arms.length + chest.length);
-  });
-});
-
-describe('plate calculator', () => {
-  it('computes plates per side', () => {
-    expect(platesPerSide(100, 20, PLATES_KG)).toEqual({ perSide: [25, 15], remainder: 0 });
-    expect(platesPerSide(61, 20, PLATES_KG).remainder).toBeCloseTo(0.5);
-    expect(platesPerSide(20, 20, PLATES_KG).perSide).toEqual([]);
   });
 });
 

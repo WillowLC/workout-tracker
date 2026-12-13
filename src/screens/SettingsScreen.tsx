@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { EQUIPMENT, MUSCLES, type Muscle, type RepRange } from '../domain/types';
+import { EQUIPMENT, MUSCLES, type Muscle, type RepRange, type WarmupScheme } from '../domain/types';
+import { WARMUP_SCHEMES, describeScheme } from '../domain/warmup';
 import { MUSCLE_LABELS } from '../domain/muscles';
 import { defaultWeightSteps } from '../domain/weightSteps';
 import { useAppStore } from '../store/appStore';
@@ -13,7 +14,7 @@ import { exportBodyweightCsv, exportCsv, exportJsonBackup } from '../lib/backupA
 import { latestEntry } from '../domain/bodyweight';
 import { checkForUpdates } from '../pwa/PwaManager';
 import { useErrorLog } from '../lib/errorReporting';
-import { Button, Card, ConfirmDialog, PageHeader } from '../components/ui';
+import { Button, Card, ConfirmDialog, PageHeader, Toggle } from '../components/ui';
 import { NumberInput } from '../components/inputs';
 import { IconAlert, IconCheckCircle, IconChevronDown, IconChevronRight } from '../components/icons';
 
@@ -26,15 +27,6 @@ function Row({ label, children, hint }: { label: string; children: React.ReactNo
       </div>
       {children}
     </div>
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className={`w-12 h-7 rounded-full relative ${checked ? 'bg-accent' : 'bg-border-strong'}`}>
-      <span className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
-    </button>
   );
 }
 
@@ -101,8 +93,16 @@ export function SettingsScreen() {
                 ))}
               </div>
             </Row>
-            <Row label="Barbell weight" hint={`For the plate calculator (${unit})`}>
+            <Row label="Barbell weight" hint={`Workouts with no gym, and new gyms (${unit}). Each gym has its own bars.`}>
               <div className="w-20"><NumberInput aria-label="Barbell weight" value={toDisplayWeight(settings.barWeightKg, unit)} onChange={(v) => v !== undefined && void updateSettings({ barWeightKg: fromDisplayWeight(v, unit) })} /></div>
+            </Row>
+            <Row label="Warm-up sets" hint={describeScheme(settings.warmupScheme)}>
+              <div className="flex bg-surface-2 rounded p-1 gap-1" role="radiogroup" aria-label="Warm-up sets">
+                {(Object.keys(WARMUP_SCHEMES) as WarmupScheme[]).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={settings.warmupScheme === k} onClick={() => void updateSettings({ warmupScheme: k })}
+                    className={`px-3 min-h-[36px] rounded text-sm ${settings.warmupScheme === k ? 'bg-surface font-semibold shadow-sm' : 'text-muted'}`}>{WARMUP_SCHEMES[k].label}</button>
+                ))}
+              </div>
             </Row>
             <Row label="Count warm-ups in stats" hint="Best sets, PRs and volume">
               <Toggle label="Count warm-ups in stats" checked={settings.countWarmupsInStats} onChange={(v) => void updateSettings({ countWarmupsInStats: v })} />

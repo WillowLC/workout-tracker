@@ -10,6 +10,7 @@ import { buildPRHistory } from './prs';
 import { availableRecaps } from './recap';
 import { SEED_BY_ID } from '../db/seed';
 import { DEFAULT_SETTINGS } from './types';
+import { loadBarbell, sanitizeInventory } from './inventory';
 
 const now = new Date(2026, 8, 25, 20).getTime();
 let n = 0;
@@ -33,6 +34,20 @@ describe('demo data', () => {
     expect(gyms.every((g) => g.demo)).toBe(true);
     expect(workouts.every((w) => w.exercises.every((we) => SEED_BY_ID.has(we.exerciseId)))).toBe(true);
   });
+  it('gyms carry valid plate inventories: kg with three bars downtown, a short lb stack at the hotel', () => {
+    for (const g of gyms) expect(sanitizeInventory(g.inventory)).toEqual(g.inventory);
+    const main = gyms.find((g) => g.id === DEMO_GYM_MAIN)!.inventory!;
+    const hotel = gyms.find((g) => g.id === DEMO_GYM_TRAVEL)!.inventory!;
+    expect(main.plateUnit).toBe('kg');
+    expect(main.bars).toHaveLength(3);
+    expect(hotel.plateUnit).toBe('lb');
+    // The hotel can't load 100 kg exactly, and runs out of plates before 200 kg.
+    expect(loadBarbell(100, hotel, hotel.bars[0]).exact).toBeNull();
+    expect(loadBarbell(200, hotel, hotel.bars[0]).above).toBeNull();
+    // A fresh copy each time: editing one load doesn't change the next.
+    expect(generateDemoData(now, () => 'x').gyms[0].inventory).not.toBe(main);
+  });
+
   it('bench press hit the top of the range → increase hint', () => {
     expect(hint('seed-bench-press-barbell')).toEqual({ kind: 'increase', weightKg: 82.5, reps: 5 });
   });

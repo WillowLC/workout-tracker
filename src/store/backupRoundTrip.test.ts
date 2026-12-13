@@ -45,6 +45,12 @@ describe('backup round trip', () => {
     await st().saveExercise({ ...ex, notes: 'Grip on the rings', repRange: { min: 6, max: 10 }, weightStepKg: 1.25 });
     const cable = st().exercises.find((e) => e.equipment === 'Cable')!;
     await st().saveExercise({ ...cable, cableHeights: { '': '12', [st().gyms[0].id]: 'low' } });
+    // Phase 4: an edited plate inventory, a remembered bar and the warm-up scheme.
+    const gym = st().gyms[0];
+    await st().saveGym({ ...gym, inventory: { ...gym.inventory!, plates: [{ weight: 20, pairs: 3 }, { weight: 0.5, pairs: null }], bars: [...gym.inventory!.bars, { id: 'bar-mine', name: 'Trap bar "hex"', weightKg: 27.5 }], defaultBarId: 'bar-mine' } });
+    const squat = st().exercises.find((e) => e.id === 'seed-squat-barbell') ?? st().exercises.find((e) => e.equipment === 'Barbell' && e.id !== ex.id)!;
+    await st().saveExercise({ ...squat, barIds: { [gym.id]: 'demo-bar-technique', '': 'bar-standard' } });
+    await st().updateSettings({ warmupScheme: 'short' });
     await st().createExercise({ name: 'My Press', bodyPart: 'Chest', equipment: 'Machine', trackingType: 'weight_reps', primaryMuscles: ['chest_mid'], secondaryMuscles: [] });
     await st().saveTemplate({ id: 't1', name: 'Push', folder: 'PPL', order: 0, exercises: [{ exerciseId: ex.id, order: 0, sets: [{ type: 'warmup' }, { type: 'normal', targetReps: 8 }], repRange: { min: 5, max: 8 } }] });
     await st().saveFolders([{ name: 'PPL', order: 0, mode: 'cycle', cycle: ['t1', null], collapsed: true }]);
@@ -65,6 +71,8 @@ describe('backup round trip', () => {
     const before = snapshot();
     expect(before.bodyweight.length).toBeGreaterThan(100);
     expect(before.bodyweight.some((e) => !e.demo)).toBe(true);
+    expect(before.gyms.find((g) => g.id === gym.id)?.inventory?.defaultBarId).toBe('bar-mine');
+    expect(before.settings.warmupScheme).toBe('short');
     const file = JSON.parse(JSON.stringify(buildBackup(st(), Date.now())));
 
     // A brand-new device: nothing stored at all.

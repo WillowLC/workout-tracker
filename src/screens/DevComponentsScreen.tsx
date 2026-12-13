@@ -26,6 +26,13 @@ import { HistoryCard } from '../components/HistoryCard';
 import { WeekdayHeader, WeekRows } from '../components/Calendar';
 import { INSPIRATIONS } from '../domain/inspiration';
 import { PlateCalculator } from '../components/PlateCalculator';
+import { InventoryEditor } from '../components/GymInventory';
+import { barFor, defaultInventory, nearestLoadableKg, withBar } from '../domain/inventory';
+import { describeScheme, planWarmups } from '../domain/warmup';
+import { roundToStep } from '../domain/weightSteps';
+import { lbToKg } from '../domain/units';
+import { formatKg } from '../lib/format';
+import { DEFAULT_SETTINGS, type Exercise, type GymInventory, type WarmupScheme } from '../domain/types';
 import { IntensityPicker } from '../components/IntensityPicker';
 import { ExerciseList } from '../components/ExerciseList';
 import { BackupBanner, InstallHint, ResumeBar, ToastView, UpdateBanner } from '../components/shell';
@@ -35,7 +42,7 @@ import { CrashScreen, ErrorLogView } from '../components/ErrorReport';
 import { buildReport, type ErrorEntry } from '../lib/errorLog';
 import { errorLog } from '../lib/errorReporting';
 import type { BodyweightEntry } from '../domain/types';
-import { generateDemoBodyweight } from '../domain/demo';
+import { DEMO_GYMS, generateDemoBodyweight } from '../domain/demo';
 import { bodyweightChange } from '../domain/bodyweight';
 import { isoDay } from '../domain/dayNotes';
 import { BodyweightChart, BodyweightSheet, BodyweightTable, ChangeLine } from '../components/Bodyweight';
@@ -50,6 +57,52 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="text-xs font-bold uppercase text-muted border-b border-border pb-1">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** The calculator against a demo gym, with a working bar picker and chips. */
+function DemoPlateCalc({ weightKg, gym }: { weightKg: number; gym: number }) {
+  const g = DEMO_GYMS[gym];
+  const inv = g.inventory!;
+  const [kg, setKg] = useState(weightKg);
+  const [ex, setEx] = useState<Pick<Exercise, 'barIds'>>({});
+  return <PlateCalculator weightKg={kg} inventory={inv} bar={barFor(inv, ex, g.id)} unit="kg" source={g.name} onBarChange={(id) => setEx(withBar(ex, g.id, id, inv))} onPick={setKg} onEditPlates={noop} />;
+}
+
+function DemoInventory({ start }: { start: GymInventory }) {
+  const [inv, setInv] = useState(start);
+  return <InventoryEditor inventory={inv} appUnit="kg" onChange={(next) => setInv(next)} />;
+}
+
+function WarmupExamples() {
+  const kgInv = DEMO_GYMS[0].inventory!;
+  const lbInv = DEMO_GYMS[1].inventory!;
+  const cases: { label: string; kg: number; scheme: WarmupScheme; inv?: GymInventory; step?: number }[] = [
+    { label: 'Bench 100 kg, barbell', kg: 100, scheme: 'standard', inv: kgInv },
+    { label: 'Bench 100 kg, barbell', kg: 100, scheme: 'short', inv: kgInv },
+    { label: 'Squat 317.5 kg, barbell (out of plates above 280)', kg: 317.5, scheme: 'standard', inv: kgInv },
+    { label: 'Row 40 kg: low steps fold into one bar set', kg: 40, scheme: 'standard', inv: kgInv },
+    { label: 'Press 225 lb at the hotel (lb plates)', kg: lbToKg(225), scheme: 'standard', inv: lbInv },
+    { label: 'Dumbbell press 32 kg (2 kg step, no bar)', kg: 32, scheme: 'standard', step: 2 },
+    { label: 'Leg press 180 kg (5 kg step)', kg: 180, scheme: 'short', step: 5 },
+    { label: 'Curl 20 kg on a 20 kg bar: none', kg: 20, scheme: 'standard', inv: kgInv },
+  ];
+  return (
+    <ul className="flex flex-col gap-2 text-sm">
+      {cases.map((c, i) => {
+        const bar = c.inv?.bars.find((b) => b.id === c.inv!.defaultBarId);
+        const sets = planWarmups({
+          workingKg: c.kg, scheme: c.scheme, barKg: bar?.weightKg,
+          round: c.inv && bar ? (x) => nearestLoadableKg(x, c.inv!, bar) ?? x : (x) => roundToStep(x, c.step ?? 2.5),
+        });
+        return (
+          <li key={i} className="rounded border border-border p-2">
+            <p className="font-semibold">{c.label} · {c.scheme} ({describeScheme(c.scheme)})</p>
+            <p className="tabular text-secondary">{sets.length ? sets.map((s) => `W ${formatKg(s.weightKg, 'kg')} × ${s.reps}`).join(' · ') : 'No warm-up sets (toast: the working weight is already light)'}</p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -381,10 +434,35 @@ export function DevComponentsScreen() {
       </Section>
 
       <Section title="PlateCalculator">
-        <PlateCalculator weightKg={102.5} barKg={20} unit="kg" />
-        <PlateCalculator weightKg={182.5} barKg={20} unit="kg" />
-        <PlateCalculator weightKg={20} barKg={20} unit="kg" />
-        <PlateCalculator weightKg={140.6} barKg={20.4} unit="lb" />
+        <p className="text-xs text-muted">Exact, standard kg plates (an unedited gym):</p>
+        <PlateCalculator weightKg={102.5} inventory={defaultInventory(DEFAULT_SETTINGS)} bar={defaultInventory(DEFAULT_SETTINGS).bars[0]} unit="kg" />
+        <p className="text-xs text-muted">Three bars to pick from, limited pairs, can&rsquo;t make 141 kg exactly:</p>
+        <DemoPlateCalc weightKg={141} gym={0} />
+        <p className="text-xs text-muted">Heavy, 6+ plates per side (unlimited 25s):</p>
+        <PlateCalculator weightKg={340} inventory={defaultInventory(DEFAULT_SETTINGS)} bar={defaultInventory(DEFAULT_SETTINGS).bars[0]} unit="kg" />
+        <p className="text-xs text-muted">lb plates in a kg app (hotel gym): 100 kg wanted, nearest 220 and 225 lb; then an exact 225 lb:</p>
+        <DemoPlateCalc weightKg={100} gym={1} />
+        <PlateCalculator weightKg={lbToKg(225)} inventory={DEMO_GYMS[1].inventory!} bar={DEMO_GYMS[1].inventory!.bars[0]} unit="kg" source={DEMO_GYMS[1].name} />
+        <p className="text-xs text-muted">More than the plates can load, the bar alone, below the bar, no weight yet:</p>
+        <PlateCalculator weightKg={200} inventory={DEMO_GYMS[1].inventory!} bar={DEMO_GYMS[1].inventory!.bars[0]} unit="kg" source={DEMO_GYMS[1].name} onPick={noop} />
+        <PlateCalculator weightKg={20} inventory={defaultInventory(DEFAULT_SETTINGS)} bar={defaultInventory(DEFAULT_SETTINGS).bars[0]} unit="kg" />
+        <PlateCalculator weightKg={12.5} inventory={defaultInventory(DEFAULT_SETTINGS)} bar={defaultInventory(DEFAULT_SETTINGS).bars[0]} unit="kg" onPick={noop} />
+        <PlateCalculator weightKg={0} inventory={defaultInventory(DEFAULT_SETTINGS)} bar={defaultInventory(DEFAULT_SETTINGS).bars[0]} unit="kg" />
+        <p className="text-xs text-muted">kg plates in an lb app, long gym name:</p>
+        <PlateCalculator weightKg={142.5} inventory={DEMO_GYMS[0].inventory!} bar={DEMO_GYMS[0].inventory!.bars[0]} unit="lb" source="The Very Long Named Strength and Conditioning Gym, Upstairs" onEditPlates={noop} />
+      </Section>
+
+      <Section title="Gym plates and bars (InventoryEditor)">
+        <p className="text-xs text-muted">Standard kg (what every existing gym starts with):</p>
+        <DemoInventory start={defaultInventory(DEFAULT_SETTINGS)} />
+        <p className="text-xs text-muted">lb plates with limited pairs, in a kg app:</p>
+        <DemoInventory start={DEMO_GYMS[1].inventory!} />
+        <p className="text-xs text-muted">No plates, a long bar name:</p>
+        <DemoInventory start={{ plateUnit: 'kg', plates: [], bars: [{ id: 'x', name: 'Rogue Ohio Power Bar with a very long name, black zinc', weightKg: 20 }, { id: 'y', name: 'Safety squat bar', weightKg: 30 }], defaultBarId: 'y' }} />
+      </Section>
+
+      <Section title="Warm-up generator (plans)">
+        <WarmupExamples />
       </Section>
 
       <Section title="IntensityPicker">

@@ -76,13 +76,9 @@ describe('analysis budget', () => {
     );
     expect(out.data.source).toBe('demo');
     expect(out.tests).toBeGreaterThan(5);
-    // The demo has no typos. Its only suspects are the first sessions of lifts that start at a
-    // single weight step (2.5 kg overhead press, 10 kg leg press) and double within weeks.
-    for (const s of out.data.excluded.suspects) {
-      const history = workouts.filter((w) => w.exercises.some((e) => e.exerciseId === s.exerciseId)).sort((a, b) => a.startedAt - b.startedAt);
-      expect(history.findIndex((w) => w.id === s.workoutId)).toBeLessThan(3);
-      expect(s.direction).toBe('low');
-    }
+    // The demo has no typos, and since Phase 7A its lifts start at about 60% of their final
+    // weight, so no early session looks like one either.
+    expect(out.data.excluded.suspects).toEqual([]);
     expect(ms).toBeLessThan(1500);
   });
 });

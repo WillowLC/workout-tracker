@@ -31,10 +31,29 @@ export const MIN_EFFECT_DOSE = 1.0;
 export const MIN_EFFECT_REPS = 1.0;
 export const MIN_EFFECT_DAY = 2.0;
 
+/** Gym calibration (Phase 7A): neighbours at other gyms within this many days of a session. */
 export const CAL_WINDOW_DAYS = 28;
+/** Fewest sessions at a gym compared with other gyms before its factor is used. */
 export const CAL_MIN_PAIRS = 3;
+/** Largest standard error of a gym's log offset (1.253 × MAD / √n), about 4%. */
 export const CAL_MAX_SE = 0.04;
+/** A confident factor within this of 1 is "about the same" and isn't applied. */
 export const CAL_SAME_BAND = 0.03;
+/** A neighbour counts only if its median working reps is within this many of the session's. */
+export const CAL_NEIGHBOUR_REPS = 4;
+/** Fewest neighbours a session needs before it is compared. */
+export const CAL_MIN_NEIGHBOURS = 2;
+/** Refinement stops when no offset moves more than this (log scale), or after CAL_MAX_ITERATIONS. */
+export const CAL_CONVERGENCE = 0.001;
+export const CAL_MAX_ITERATIONS = 6;
+/** Leave-one-out: dropping any single session must move a factor by less than this share. */
+export const CAL_LOO_MAX_SHIFT = 0.05;
+/**
+ * Equipment that gym calibration learns (weight & reps exercises only). The
+ * app has no separate plate-loaded / lever value; those are "Machine".
+ * Assisted machines are left out: assistance runs the other way.
+ */
+export const CAL_EQUIPMENT: readonly Equipment[] = ['Machine', 'Cable', 'Smith Machine'];
 
 export const BREAK_MIN_DAYS = 10;
 export const LIFT_BREAK_MIN_DAYS = 21;

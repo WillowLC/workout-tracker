@@ -117,6 +117,29 @@ export interface BodyweightEntry {
   demo?: boolean;
 }
 
+/**
+ * The user's own word on how an exercise's machine at one gym compares with
+ * another (see domain/calibrationOverrides.ts). Wins over what gym calibration
+ * learns. The only calibration data that is stored; the rest is derived.
+ */
+export interface GymCalibrationOverride {
+  /** calibrationOverrideId(exerciseId, gymId): one per exercise and gym. */
+  id: string;
+  exerciseId: string;
+  /** Gym ID, '' = workouts with no gym. */
+  gymId: string;
+  /** same: no conversion. custom: `percent`. different: a different machine, never convert. */
+  kind: 'same' | 'custom' | 'different';
+  /**
+   * custom only: how much heavier this gym reads than `relativeToGymId`.
+   * +15 means 40 kg here is about 46 kg there; −10 means it reads lighter.
+   */
+  percent?: number;
+  /** The gym it is compared with: the exercise's reference gym when it was set. */
+  relativeToGymId: string;
+  updatedAt: number;
+}
+
 export type SetType = 'normal' | 'warmup' | 'drop' | 'failure';
 
 export interface WorkoutSet {

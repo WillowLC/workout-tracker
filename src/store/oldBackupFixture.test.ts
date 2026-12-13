@@ -5,6 +5,7 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { makeOverride } from '../domain/calibrationOverrides';
 import { useAppStore } from './appStore';
 import { validateBackup, type Backup } from '../domain/backup';
 import { db } from '../db/repo';
@@ -96,6 +97,17 @@ describe('pre-v2 backup fixture', () => {
     expect(st().bodyweight).toEqual([{ id: 'bw1', date: '2026-12-01', weightKg: 80 }]);
     await st().importBackup(load(), 'replace');
     expect(st().bodyweight).toEqual([]);
+  });
+
+  it('has no gym calibration overrides: Replace clears them, Merge keeps yours', async () => {
+    const b = load();
+    expect(b.calibrationOverrides).toBeUndefined();
+    const mine = makeOverride('seed-leg-press', 'g-x', 'g-y', 'custom', -8, 1);
+    await st().setCalibrationOverride(mine.exerciseId, mine.gymId, mine);
+    await st().importBackup(b, 'merge');
+    expect(st().calibrationOverrides).toEqual([mine]);
+    await st().importBackup(load(), 'replace');
+    expect(st().calibrationOverrides).toEqual([]);
   });
 
   it('pre-v2 gyms have no inventory: they get the standard plates, and warm-ups the default scheme', async () => {

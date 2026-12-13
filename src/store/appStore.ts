@@ -1,7 +1,7 @@
 // Application data store. Holds everything in memory (the data set is small)
 // and writes through to IndexedDB on every change via src/db/repo.ts.
 import { create } from 'zustand';
-import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, PersonalRecord, Settings, Template, Workout } from '../domain/types';
+import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, GymCalibrationOverride, PersonalRecord, Settings, Template, Workout } from '../domain/types';
 import { DEFAULT_SETTINGS } from '../domain/types';
 import * as repo from '../db/repo';
 import { buildPRHistory, PR_HISTORY_VERSION, workoutPRRecords } from '../domain/prs';
@@ -18,6 +18,7 @@ import { renameFolderInfo } from '../domain/templates';
 import { drawInspiration } from '../domain/inspiration';
 import { sanitizeLayout, type HomeTile } from '../domain/homeLayout';
 import { mergeBodyweight, upsertBodyweight } from '../domain/bodyweight';
+import { calibrationOverrideId, mergeCalibrationOverrides, overridesTouchingGyms, upsertOverride } from '../domain/calibrationOverrides';
 
 export interface AppMeta {
   lastBackupAt?: number;
@@ -57,6 +58,8 @@ interface AppState {
   personalRecords: PersonalRecord[];
   /** Bodyweight log, one entry per local day (any order). */
   bodyweight: BodyweightEntry[];
+  /** Manual gym calibration, at most one per exercise and gym (see domain/calibrationOverrides.ts). */
+  calibrationOverrides: GymCalibrationOverride[];
 
   init: () => Promise<void>;
 
@@ -88,6 +91,10 @@ interface AppState {
   /** Add or edit an entry. Another entry on the same day is replaced; those are returned (for undo). */
   saveBodyweight: (e: BodyweightEntry) => Promise<BodyweightEntry[]>;
   deleteBodyweight: (id: string) => Promise<BodyweightEntry | undefined>;
+
+  // Gym calibration
+  /** Set (or with `undefined`, remove) the override for an exercise at a gym. Returns the one it replaced, for undo. */
+  setCalibrationOverride: (exerciseId: string, gymId: string, value: GymCalibrationOverride | undefined) => Promise<GymCalibrationOverride | undefined>;
 
   // Exercises
   saveExercise: (e: Exercise) => Promise<void>;
@@ -133,6 +140,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   gyms: [],
   personalRecords: [],
   bodyweight: [],
+  calibrationOverrides: [],
 
   init: async () => {
     const data = await repo.loadAll();
@@ -164,6 +172,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       gyms: data.gyms,
       personalRecords: data.personalRecords,
       bodyweight: data.bodyweight,
+      calibrationOverrides: data.calibrationOverrides,
       meta: { lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles: sanitizeLayout(homeTiles) },
     });
     // The PR rules changed since the table was built: replay history once.
@@ -288,6 +297,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     await repo.deleteBodyweightRows([id]);
     return gone;
   },
+  setCalibrationOverride: async (exerciseId, gymId, value) => {
+    const id = calibrationOverrideId(exerciseId, gymId);
+    if (value && value.id !== id) throw new Error('Override ID does not match its exercise and gym');
+    const before = get().calibrationOverrides.find((o) => o.id === id);
+    set((s) => ({ calibrationOverrides: upsertOverride(s.calibrationOverrides, id, value) }));
+    if (value) await repo.putCalibrationOverrides([value]);
+    else await repo.deleteCalibrationOverrideRows([id]);
+    return before;
+  },
+
 
   renameFolder: async (from, to) => {
     const moved = get().templates.filter((t) => t.folder === from).map((t) => ({ ...t, folder: to }));
@@ -403,6 +422,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const newFolders = (b.folders ?? []).filter((f) => !s.folders.some((x) => x.name === f.name));
     if (newFolders.length) await repo.setMeta('folders', [...s.folders, ...newFolders]);
     const bw = mergeBodyweight(s.bodyweight, b.bodyweight ?? []);
+    const cal = mergeCalibrationOverrides(s.calibrationOverrides, b.calibrationOverrides ?? []);
     const notes = mergeById(s.dayNotes, b.dayNotes ?? []);
     if (notes.added) await repo.setMeta('dayNotes', notes.items);
     if (b.appState) {
@@ -415,6 +435,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       templates: tp.items.slice(s.templates.length),
       gyms: gy.items.slice(s.gyms.length),
       bodyweight: bw.add,
+      calibrationOverrides: cal.add,
     });
     await get().init();
     await get().rebuildPRs();
@@ -445,6 +466,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const demoGyms = new Set(s.gyms.filter((g) => g.demo).map((g) => g.id));
     const demoWorkouts = s.workouts.filter((w) => w.demo).map((w) => w.id);
     const demoBw = s.bodyweight.filter((e) => e.demo).map((e) => e.id);
+    // Overrides set on or against a demo gym go with it.
+    const demoCal = overridesTouchingGyms(s.calibrationOverrides, demoGyms).map((o) => o.id);
     if (!demoGyms.size && !demoWorkouts.length && !demoBw.length) return 0;
     // Real workouts that were tagged with a demo gym just lose the gym.
     const retagged = s.workouts.filter((w) => !w.demo && w.gymId && demoGyms.has(w.gymId)).map((w) => ({ ...w, gymId: undefined }));
@@ -454,10 +477,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       gyms: s.gyms.filter((g) => !demoGyms.has(g.id)),
       workouts: s.workouts.filter((w) => !drop.has(w.id)).map((w) => retagged.find((r) => r.id === w.id) ?? w),
       bodyweight: s.bodyweight.filter((e) => !e.demo),
+      calibrationOverrides: s.calibrationOverrides.filter((o) => !demoCal.includes(o.id)),
       active,
     });
     await repo.deleteWorkoutRows(demoWorkouts);
     await repo.deleteBodyweightRows(demoBw);
+    await repo.deleteCalibrationOverrideRows(demoCal);
     await repo.deleteGymRows([...demoGyms]);
     await repo.putWorkouts(active && active !== s.active ? [...retagged, active] : retagged);
     if (s.settings.currentGymId && demoGyms.has(s.settings.currentGymId)) await get().updateSettings({ currentGymId: undefined });

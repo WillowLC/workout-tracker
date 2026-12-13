@@ -43,8 +43,8 @@ interface Plan {
   /** Working weight at the latest session (history climbs to it). */
   end: number;
   step: number;
-  /** Sessions per weight increase; reps climb from min to max within each block. */
-  every: number;
+  /** Duration plans only: sessions per step. (Weighted plans climb on demoLadder.) */
+  every?: number;
   reps: [number, number];
   warmup?: number;
   tracking?: 'duration';
@@ -55,39 +55,39 @@ interface Plan {
 /** The demo's single-arm and single-leg lifts are logged by side only this recently, so older sessions show plain reps. */
 export const DEMO_SIDES_FROM_DAYS = 120;
 
-const s = (id: string, sets: number, end: number, step: number, every: number, reps: [number, number], warmup?: number): Plan => ({ id, sets, end, step, every, reps, warmup });
+const s = (id: string, sets: number, end: number, step: number, reps: [number, number], warmup?: number): Plan => ({ id, sets, end, step, reps, warmup });
 
 const DAYS: { name: string; plans: Plan[] }[] = [
   {
     name: 'Push Day',
     plans: [
-      s('seed-bench-press-barbell', 3, 80, 2.5, 3, [5, 8], 40),
-      s('seed-overhead-press-barbell', 3, 50, 2.5, 3, [5, 8]),
-      s('seed-incline-bench-press-dumbbell', 3, 28, 2, 4, [8, 12]),
-      s('seed-lateral-raise-dumbbell', 3, 10, 2, 8, [10, 15]),
-      s('seed-triceps-rope-pushdown-cable', 3, 35, 5, 5, [10, 15]),
+      s('seed-bench-press-barbell', 3, 80, 2.5, [5, 8], 40),
+      s('seed-overhead-press-barbell', 3, 50, 2.5, [5, 8]),
+      s('seed-incline-bench-press-dumbbell', 3, 28, 2, [8, 12]),
+      s('seed-lateral-raise-dumbbell', 3, 10, 2, [10, 15]),
+      s('seed-triceps-rope-pushdown-cable', 3, 35, 5, [10, 15]),
     ],
   },
   {
     name: 'Pull Day',
     plans: [
-      s('seed-deadlift-barbell', 2, 140, 2.5, 3, [5, 8], 60),
-      s('seed-lat-pulldown-cable', 3, 65, 5, 4, [10, 15]),
-      s('seed-seated-row-cable', 3, 60, 5, 4, [10, 15]),
-      { ...s('seed-bent-over-one-arm-row-dumbbell', 3, 30, 2, 10, [8, 12]), weaker: 'left' },
-      s('seed-face-pull-cable', 3, 25, 5, 6, [10, 15]),
-      s('seed-bicep-curl-dumbbell', 3, 14, 2, 5, [8, 12]),
+      s('seed-deadlift-barbell', 2, 140, 2.5, [5, 8], 60),
+      s('seed-lat-pulldown-cable', 3, 65, 5, [10, 15]),
+      s('seed-seated-row-cable', 3, 60, 5, [10, 15]),
+      { ...s('seed-bent-over-one-arm-row-dumbbell', 3, 30, 2, [8, 12]), weaker: 'left' },
+      s('seed-face-pull-cable', 3, 25, 5, [10, 15]),
+      s('seed-bicep-curl-dumbbell', 3, 14, 2, [8, 12]),
     ],
   },
   {
     name: 'Leg Day',
     plans: [
-      s('seed-squat-barbell', 3, 100, 2.5, 3, [5, 8], 50),
-      s('seed-leg-press', 3, 200, 10, 3, [8, 12]),
-      { ...s('seed-bulgarian-split-squat-dumbbell', 3, 24, 2, 10, [8, 12]), weaker: 'right' },
-      s('seed-romanian-deadlift-barbell', 3, 90, 2.5, 3, [5, 8]),
-      s('seed-lying-leg-curl-machine', 3, 45, 5, 5, [10, 15]),
-      s('seed-standing-calf-raise-machine', 3, 70, 5, 5, [10, 15]),
+      s('seed-squat-barbell', 3, 100, 2.5, [5, 8], 50),
+      s('seed-leg-press', 3, 200, 10, [8, 12]),
+      { ...s('seed-bulgarian-split-squat-dumbbell', 3, 24, 2, [8, 12]), weaker: 'right' },
+      s('seed-romanian-deadlift-barbell', 3, 90, 2.5, [5, 8]),
+      s('seed-lying-leg-curl-machine', 3, 45, 5, [10, 15]),
+      s('seed-standing-calf-raise-machine', 3, 70, 5, [12, 20]),
       { id: 'seed-plank', sets: 2, end: 90, step: 5, every: 2, reps: [0, 0], tracking: 'duration' },
     ],
   },
@@ -95,12 +95,27 @@ const DAYS: { name: string; plans: Plan[] }[] = [
 
 const round = (x: number, step: number) => Math.round(x / step) * step;
 
+/** Each demo lift starts at about this share of its final working weight. */
+export const DEMO_START_SHARE = 0.6;
+
+/**
+ * At the hotel gym these machines read this many times heavier than downtown:
+ * the same effort shows a smaller number (gym calibration, Phase 7A).
+ */
+export const DEMO_HOTEL_READS_HEAVIER: Readonly<Record<string, number>> = {
+  'seed-leg-press': 1.15,
+  'seed-seated-row-cable': 1.15,
+  'seed-lat-pulldown-cable': 1.15,
+};
+
 /**
  * Deterministic demo history ending just before `now`. Scenarios:
  * - Bench Press: the last session at the main gym hit the top of 5–8 on every set → "↑ Try +2.5 kg".
  * - Overhead Press: stuck for 6+ weeks after a 52.5 kg best → plateau alert.
  * - Lateral Raise: the last two main-gym sessions were below 10 reps → "↓ Consider lighter".
- * - Leg Press: much lighter at the hotel gym → switching gyms changes PREVIOUS.
+ * - Lifts climb from about 60% of their final weight (DEMO_START_SHARE).
+ * - Leg Press, Seated Row and Lat Pulldown read about 15% heavier at the hotel
+ *   gym → switching gyms changes PREVIOUS, and gym calibration learns the factor.
  * - One Arm Row (left a little weaker) and Bulgarian Split Squat (right a little
  *   weaker): logged left and right for the last DEMO_SIDES_FROM_DAYS days → PREVIOUS
  *   "20 kg × 8 / 9" and the Left vs right line on Exercise detail.
@@ -148,12 +163,10 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
       const k = sessionsOf.get(p.id) ?? 0;
       sessionsOf.set(p.id, k + 1);
       const total = totals.get(slot.day)!;
-      const block = Math.floor(k / p.every);
-      const pos = k % p.every;
-      const base = p.end - p.step * Math.floor((total - 1) / p.every);
-      let weight = Math.max(p.step, base + p.step * block);
+      const stage = demoLadder(p, total)[k];
+      const weight = stage.weight;
       const [lo, hi] = p.reps;
-      let reps = Array.from({ length: p.sets }, (_, j) => Math.max(lo, Math.round(lo + ((hi - lo) * pos) / Math.max(1, p.every - 1)) - (j === p.sets - 1 && pos > 0 ? 1 : 0)));
+      let reps = Array.from({ length: p.sets }, (_, j) => Math.max(lo, Math.round(lo + ((hi - lo) * stage.pos) / Math.max(1, stage.len - 1)) - (j === p.sets - 1 && stage.pos > 0 ? 1 : 0)));
       let weights = reps.map(() => weight);
 
       if (p.id === 'seed-bench-press-barbell') {
@@ -170,9 +183,10 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
         if (i === lastMain.get(slot.day) || i === secondLastMain.get(slot.day)) { weights = [12, 12, 12]; reps = [8, 8, 7]; }
       }
       if (travel) {
-        // Different kit at the hotel: machines and cables are much lighter.
-        const f = p.id === 'seed-leg-press' ? 0.55 : 0.85;
-        weights = weights.map((w) => round(w * f, p.step));
+        // Different kit at the hotel. Leg press, seated row and lat pulldown read about
+        // 15% heavier (gym calibration learns it); the other machines and cables are lighter.
+        const reads = DEMO_HOTEL_READS_HEAVIER[p.id];
+        weights = weights.map((w) => round(reads ? w / reads : w * 0.85, p.step));
       }
 
       const sets: WorkoutSet[] = [];
@@ -181,7 +195,7 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
         sets.push({ id: newId(), type, completed: true, completedAt: clock, ...values });
       };
       if (p.tracking === 'duration') {
-        for (let j = 0; j < p.sets; j++) add('normal', { durationSec: Math.max(20, p.end - p.step * Math.floor((totals.get(slot.day)! - 1 - k) / p.every)) });
+        for (let j = 0; j < p.sets; j++) add('normal', { durationSec: Math.max(20, p.end - p.step * Math.floor((totals.get(slot.day)! - 1 - k) / (p.every ?? 1))) });
       } else {
         if (p.warmup) add('warmup', { weight: p.warmup, reps: 8 });
         // Its own generator, so adding sides changes no other demo value. The reps stay the weaker side.
@@ -217,6 +231,32 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
     workouts.push(w);
   });
   return { gyms: DEMO_GYMS.map((g) => structuredClone(g)), workouts, bodyweight: generateDemoBodyweight(now, newId) };
+}
+
+const ladders = new Map<string, { weight: number; pos: number; len: number }[]>();
+
+/**
+ * Working weight for each of a lift's `total` sessions, and where that session
+ * sits among the sessions at the same weight: a steady climb from about
+ * DEMO_START_SHARE of the final weight to the final weight, rounded to the
+ * lift's step. Reps climb through each weight's sessions before the weight goes
+ * up (double progression), so records keep coming however small the climb.
+ */
+export function demoLadder(p: Pick<Plan, 'id' | 'end' | 'step'>, total: number): { weight: number; pos: number; len: number }[] {
+  const key = `${p.id}:${total}`;
+  const cached = ladders.get(key);
+  if (cached) return cached;
+  const start = p.end * DEMO_START_SHARE;
+  const ws = Array.from({ length: total }, (_, k) => Math.max(p.step, round(start + ((p.end - start) * k) / Math.max(1, total - 1), p.step)));
+  const out: { weight: number; pos: number; len: number }[] = [];
+  for (let i = 0; i < total; ) {
+    let j = i;
+    while (j < total && ws[j] === ws[i]) j++;
+    for (let k = i; k < j; k++) out.push({ weight: ws[i], pos: k - i, len: j - i });
+    i = j;
+  }
+  ladders.set(key, out);
+  return out;
 }
 
 /** Left and right reps for a set of `reps` (the weaker side): mostly one rep short on the weaker side, sometimes even, now and then the other way. */

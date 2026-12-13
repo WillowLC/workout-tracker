@@ -1,5 +1,6 @@
-import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, Settings, Template, Workout } from './types';
+import type { BodyweightEntry, DayNote, Exercise, FolderInfo, Gym, GymCalibrationOverride, Settings, Template, Workout } from './types';
 import { sanitizeBodyweight } from './bodyweight';
+import { sanitizeCalibrationOverrides } from './calibrationOverrides';
 import { sanitizeInventory } from './inventory';
 import { sanitizeDayNotes } from './dayNotes';
 import { sanitizeSetSides } from './unilateral';
@@ -50,6 +51,8 @@ export interface Backup {
   appState?: BackupAppState;
   /** Bodyweight log (v2); older backups have none. */
   bodyweight?: BodyweightEntry[];
+  /** Manual gym calibration per exercise and gym (v2); older backups have none. */
+  calibrationOverrides?: GymCalibrationOverride[];
 }
 
 const isNumArr = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isFinite(x));
@@ -128,11 +131,14 @@ export function validateBackup(raw: unknown): ValidationResult {
   }
   if (raw.dayNotes !== undefined && !Array.isArray(raw.dayNotes)) return { ok: false, error: 'Invalid "dayNotes" list.' };
   if (raw.bodyweight !== undefined && !Array.isArray(raw.bodyweight)) return { ok: false, error: 'Invalid "bodyweight" list.' };
+  if (raw.calibrationOverrides !== undefined && !Array.isArray(raw.calibrationOverrides)) return { ok: false, error: 'Invalid "calibrationOverrides" list.' };
   // Malformed calendar notes are dropped rather than failing the whole import.
   const dayNotes = raw.dayNotes === undefined ? undefined : sanitizeDayNotes(raw.dayNotes);
   const appState = raw.appState === undefined ? undefined : sanitizeAppState(raw.appState);
   // Malformed or implausible bodyweight entries are dropped the same way.
   const bodyweight = raw.bodyweight === undefined ? undefined : sanitizeBodyweight(raw.bodyweight);
+  // And malformed gym calibration overrides (one per exercise and gym).
+  const calibrationOverrides = raw.calibrationOverrides === undefined ? undefined : sanitizeCalibrationOverrides(raw.calibrationOverrides);
   // A broken plate inventory falls back to the standard set rather than failing the import.
   const gyms = raw.gyms === undefined ? undefined : (raw.gyms as Gym[]).map(sanitizeGym);
   // Left/right values that aren't plain counts are dropped; reps stay the weaker side.
@@ -153,7 +159,7 @@ export function validateBackup(raw: unknown): ValidationResult {
     }
     return out;
   });
-  return { ok: true, backup: { ...(raw as unknown as Backup), exercises: sanitizedExercises, workouts: sanitizedWorkouts, dayNotes, appState, bodyweight, gyms } };
+  return { ok: true, backup: { ...(raw as unknown as Backup), exercises: sanitizedExercises, workouts: sanitizedWorkouts, dayNotes, appState, bodyweight, gyms, calibrationOverrides } };
 }
 
 function sanitizeWorkoutSides(w: Workout): Workout {

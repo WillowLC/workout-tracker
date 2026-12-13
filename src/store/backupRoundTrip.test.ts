@@ -7,6 +7,7 @@ import { useAppStore } from './appStore';
 import { buildBackup } from '../lib/backupActions';
 import { validateBackup } from '../domain/backup';
 import { db } from '../db/repo';
+import { makeOverride } from '../domain/calibrationOverrides';
 
 const sortById = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => a.id.localeCompare(b.id));
 
@@ -23,6 +24,7 @@ function snapshot() {
     gyms: sortById(s.gyms),
     personalRecords: sortById(s.personalRecords),
     bodyweight: sortById(s.bodyweight),
+    calibrationOverrides: sortById(s.calibrationOverrides),
     meta: {
       inspirationDeck: s.meta.inspirationDeck,
       lastInspiration: s.meta.lastInspiration,
@@ -58,6 +60,11 @@ describe('backup round trip', () => {
     await st().updateSettings({ restTimer: true, defaultRestSeconds: 150, autoStartRestTimer: false, restSound: true });
     await st().saveExercise({ ...st().exercises.find((e) => e.id === ex.id)!, defaultRestSeconds: 180 });
     await st().saveExercise({ ...st().exercises.find((e) => e.id === row.id)!, defaultRestSeconds: 0 });
+    // Phase 7A: manual gym calibration, one of each kind (one on the no-gym key '').
+    const [g0, g1] = [st().gyms[0].id, st().gyms[1].id];
+    await st().setCalibrationOverride('seed-leg-press', g1, makeOverride('seed-leg-press', g1, g0, 'custom', 12.5, 5));
+    await st().setCalibrationOverride('seed-seated-row-cable', g1, makeOverride('seed-seated-row-cable', g1, g0, 'different', undefined, 6));
+    await st().setCalibrationOverride('seed-lat-pulldown-cable', '', makeOverride('seed-lat-pulldown-cable', '', g0, 'same', undefined, 7));
     await st().createExercise({ name: 'My Press', bodyPart: 'Chest', equipment: 'Machine', trackingType: 'weight_reps', primaryMuscles: ['chest_mid'], secondaryMuscles: [] });
     await st().saveTemplate({ id: 't1', name: 'Push', folder: 'PPL', order: 0, exercises: [{ exerciseId: ex.id, order: 0, sets: [{ type: 'warmup' }, { type: 'normal', targetReps: 8 }], repRange: { min: 5, max: 8 } }] });
     await st().saveFolders([{ name: 'PPL', order: 0, mode: 'cycle', cycle: ['t1', null], collapsed: true }]);
@@ -77,6 +84,7 @@ describe('backup round trip', () => {
 
     const before = snapshot();
     expect(before.bodyweight.length).toBeGreaterThan(100);
+    expect(before.calibrationOverrides).toHaveLength(3);
     expect(before.bodyweight.some((e) => !e.demo)).toBe(true);
     expect(before.gyms.find((g) => g.id === gym.id)?.inventory?.defaultBarId).toBe('bar-mine');
     expect(before.settings.warmupScheme).toBe('short');

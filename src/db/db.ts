@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { BodyweightEntry, Exercise, Gym, PersonalRecord, Template, Workout } from '../domain/types';
+import type { BodyweightEntry, Exercise, Gym, GymCalibrationOverride, PersonalRecord, Template, Workout } from '../domain/types';
 import { buildPRHistory } from '../domain/prs';
 import { migrateSettings } from '../domain/weightSteps';
 import { backfillSeedTags } from './seed';
@@ -28,6 +28,8 @@ export const DB_NAME = 'jim';
  * v5: every gym gets a plate and bar inventory (optional field), filled with
  *     what the plate calculator used before: standard plates in the app's
  *     unit and one bar of the global bar weight. Nothing else changes.
+ * v6: calibrationOverrides table (manual gym calibration per exercise and
+ *     gym, ID `exerciseId::gymId`). Purely additive: no existing row changes.
  */
 export class JimDB extends Dexie {
   exercises!: Table<Exercise, string>;
@@ -37,6 +39,7 @@ export class JimDB extends Dexie {
   gyms!: Table<Gym, string>;
   personalRecords!: Table<PersonalRecord, string>;
   bodyweight!: Table<BodyweightEntry, string>;
+  calibrationOverrides!: Table<GymCalibrationOverride, string>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -118,7 +121,17 @@ export class JimDB extends Dexie {
           g.inventory ??= structuredClone(inventory);
         });
       });
+    this.version(6).stores({
+      exercises: 'id, name, bodyPart, equipment',
+      workouts: 'id, startedAt, finishedAt',
+      templates: 'id, name, folder',
+      meta: 'key',
+      gyms: 'id, name',
+      personalRecords: 'id, exerciseId, workoutId, date',
+      bodyweight: 'id, date',
+      calibrationOverrides: 'id, exerciseId',
+    });
   }
 }
 
-export const CURRENT_DB_VERSION = 5;
+export const CURRENT_DB_VERSION = 6;

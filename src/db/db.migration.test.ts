@@ -176,6 +176,45 @@ describe('Dexie migrations', () => {
     db.close();
   });
 
+  it('upgrades a v5 database to v6: an empty calibration overrides table, nothing else changes', async () => {
+    const name = 'jim-migration-v5-test';
+    const v5 = new Dexie(name);
+    v5.version(5).stores({
+      exercises: 'id, name, bodyPart, equipment', workouts: 'id, startedAt, finishedAt', templates: 'id, name, folder', meta: 'key',
+      gyms: 'id, name', personalRecords: 'id, exerciseId, workoutId, date', bodyweight: 'id, date',
+    });
+    await v5.open();
+    const exercise = { id: 'seed-leg-press', name: 'Leg Press', bodyPart: 'Legs', equipment: 'Machine', trackingType: 'weight_reps', isCustom: false, archived: false, cableHeights: { g1: 'low' }, unilateral: true, defaultRestSeconds: 90 };
+    const w = { id: 'w1', name: 'Legs', startedAt: 1_000, finishedAt: 2_000, gymId: 'g2', exercises: [{ id: 'we1', exerciseId: 'seed-leg-press', order: 0, sets: [{ id: 's1', type: 'normal', weight: 150, reps: 10, repsLeft: 10, repsRight: 11, completed: true }] }] };
+    const inv = defaultInventory({ unit: 'kg', barWeightKg: 20 });
+    const gyms = [{ id: 'g1', name: 'Home', inventory: inv }, { id: 'g2', name: 'Away', inventory: inv, demo: true }];
+    const pr = { id: 'pr1', exerciseId: 'seed-leg-press', workoutId: 'w1', date: 1_000, kind: 'weight', value: 150 };
+    const settings = { unit: 'kg', restTimer: true, defaultRestSeconds: 120 };
+    await v5.table('exercises').add(exercise);
+    await v5.table('workouts').add(w);
+    await v5.table('gyms').bulkAdd(gyms);
+    await v5.table('personalRecords').add(pr);
+    await v5.table('bodyweight').add({ id: 'b1', date: '2026-01-02', weightKg: 80 });
+    await v5.table('meta').bulkAdd([{ key: 'settings', value: settings }, { key: 'dayNotes', value: [{ id: 'n1' }] }]);
+    v5.close();
+
+    const db = new JimDB(name);
+    await db.open();
+    expect(db.verno).toBe(CURRENT_DB_VERSION);
+    expect(await db.exercises.toArray()).toEqual([exercise]);
+    expect(await db.workouts.toArray()).toEqual([w]);
+    expect(await db.gyms.toArray()).toEqual(gyms);
+    expect(await db.personalRecords.toArray()).toEqual([pr]);
+    expect(await db.bodyweight.toArray()).toEqual([{ id: 'b1', date: '2026-01-02', weightKg: 80 }]);
+    expect((await db.meta.get('settings'))?.value).toEqual(settings);
+    expect((await db.meta.get('dayNotes'))?.value).toEqual([{ id: 'n1' }]);
+    expect(await db.calibrationOverrides.count()).toBe(0);
+    // The new table works, and is indexed by exercise.
+    await db.calibrationOverrides.put({ id: 'seed-leg-press::g2', exerciseId: 'seed-leg-press', gymId: 'g2', kind: 'custom', percent: 15, relativeToGymId: 'g1', updatedAt: 1 });
+    expect(await db.calibrationOverrides.where('exerciseId').equals('seed-leg-press').count()).toBe(1);
+    db.close();
+  });
+
   it('v5 fills kg defaults when there are no settings yet', async () => {
     const name = 'jim-migration-v4-nosettings';
     const v4 = new Dexie(name);

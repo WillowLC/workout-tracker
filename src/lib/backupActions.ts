@@ -18,6 +18,7 @@ export function buildBackup(s: ReturnType<typeof useAppStore.getState>, now: num
     gyms: s.gyms,
     dayNotes: s.dayNotes,
     bodyweight: s.bodyweight,
+    calibrationOverrides: s.calibrationOverrides,
     appState: { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles },
   }, now);
 }

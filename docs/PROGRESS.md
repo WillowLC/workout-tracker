@@ -5,7 +5,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 ## Status
 | Phase | Status (not started / in progress / done) | Date | Commit |
 |---|---|---|---|
-| 0 Orientation, safety net, e1RM bug | done | 2026-12-13 | see `git log feature/jim-v2` ("Jim v2 phase 0: ...") |
+| 0 Orientation, safety net, e1RM bug | done | 2026-12-13 | c7f7708 |
 | 1 Statistics toolkit and data-quality layer | not started | | |
 | 2 Error log and report | not started | | |
 | 3 Bodyweight log | not started | | |

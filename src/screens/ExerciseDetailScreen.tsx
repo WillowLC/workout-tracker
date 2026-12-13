@@ -25,6 +25,11 @@ import { isReliableLift, liftMedianWorkingReps } from '../lib/analysis/sessions'
 import { sideBalance } from '../domain/sideBalance';
 import { tracksSides } from '../domain/unilateral';
 import { SideBalanceLine } from '../components/SideBalance';
+import { GymsBlock, type GymRowView } from '../components/GymCalibration';
+import { CalibrationSheet, type CalibrationTarget } from './calibration/CalibrationSheet';
+import { useCalibration } from '../lib/calibrationCache';
+import { isCalibrationEligible } from '../lib/analysis/calibration';
+import { gymLabel, gymStatus } from '../lib/calibrationDisplay';
 
 type Tab = 'about' | 'history' | 'records' | 'charts';
 
@@ -64,6 +69,29 @@ export function ExerciseDetailScreen() {
     () => (ex ? sideBalance(ex.id, ex.trackingType, gymFilter ? workouts.filter((w) => w.gymId === gymFilter) : workouts, settings.countWarmupsInStats) : undefined),
     [ex, workouts, gymFilter, settings.countWarmupsInStats],
   );
+  // Gym calibration (eligible exercises only): every gym with this exercise or an override, then your other gyms.
+  const calibration = useCalibration();
+  const [calFor, setCalFor] = useState<CalibrationTarget | null>(null);
+  const eligible = !!ex && isCalibrationEligible(ex);
+  const cal = ex && eligible ? calibration.exercises.get(ex.id) : undefined;
+  const gymRows = useMemo((): GymRowView[] => {
+    if (!cal || cal.referenceGym === undefined) return [];
+    const refName = gymLabel(cal.referenceGym, gyms);
+    const keys = [...cal.gyms.map((g) => g.gymKey), ...gyms.map((g) => g.id).filter((id) => !cal.gyms.some((c) => c.gymKey === id))];
+    return keys.map((k) => ({ key: k, name: gymLabel(k, gyms), status: gymStatus(cal.gym(k), refName) }));
+  }, [cal, gyms]);
+  /** Latest working weight at the reference gym, for the sheet's example. */
+  const refWeight = useMemo(() => {
+    if (!cal || cal.referenceGym === undefined) return undefined;
+    const at = sessions.find((s) => (s.workout.gymId ?? '') === cal.referenceGym && s.we.sets.some((x) => x.completed && (x.type === 'normal' || x.type === 'failure') && x.weight));
+    const ws = at?.we.sets.filter((x) => x.completed && (x.type === 'normal' || x.type === 'failure') && x.weight).map((x) => x.weight!) ?? [];
+    return ws.length ? Math.max(...ws) : undefined;
+  }, [cal, sessions]);
+  const openGym = (key: string) => {
+    if (!ex) return;
+    const ref = cal?.referenceGym;
+    setCalFor({ exerciseId: ex.id, gymKey: key, ...(ref !== undefined && ref !== key && refWeight !== undefined ? { example: { kg: refWeight, from: ref, to: key } } : {}) });
+  };
   const gymsUsed = useMemo(() => gyms.filter((g) => sessions.some((s) => s.workout.gymId === g.id)), [gyms, sessions]);
 
   if (!ex || !records) return <div><PageHeader title="Exercise" left={<Button variant="ghost" aria-label="Back" onClick={() => navigate(-1)}><IconChevronLeft size={20} /></Button>} /><EmptyState title="Exercise not found" /></div>;
@@ -177,6 +205,7 @@ export function ExerciseDetailScreen() {
                 </table>
               </Card>
             )}
+            {eligible && <GymsBlock referenceName={cal?.referenceGym !== undefined ? gymLabel(cal.referenceGym, gyms) : undefined} rows={gymRows} onOpen={openGym} />}
           </div>
         )}
 
@@ -188,6 +217,8 @@ export function ExerciseDetailScreen() {
           </div>
         ))}
       </main>
+
+      <CalibrationSheet target={calFor} calibration={calibration} stepKg={effectiveStepKg(ex, settings)} onClose={() => setCalFor(null)} />
 
       <Sheet open={editing} title={ex.isCustom ? 'Edit exercise' : 'Exercise settings'} onClose={() => setEditing(false)}>
         {editing && (

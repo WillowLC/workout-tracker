@@ -16,6 +16,7 @@ import { useNow } from '../../lib/useNow';
 import { ConfirmDialog, Sheet } from '../../components/ui';
 import { WorkoutEditor } from './WorkoutEditor';
 import { useWorkoutContext } from './useExerciseContext';
+import { useIdleCalibration } from '../../lib/calibrationCache';
 import { useFinishWorkout } from './useFinishWorkout';
 import { RestStartControl, RestStripControl } from './RestTimerControls';
 import { IconChevronDown, IconPin } from '../../components/icons';
@@ -39,7 +40,9 @@ export function ActiveWorkoutScreen() {
 
   const template = useMemo(() => templates.find((t) => t.id === active?.templateId), [templates, active?.templateId]);
   // Hooks must run unconditionally; use an inert placeholder when there's no workout.
-  const ctx = useWorkoutContext(active ?? { id: '', name: '', startedAt: 0, exercises: [] }, history, settings, template);
+  // Same calibration lookup as the editor, so finishing fills pending sets with the same (adjusted) ghosts.
+  const calibration = useIdleCalibration();
+  const ctx = useWorkoutContext(active ?? { id: '', name: '', startedAt: 0, exercises: [] }, history, settings, template, calibration);
 
   if (!active) return <Navigate to="/" replace />;
   // Left open for hours (e.g. overnight): offer to finish it when the last set was done.

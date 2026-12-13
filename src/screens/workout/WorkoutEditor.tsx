@@ -42,6 +42,9 @@ import { ReorderList } from '../../components/ReorderList';
 import { Button, ConfirmDialog, EmptyState, MenuList, Sheet, inputClass } from '../../components/ui';
 import { useWorkoutContext } from './useExerciseContext';
 import { IconPlus } from '../../components/icons';
+import { useIdleCalibration } from '../../lib/calibrationCache';
+import { gymLabel, gymStatus, sheetGym } from '../../lib/calibrationDisplay';
+import { CalibrationSheet, type CalibrationTarget } from '../calibration/CalibrationSheet';
 
 type PickerMode = { kind: 'add' } | { kind: 'replace'; weId: string } | { kind: 'superset'; weId: string };
 
@@ -73,7 +76,10 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const gymName = gym?.name;
   const { showToast, highlightSetId, setHighlight, showPRToast } = useUiStore();
   const recentIds = useRecentExerciseIds();
-  const { exMap, trackingOf, perExercise, prs, rows, prior } = useWorkoutContext(w, history, settings, template);
+  const gyms = useAppStore((s) => s.gyms);
+  // Gym calibration is looked up, never computed here (see lib/calibrationCache).
+  const calibration = useIdleCalibration();
+  const { exMap, trackingOf, perExercise, prs, rows, prior } = useWorkoutContext(w, history, settings, template, calibration);
 
   const [setMenu, setSetMenu] = useState<{ weId: string; setId: string } | null>(null);
   const [exMenu, setExMenu] = useState<string | null>(null);
@@ -88,6 +94,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const [repRangeFor, setRepRangeFor] = useState<{ exerciseId: string; min?: number; max?: number } | null>(null);
   const [stepFor, setStepFor] = useState<{ exerciseId: string; value?: number } | null>(null);
   const [restFor, setRestFor] = useState<string | null>(null);
+  const [calFor, setCalFor] = useState<CalibrationTarget | null>(null);
   const startRestTimer = useRestTimerStore((s) => s.start);
 
   const inventory = useMemo(() => inventoryFor(gym, settings), [gym, settings]);
@@ -176,6 +183,32 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
     });
   };
 
+  /** The calibration sheet for an exercise whose PREVIOUS is from another gym; from a row when `row` is given. */
+  const openCalibration = (weId: string, row?: { setId: string; label: string }) => {
+    const we = weById(weId);
+    const info = we && perExercise.get(we.exerciseId);
+    const c = info?.conversion;
+    if (!we || !c) return;
+    const r = row ? rows.get(row.setId) : undefined;
+    const kg = row ? r?.previous?.weight : info.previous?.sets.find((x) => x.type === 'normal' || x.type === 'failure')?.weight;
+    const t = trackingOf(we.exerciseId) ?? 'weight_reps';
+    setCalFor({
+      exerciseId: we.exerciseId,
+      gymKey: sheetGym(calibration?.exercises.get(we.exerciseId), c.from, c.to),
+      ...(kg !== undefined ? { example: { kg, from: c.from, to: c.to, here: true } } : {}),
+      ...(row && r?.adjusted && r.placeholder ? {
+        use: {
+          label: `Use ${formatSet(r.placeholder, t, settings.unit)} for set ${row.label}`,
+          onClick: () => {
+            const values = r.placeholder!;
+            setCalFor(null);
+            onChange((cur) => updateSet(cur, weId, row.setId, { ...values, rpe: cur.exercises.find((e) => e.id === weId)?.sets.find((x) => x.id === row.setId)?.rpe }));
+          },
+        },
+      } : {}),
+    });
+  };
+
   const onPicked = async (ids: string[]) => {
     const p = picker;
     setPicker(null);
@@ -244,6 +277,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
               values={pickValues(s)}
               placeholder={row?.placeholder}
               previousText={formatSet(row?.previous, t, settings.unit)}
+              previousAdjusted={row?.adjusted}
               columns={columns}
               unit={settings.unit}
               showRpe={settings.showRpe}
@@ -254,7 +288,12 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
               plates={ex?.equipment === 'Barbell' && t === 'weight_reps'}
               onPlates={(kg) => setPlates({ weId: we.id, setId: s.id, exerciseId: we.exerciseId, kg })}
               onTypeClick={() => setSetMenu({ weId: we.id, setId: s.id })}
-              onPreviousClick={() => row?.previous && onChange((cur) => updateSet(cur, we.id, s.id, { ...pickValues(row.previous!), rpe: s.rpe }))}
+              onPreviousClick={() => {
+                if (!row?.previous) return;
+                // Converted from another gym: explain it (the sheet can copy the adjusted values).
+                if (row.adjusted) openCalibration(we.id, { setId: s.id, label: labels[i] });
+                else onChange((cur) => updateSet(cur, we.id, s.id, { ...pickValues(row.previous!), rpe: s.rpe }));
+              }}
               onChange={(patch) => onChange((cur) => updateSet(cur, we.id, s.id, patch))}
               onToggleComplete={() => toggleComplete(we.id, s.id)}
               onDelete={() => withUndo('Set deleted', (cur) => removeSet(cur, we.id, s.id))}
@@ -272,6 +311,13 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const chooserWe = weById(ssChooser);
   const noteWe = weById(noteFor?.weId ?? null);
   const menuEx = menuWe ? exMap.get(menuWe.exerciseId) : undefined;
+  const menuInfo = menuWe ? perExercise.get(menuWe.exerciseId) : undefined;
+  const menuGymHint = (() => {
+    const c = menuInfo?.conversion;
+    const cal = menuWe && calibration?.exercises.get(menuWe.exerciseId);
+    if (!c || !cal || cal.referenceGym === undefined) return 'Learning';
+    return gymStatus(cal.gym(sheetGym(cal, c.from, c.to)), gymLabel(cal.referenceGym, gyms)).short;
+  })();
   const templateOverrides = (exerciseId: string) => !!template?.exercises.find((te) => te.exerciseId === exerciseId)?.repRange;
 
   /** Saving a rep range from the workout updates the exercise default (and this template's override, if it has one). */
@@ -393,6 +439,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
               ] : []),
               ...(menuEx && canTrackSides(menuEx.trackingType) ? [{ label: 'Track left and right', hint: tracksSides(menuEx) ? 'On' : 'Off', onClick: () => { setExMenu(null); void toggleSides(menuEx.id); } }] : []),
               ...(settings.restTimer && mode === 'active' && menuEx ? [{ label: `Rest: ${restLabel(restSecondsFor(menuEx, settings))}`, hint: sanitizeExerciseRest(menuEx.defaultRestSeconds) === undefined ? 'Default' : undefined, onClick: () => { setRestFor(menuEx.id); setExMenu(null); } }] : []),
+              ...(menuInfo?.conversion && menuEx ? [{ label: 'Gym difference', hint: menuGymHint, onClick: () => { const id = menuWe.id; setExMenu(null); openCalibration(id); } }] : []),
               ...(warmupPlan(menuWe.id) ? [{ label: 'Add warm-up sets', hint: WARMUP_SCHEMES[settings.warmupScheme].label, onClick: () => { const id = menuWe.id; setExMenu(null); askWarmups(id); } }] : []),
               { label: 'Superset with…', onClick: () => { setSsChooser(menuWe.id); setExMenu(null); } },
               ...(menuWe.supersetGroupId ? [{ label: 'Remove from superset', onClick: () => { onChange((cur) => unlinkSuperset(cur, menuWe.id)); setExMenu(null); } }] : []),
@@ -548,6 +595,8 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
           );
         })()}
       </Sheet>
+
+      <CalibrationSheet target={calFor} calibration={calibration} stepKg={calFor ? effectiveStepKg(exMap.get(calFor.exerciseId), settings) : 2.5} onClose={() => setCalFor(null)} />
 
       {picker && (
         <ExercisePicker

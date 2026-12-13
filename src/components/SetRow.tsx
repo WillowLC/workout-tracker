@@ -58,6 +58,8 @@ export interface SetRowProps {
   values: SetValues;
   placeholder?: SetValues;
   previousText: string;
+  /** PREVIOUS is from another gym and the ghost weight was converted for this one. */
+  previousAdjusted?: boolean;
   columns: SetColumn[];
   unit: Settings['unit'];
   showRpe: boolean;
@@ -155,7 +157,7 @@ export function SetRow(p: SetRowProps) {
       >
         <SetTypeBadge type={p.type} label={p.label} onClick={p.onTypeClick} />
         <div className="min-w-0 flex items-center justify-center gap-[5px]">
-          <PreviousCell text={p.previousText} onClick={p.onPreviousClick} wrap={isCompactRow(p.columns)} />
+          <PreviousCell text={p.previousText} onClick={p.onPreviousClick} wrap={isCompactRow(p.columns)} adjusted={p.previousAdjusted} />
           {p.prKinds && p.prKinds.length > 0 && <PRBadge kinds={p.prKinds} compact />}
         </div>
         {p.columns.map(field)}

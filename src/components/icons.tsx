@@ -315,3 +315,11 @@ export const IconScale = (p: IconProps) => (
     <path d="M12 10.5l1.6-2.6" />
   </Icon>
 );
+
+/** Adjusted for this gym: two wavy lines ("about equal") */
+export const IconAdjusted = (p: IconProps) => (
+  <Icon {...p} strokeWidth={p.size !== undefined && p.size < 16 ? 2.4 : 1.8}>
+    <path d="M4.5 9.5c2.2-2.2 4.8-2.2 7.5 0s5.3 2.2 7.5 0" />
+    <path d="M4.5 15.5c2.2-2.2 4.8-2.2 7.5 0s5.3 2.2 7.5 0" />
+  </Icon>
+);

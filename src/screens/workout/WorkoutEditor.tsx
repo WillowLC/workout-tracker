@@ -26,7 +26,9 @@ import { NumberInput } from '../../components/inputs';
 import { useAppStore } from '../../store/appStore';
 import { useUiStore } from '../../store/uiStore';
 import { useRecentExerciseIds } from '../../store/selectors';
-import { haptic } from '../../lib/feedback';
+import { haptic, primeAudio } from '../../lib/feedback';
+import { formatRest, restAfterSet, restLabel, restSecondsFor, sanitizeExerciseRest, REST_PRESETS_SEC } from '../../domain/restTimer';
+import { useRestTimerStore } from '../../store/restTimerStore';
 import { columnsFor, formatSet, formatKg } from '../../lib/format';
 import { e1rmForDisplay } from '../../lib/e1rmDisplay';
 import { ExerciseCard } from '../../components/ExerciseCard';
@@ -85,6 +87,8 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
   const [plateauFor, setPlateauFor] = useState<string | null>(null);
   const [repRangeFor, setRepRangeFor] = useState<{ exerciseId: string; min?: number; max?: number } | null>(null);
   const [stepFor, setStepFor] = useState<{ exerciseId: string; value?: number } | null>(null);
+  const [restFor, setRestFor] = useState<string | null>(null);
+  const startRestTimer = useRestTimerStore((s) => s.start);
 
   const inventory = useMemo(() => inventoryFor(gym, settings), [gym, settings]);
   const sorted = useMemo(() => sortedExercises(w), [w]);
@@ -123,12 +127,30 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
       return;
     }
     onChange(() => next);
-    if (set.completed) return; // un-checking
+    if (set.completed) {
+      // Un-checking the set that started a running rest cancels it (usually a mis-tap).
+      const rest = useRestTimerStore.getState();
+      if (mode === 'active' && rest.timer?.setId === setId && Date.now() < rest.timer.endAt) rest.clear();
+      return;
+    }
     haptic();
     if (mode !== 'active') return;
     const r = afterSetCompleted(next, weId, setId);
     setHighlight(r.nextSetId ?? null);
+    startRestAfter(next, weId, setId);
     celebrateIfPR(next, we.exerciseId, setId, t);
+  };
+
+  /** Rest timer (off unless switched on): starts on check-off, after the last exercise of a superset round. */
+  const startRestAfter = (next: Workout, weId: string, setId: string) => {
+    if (!settings.restTimer || next.backfillFrom !== undefined) return;
+    if (settings.restSound) primeAudio(); // inside the tap, so the beep at zero may play (iOS)
+    if (!settings.autoStartRestTimer) return;
+    const r = restAfterSet(next, weId, setId);
+    const restWe = r.start ? next.exercises.find((e) => e.id === r.weId) : undefined;
+    if (!restWe) return;
+    const sec = restSecondsFor(exMap.get(restWe.exerciseId), settings);
+    if (sec > 0) startRestTimer(Date.now(), sec, { workoutId: next.id, setId, exerciseId: restWe.exerciseId });
   };
 
   /** Confetti + one toast listing every record the set broke. No vibration. */
@@ -370,6 +392,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
                 { label: `Weight step: ${formatKg(effectiveStepKg(menuEx, settings), settings.unit)}`, onClick: () => { setStepFor({ exerciseId: menuEx.id, value: menuEx.weightStepKg !== undefined ? toDisplayWeight(menuEx.weightStepKg, settings.unit) : undefined }); setExMenu(null); } },
               ] : []),
               ...(menuEx && canTrackSides(menuEx.trackingType) ? [{ label: 'Track left and right', hint: tracksSides(menuEx) ? 'On' : 'Off', onClick: () => { setExMenu(null); void toggleSides(menuEx.id); } }] : []),
+              ...(settings.restTimer && mode === 'active' && menuEx ? [{ label: `Rest: ${restLabel(restSecondsFor(menuEx, settings))}`, hint: sanitizeExerciseRest(menuEx.defaultRestSeconds) === undefined ? 'Default' : undefined, onClick: () => { setRestFor(menuEx.id); setExMenu(null); } }] : []),
               ...(warmupPlan(menuWe.id) ? [{ label: 'Add warm-up sets', hint: WARMUP_SCHEMES[settings.warmupScheme].label, onClick: () => { const id = menuWe.id; setExMenu(null); askWarmups(id); } }] : []),
               { label: 'Superset with…', onClick: () => { setSsChooser(menuWe.id); setExMenu(null); } },
               ...(menuWe.supersetGroupId ? [{ label: 'Remove from superset', onClick: () => { onChange((cur) => unlinkSuperset(cur, menuWe.id)); setExMenu(null); } }] : []),
@@ -482,6 +505,30 @@ export function WorkoutEditor({ workout: w, onChange, mode, template }: { workou
                 </Button>
               )}
             </div>
+          );
+        })()}
+      </Sheet>
+
+      {/* Rest for this exercise (saved on the exercise) */}
+      <Sheet open={!!restFor} title={restFor ? `Rest · ${nameOf(restFor)}` : ''} onClose={() => setRestFor(null)}>
+        {restFor && (() => {
+          const ex = exMap.get(restFor);
+          if (!ex) return null;
+          const own = sanitizeExerciseRest(ex.defaultRestSeconds);
+          const choose = (sec: number | undefined) => {
+            const { defaultRestSeconds: _old, ...rest } = ex;
+            void saveExercise(sec === undefined ? rest : { ...rest, defaultRestSeconds: sec });
+            setRestFor(null);
+          };
+          const presets = own !== undefined && !REST_PRESETS_SEC.includes(own) ? [...REST_PRESETS_SEC, own].sort((a, b) => a - b) : REST_PRESETS_SEC;
+          return (
+            <>
+              <MenuList items={[
+                { label: `Default (${formatRest(settings.defaultRestSeconds)})`, active: own === undefined, onClick: () => choose(undefined) },
+                ...presets.map((sec) => ({ label: sec === 0 ? 'No timer for this exercise' : formatRest(sec), active: own === sec, onClick: () => choose(sec) })),
+              ]} />
+              <p className="text-xs text-muted mt-2">Saved on the exercise, so every workout uses it. The default is in Settings.</p>
+            </>
           );
         })()}
       </Sheet>

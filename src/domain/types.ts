@@ -66,6 +66,12 @@ export interface Exercise {
    * user turns it on. Not offered for distance & duration.
    */
   unilateral?: boolean;
+  /**
+   * Rest timer length for this exercise in seconds, 0 = no timer (see
+   * domain/restTimer.ts). Undefined = the default from Settings. The name is
+   * the one the removed v1 timer used, so values saved back then still apply.
+   */
+  defaultRestSeconds?: number;
 }
 
 /** One plate size a gym has. `weight` is in the gym's plate unit; `pairs` null = unlimited. */
@@ -246,6 +252,14 @@ export interface Settings {
   currentGymId?: string;
   /** Default scheme for "Add warm-up sets" (see domain/warmup.ts). */
   warmupScheme: WarmupScheme;
+  /** Rest timer (Phase 6). Off by default: when off, nothing of it shows anywhere. */
+  restTimer: boolean;
+  /** Default rest in seconds. Same key as the removed v1 timer, so an old value still applies. */
+  defaultRestSeconds: number;
+  /** Start the rest timer when a set is checked off. */
+  autoStartRestTimer: boolean;
+  /** A short beep at zero (Web Audio). */
+  restSound: boolean;
 }
 
 export type WarmupScheme = 'standard' | 'short';
@@ -273,6 +287,10 @@ export const DEFAULT_SETTINGS: Settings = {
   progressionHints: true,
   celebrations: true,
   warmupScheme: 'standard',
+  restTimer: false,
+  defaultRestSeconds: 120,
+  autoStartRestTimer: true,
+  restSound: false,
 };
 
 export type PRKind = 'weight' | 'e1rm' | 'volume';

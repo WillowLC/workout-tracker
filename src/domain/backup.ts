@@ -3,6 +3,7 @@ import { sanitizeBodyweight } from './bodyweight';
 import { sanitizeInventory } from './inventory';
 import { sanitizeDayNotes } from './dayNotes';
 import { sanitizeSetSides } from './unilateral';
+import { sanitizeExerciseRest } from './restTimer';
 import { sanitizeLayout, type HomeTile } from './homeLayout';
 
 export const BACKUP_FORMAT = 'jim-backup';
@@ -136,10 +137,21 @@ export function validateBackup(raw: unknown): ValidationResult {
   const gyms = raw.gyms === undefined ? undefined : (raw.gyms as Gym[]).map(sanitizeGym);
   // Left/right values that aren't plain counts are dropped; reps stay the weaker side.
   const sanitizedWorkouts = (workouts as Workout[]).map(sanitizeWorkoutSides);
+  // A non-boolean side flag or an invalid rest length is dropped (the exercise uses the defaults).
   const sanitizedExercises = (exercises as Exercise[]).map((e) => {
-    if (e.unilateral === undefined || typeof e.unilateral === 'boolean') return e;
-    const { unilateral: _u, ...rest } = e;
-    return rest;
+    let out = e;
+    if (out.unilateral !== undefined && typeof out.unilateral !== 'boolean') {
+      const { unilateral: _u, ...rest } = out;
+      out = rest;
+    }
+    if (out.defaultRestSeconds !== undefined) {
+      const sec = sanitizeExerciseRest(out.defaultRestSeconds);
+      if (sec === undefined) {
+        const { defaultRestSeconds: _r, ...rest } = out;
+        out = rest;
+      } else if (sec !== out.defaultRestSeconds) out = { ...out, defaultRestSeconds: sec };
+    }
+    return out;
   });
   return { ok: true, backup: { ...(raw as unknown as Backup), exercises: sanitizedExercises, workouts: sanitizedWorkouts, dayNotes, appState, bodyweight, gyms } };
 }

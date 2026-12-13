@@ -17,6 +17,7 @@ import { ConfirmDialog, Sheet } from '../../components/ui';
 import { WorkoutEditor } from './WorkoutEditor';
 import { useWorkoutContext } from './useExerciseContext';
 import { useFinishWorkout } from './useFinishWorkout';
+import { RestStartControl, RestStripControl } from './RestTimerControls';
 import { IconChevronDown, IconPin } from '../../components/icons';
 
 export function ActiveWorkoutScreen() {
@@ -90,8 +91,11 @@ export function ActiveWorkoutScreen() {
   return (
     <div className="min-h-full bg-bg pb-40">
       <header className="sticky top-0 z-20 bg-bg pt-safe">
-        <div className="grid grid-cols-[88px_minmax(0,1fr)_88px] items-center px-4 pt-1 pb-2 min-h-[56px] max-w-2xl mx-auto">
-          <button type="button" aria-label="Minimise workout" onClick={() => navigate('/')} className="w-11 h-11 rounded-full bg-surface flex items-center justify-center"><IconChevronDown size={20} /></button>
+        <div className={`grid ${settings.restTimer ? 'grid-cols-[96px_minmax(0,1fr)_96px]' : 'grid-cols-[88px_minmax(0,1fr)_88px]'} items-center px-4 pt-1 pb-2 min-h-[56px] max-w-2xl mx-auto`}>
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label="Minimise workout" onClick={() => navigate('/')} className="w-11 h-11 rounded-full bg-surface flex items-center justify-center shrink-0"><IconChevronDown size={20} /></button>
+            <RestStartControl workout={active} exMap={ctx.exMap} settings={settings} />
+          </div>
           <div className="flex flex-col items-center gap-0.5 min-w-0">
             {catchingUp ? (
               <p className="font-display tabular text-[26px] font-bold leading-none tracking-[-.02em] text-accent" aria-label="Workout length when finished">{formatClock((backfillFinishAt(active, now) - active.startedAt) / 1000)}</p>
@@ -104,6 +108,7 @@ export function ActiveWorkoutScreen() {
           </div>
           <button type="button" onClick={onFinish} className="justify-self-end h-11 px-[18px] rounded-[12px] bg-accent text-accent-contrast text-[15px] font-bold">Finish</button>
         </div>
+        {settings.restTimer && <RestStripControl />}
       </header>
       <main className="px-4 pt-1 max-w-2xl mx-auto">
         {catchingUp && (

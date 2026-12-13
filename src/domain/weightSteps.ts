@@ -1,6 +1,7 @@
 import type { Equipment, Exercise, Settings, WeightSteps } from './types';
 import { DEFAULT_WEIGHT_STEPS_KG, DEFAULT_SETTINGS, EQUIPMENT, LEGACY_MUSCLES, MUSCLES } from './types';
 import { lbToKg } from './units';
+import { sanitizeRestSec } from './restTimer';
 
 /** Default ± steps in pounds (stored as kg). */
 export const DEFAULT_WEIGHT_STEPS_LB: Record<Equipment, number> = {
@@ -60,6 +61,9 @@ export function migrateSettings(raw: unknown): Settings {
   }
   if (!isRange(out.weeklySetTarget)) out.weeklySetTarget = { ...DEFAULT_SETTINGS.weeklySetTarget };
   if (out.warmupScheme !== 'standard' && out.warmupScheme !== 'short') out.warmupScheme = DEFAULT_SETTINGS.warmupScheme;
+  // Rest timer: off unless switched on. Rest length and auto-start may still hold values from the removed v1 timer.
+  for (const k of ['restTimer', 'autoStartRestTimer', 'restSound'] as const) if (typeof out[k] !== 'boolean') out[k] = DEFAULT_SETTINGS[k];
+  out.defaultRestSeconds = sanitizeRestSec(out.defaultRestSeconds) ?? DEFAULT_SETTINGS.defaultRestSeconds;
   if (out.muscleTargets) {
     // A target set on a pre-split muscle (chest, biceps, triceps) applies to each of its parts.
     const entries = Object.entries(out.muscleTargets).flatMap(([m, v]) => (LEGACY_MUSCLES[m] ?? [m]).map((x) => [x, v] as const));

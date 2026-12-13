@@ -54,6 +54,10 @@ describe('backup round trip', () => {
     // Phase 5: an exercise tracked left and right (demo sets already carry sides).
     const row = st().exercises.find((e) => e.id === 'seed-bent-over-one-arm-row-dumbbell')!;
     await st().saveExercise({ ...row, unilateral: true });
+    // Phase 6: rest timer settings and a per-exercise rest (0 = no timer on another).
+    await st().updateSettings({ restTimer: true, defaultRestSeconds: 150, autoStartRestTimer: false, restSound: true });
+    await st().saveExercise({ ...st().exercises.find((e) => e.id === ex.id)!, defaultRestSeconds: 180 });
+    await st().saveExercise({ ...st().exercises.find((e) => e.id === row.id)!, defaultRestSeconds: 0 });
     await st().createExercise({ name: 'My Press', bodyPart: 'Chest', equipment: 'Machine', trackingType: 'weight_reps', primaryMuscles: ['chest_mid'], secondaryMuscles: [] });
     await st().saveTemplate({ id: 't1', name: 'Push', folder: 'PPL', order: 0, exercises: [{ exerciseId: ex.id, order: 0, sets: [{ type: 'warmup' }, { type: 'normal', targetReps: 8 }], repRange: { min: 5, max: 8 } }] });
     await st().saveFolders([{ name: 'PPL', order: 0, mode: 'cycle', cycle: ['t1', null], collapsed: true }]);
@@ -77,6 +81,9 @@ describe('backup round trip', () => {
     expect(before.gyms.find((g) => g.id === gym.id)?.inventory?.defaultBarId).toBe('bar-mine');
     expect(before.settings.warmupScheme).toBe('short');
     expect(before.exercises.find((e) => e.id === row.id)?.unilateral).toBe(true);
+    expect(before.settings).toMatchObject({ restTimer: true, defaultRestSeconds: 150, autoStartRestTimer: false, restSound: true });
+    expect(before.exercises.find((e) => e.id === ex.id)?.defaultRestSeconds).toBe(180);
+    expect(before.exercises.find((e) => e.id === row.id)?.defaultRestSeconds).toBe(0);
     expect(before.workouts.some((w) => w.exercises.some((we) => we.sets.some((s) => s.repsLeft !== undefined && s.repsRight !== undefined)))).toBe(true);
     const file = JSON.parse(JSON.stringify(buildBackup(st(), Date.now())));
 

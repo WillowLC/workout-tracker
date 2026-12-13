@@ -9,6 +9,7 @@ import { PwaManager } from './pwa/PwaManager';
 import { requestPersistentStorage } from './pwa/storage';
 import { TabBar, ResumeBar, ToastView, UpdateBanner } from './components/shell';
 import { PRToast } from './components/PRToast';
+import { RestTimerKeeper, useRestStatus } from './screens/workout/RestTimerControls';
 import { WorkoutHome } from './screens/WorkoutHome';
 import { ActiveWorkoutScreen } from './screens/workout/ActiveWorkoutScreen';
 import { SummaryScreen } from './screens/workout/SummaryScreen';
@@ -66,12 +67,18 @@ function Layout() {
         {prToast && <PRToast key={prToast.id} exercise={prToast.exercise} lines={prToast.lines} onDismiss={dismissPRToast} />}
         {toast && <ToastView key={toast.id} message={toast.message} onUndo={toast.undo && (() => { toast.undo!(); dismissToast(); })} onDismiss={dismissToast} />}
         {active && !fullScreen && (
-          <ResumeBar name={active.name} elapsed={formatClock((now - active.startedAt) / 1000)} stale={!!staleWorkout(active, now)} onClick={() => navigate('/workout')} />
+          <LiveResumeBar name={active.name} elapsed={formatClock((now - active.startedAt) / 1000)} stale={!!staleWorkout(active, now)} onClick={() => navigate('/workout')} />
         )}
       </div>
+      <RestTimerKeeper />
       {!fullScreen && <TabBar />}
     </div>
   );
+}
+
+/** ResumeBar plus the rest countdown, which ticks on its own. */
+function LiveResumeBar(props: Omit<Parameters<typeof ResumeBar>[0], 'rest'>) {
+  return <ResumeBar {...props} rest={useRestStatus()} />;
 }
 
 function NotFound() {

@@ -49,6 +49,10 @@ import { BodyweightChart, BodyweightSheet, BodyweightTable, ChangeLine } from '.
 import { BodyweightTileView } from './home/tiles';
 import { SideBalanceLine } from '../components/SideBalance';
 import { columnsFor } from '../lib/format';
+import { RestStartButton, RestStepper, RestTimerStrip, restStatusText, type RestStripProps } from '../components/RestTimer';
+import { adjustRest, canShorten, overrunSec, remainingSec, restPhase, restProgress, startRest, type RestTimer } from '../domain/restTimer';
+import { useNow } from '../lib/useNow';
+import { IconChevronDown, IconPin } from '../components/icons';
 
 const cols: SetColumn[] = [{ key: 'weight', label: 'KG' }, { key: 'reps', label: 'REPS' }];
 const noop = () => {};
@@ -60,6 +64,52 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </section>
   );
+}
+
+const restStrip = (p: Partial<RestStripProps>): RestStripProps => ({
+  phase: 'running', remainingSec: 92, overrunSec: 0, progress: 0.77, canShorten: true,
+  onMinus: noop, onPlus: noop, onSkip: noop, onDismiss: noop, ...p,
+});
+
+/** The active-workout header as it looks with the rest timer switched on. */
+function RestHeaderMock({ strip, idle = true }: { strip?: RestStripProps; idle?: boolean }) {
+  return (
+    <div className="bg-bg border border-border rounded-[14px] max-w-[390px]">
+      <div className="grid grid-cols-[96px_minmax(0,1fr)_96px] items-center px-4 pt-1 pb-2 min-h-[56px]">
+        <div className="flex items-center gap-2">
+          <span className="w-11 h-11 rounded-full bg-surface flex items-center justify-center"><IconChevronDown size={20} /></span>
+          {idle && <RestStartButton sec={120} onClick={noop} />}
+        </div>
+        <div className="flex flex-col items-center gap-0.5 min-w-0">
+          <p className="font-display tabular text-[26px] font-bold leading-none tracking-[-.02em] text-accent">1:02:05</p>
+          <span className="h-[22px] text-xs text-muted inline-flex items-center gap-1 max-w-full"><IconPin size={13} /><span className="truncate">Demo Gym Downtown</span></span>
+        </div>
+        <span className="justify-self-end h-11 px-[18px] rounded-[12px] bg-accent text-accent-contrast text-[15px] font-bold flex items-center">Finish</span>
+      </div>
+      {strip && <div className="px-4 pb-2"><RestTimerStrip {...strip} /></div>}
+    </div>
+  );
+}
+
+/** A real 20-second timer (local only, not the app's), to watch it tick, end and overrun. */
+function LiveRestDemo() {
+  const [t, setT] = useState<RestTimer | null>(null);
+  const now = useNow(250, !!t);
+  const phase = t ? restPhase(t, now) : 'expired';
+  return (
+    <div className="flex flex-col gap-2 max-w-[390px]">
+      {t && phase !== 'expired' ? (
+        <RestTimerStrip phase={phase} remainingSec={remainingSec(t, now)} overrunSec={overrunSec(t, now)} progress={restProgress(t, now)} canShorten={canShorten(t, now)}
+          onMinus={() => setT(adjustRest(t, -15, Date.now()))} onPlus={() => setT(adjustRest(t, 15, Date.now()))} onSkip={() => setT(null)} onDismiss={() => setT(null)} />
+      ) : <p className="text-sm text-muted">No timer running.</p>}
+      <Button size="sm" className="self-start" onClick={() => setT(startRest(Date.now(), 20, { workoutId: 'gallery' }))}>Start a 20 s rest</Button>
+    </div>
+  );
+}
+
+function RestStepperDemo() {
+  const [sec, setSec] = useState(120);
+  return <RestStepper sec={sec} step={15} min={15} max={600} onChange={setSec} />;
 }
 
 /** The calculator against a demo gym, with a working bar picker and chips. */
@@ -382,6 +432,23 @@ export function DevComponentsScreen() {
           <ExerciseCard name="Bent Over Row (Barbell)" best="90 kg × 8" superset={{ letter: 'A', colorIndex: 0 }} columns={cols} showRpe={false} onMenu={noop} onAddSet={noop}>{row('1', 'normal')}</ExerciseCard>
         </SupersetBracket>
         <SupersetBracket letter="B" colorIndex={1}><p className="text-sm">…second group colour</p></SupersetBracket>
+      </Section>
+
+      <Section title="Rest timer in the header: running / ending / overrun / skipped (strip gone, start button back, toast with Undo)">
+        <RestHeaderMock idle={false} strip={restStrip({})} />
+        <RestHeaderMock idle={false} strip={restStrip({ phase: 'ending', remainingSec: 7, progress: 0.06 })} />
+        <RestHeaderMock idle={false} strip={restStrip({ phase: 'ending', remainingSec: 12, progress: 0.1, canShorten: false })} />
+        <RestHeaderMock idle={false} strip={restStrip({ phase: 'overrun', remainingSec: 0, overrunSec: 40, progress: 0 })} />
+        <RestHeaderMock idle={false} strip={restStrip({ phase: 'overrun', remainingSec: 0, overrunSec: 14 * 60 + 59, progress: 0 })} />
+        <RestHeaderMock />
+        <ToastView message="Rest skipped" onUndo={noop} onDismiss={noop} />
+      </Section>
+
+      <Section title="Rest timer: live (20 s) / ResumeBar on other tabs / Settings stepper">
+        <LiveRestDemo />
+        <ResumeBar name="Push Day" elapsed="42:13" onClick={noop} rest={restStatusText('running', 92, 0)} />
+        <ResumeBar name="Upper Body Hypertrophy Block, Week 3 (Heavy)" elapsed="1:02:05" onClick={noop} rest={restStatusText('overrun', 0, 40)} />
+        <RestStepperDemo />
       </Section>
 
       <Section title="ResumeBar / Toast / Banners">

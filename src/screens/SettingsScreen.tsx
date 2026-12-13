@@ -16,6 +16,9 @@ import { checkForUpdates } from '../pwa/PwaManager';
 import { useErrorLog } from '../lib/errorReporting';
 import { Button, Card, ConfirmDialog, PageHeader, Toggle } from '../components/ui';
 import { NumberInput } from '../components/inputs';
+import { RestStepper } from '../components/RestTimer';
+import { primeAudio } from '../lib/feedback';
+import { REST_SETTING_STEP_SEC } from '../domain/restTimer';
 import { IconAlert, IconCheckCircle, IconChevronDown, IconChevronRight } from '../components/icons';
 
 function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
@@ -116,6 +119,22 @@ export function SettingsScreen() {
             <Row label="Celebrations" hint="Confetti and a toast when you set a PR">
               <Toggle label="Celebrations" checked={settings.celebrations} onChange={(v) => void updateSettings({ celebrations: v })} />
             </Row>
+            <Row label="Rest timer" hint={settings.restTimer ? 'Counts down in the workout header, with ±15 s and Skip' : 'Off: no timer anywhere in the app'}>
+              <Toggle label="Rest timer" checked={settings.restTimer} onChange={(v) => void updateSettings({ restTimer: v })} />
+            </Row>
+            {settings.restTimer && (
+              <>
+                <Row label="Default rest" hint="Change it for one exercise from its ⋯ menu in a workout">
+                  <RestStepper sec={settings.defaultRestSeconds} step={REST_SETTING_STEP_SEC} min={REST_SETTING_STEP_SEC} max={10 * 60} onChange={(v) => void updateSettings({ defaultRestSeconds: v })} />
+                </Row>
+                <Row label="Start automatically" hint="When you check off a set. In a superset, after the round">
+                  <Toggle label="Start rest automatically" checked={settings.autoStartRestTimer} onChange={(v) => void updateSettings({ autoStartRestTimer: v })} />
+                </Row>
+                <Row label="Sound" hint="A short beep when rest is over. The phone also vibrates where it can">
+                  <Toggle label="Rest timer sound" checked={settings.restSound} onChange={(v) => { if (v) primeAudio(); void updateSettings({ restSound: v }); }} />
+                </Row>
+              </>
+            )}
             <Row label="Bodyweight" hint={latestBw ? `Latest ${formatKg(latestBw.weightKg, unit)} · ${bodyweight.length} ${bodyweight.length === 1 ? 'entry' : 'entries'}` : 'Log it for your trend and relative strength'}>
               <Button size="sm" onClick={() => navigate('/settings/bodyweight')}>Open</Button>
             </Row>

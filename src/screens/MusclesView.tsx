@@ -1,6 +1,7 @@
 // History → Muscles: muscle map for a period (volume or recency) and the
 // weekly sets list with week navigation and a 12-week trend per muscle.
 import { useMemo, useState } from 'react';
+import { useDayNow } from '../lib/useNow';
 import { useNavigate } from 'react-router-dom';
 import type { Muscle } from '../domain/types';
 import { MUSCLES } from '../domain/types';
@@ -49,7 +50,8 @@ export function MusclesView() {
   const navigate = useNavigate();
   const { workouts, settings } = useAppStore();
   const exMap = useExerciseMap();
-  const now = Date.now();
+  // Weeks and months only: changes after midnight, not every render.
+  const now = useDayNow();
   const cw = settings.countWarmupsInStats;
   const [mode, setMode] = useState<'volume' | 'recency'>('volume');
   const [periodKey, setPeriodKey] = useState<PeriodKey>('this-week');
@@ -60,17 +62,19 @@ export function MusclesView() {
   const [trendRange, setTrendRange] = useState<'weeks' | 'months'>('weeks');
   const [showAllTrends, setShowAllTrends] = useState(false);
 
-  const run = useMemo(() => trainingRun(workouts, now), [workouts]);
+  const run = useMemo(() => trainingRun(workouts, now), [workouts, now]);
   const period = periodFor(periodKey, now, run);
   // Weeks elapsed so far for the current week/month, so averages aren't diluted by the future.
   const effective: Period = { start: period.start, end: Math.min(period.end, Math.max(period.start + 1, now)) };
-  const sets = useMemo(() => muscleSets(workouts, exMap, cw, period), [workouts, exMap, cw, period.start, period.end]);
+  const { start: periodStart, end: periodEnd } = period;
+  const sets = useMemo(() => muscleSets(workouts, exMap, cw, { start: periodStart, end: periodEnd }), [workouts, exMap, cw, periodStart, periodEnd]);
   const asOf = Math.min(now, period.end - 1);
   const last = useMemo(() => lastTrained(workouts, exMap, asOf + 1), [workouts, exMap, asOf]);
   const levels = mode === 'volume' ? volumeLevels(sets, Math.ceil(periodWeeks(effective)), settings) : recencyLevels(last, asOf);
 
   const week = weekPeriod(now, weekOffset);
-  const weekRows = useMemo(() => weeklyRows(muscleSets(workouts, exMap, cw, week), settings), [workouts, exMap, cw, week.start, settings]);
+  const { start: weekStart, end: weekEnd } = week;
+  const weekRows = useMemo(() => weeklyRows(muscleSets(workouts, exMap, cw, { start: weekStart, end: weekEnd }), settings), [workouts, exMap, cw, weekStart, weekEnd, settings]);
 
   const months = useMemo(() => {
     const seen = new Map<string, { y: number; m: number }>();
@@ -81,7 +85,7 @@ export function MusclesView() {
     const d = new Date(now);
     seen.set(`${d.getFullYear()}-${d.getMonth()}`, { y: d.getFullYear(), m: d.getMonth() });
     return [...seen.values()].sort((a, b) => b.y * 12 + b.m - (a.y * 12 + a.m));
-  }, [workouts]);
+  }, [workouts, now]);
 
   const isMonth = periodKey.startsWith('month:');
   const monthStart = isMonth ? period.start : monthPeriod(new Date(now).getFullYear(), new Date(now).getMonth()).start;
@@ -90,7 +94,7 @@ export function MusclesView() {
   const selExercises = sel ? exercisesForMuscle(workouts, exMap, sel, cw, period) : [];
   const selDays = sel && last[sel] !== undefined ? calendarDaysBetween(last[sel]!, now) : undefined;
   const trend = trendFor ? muscleTrend(workouts, exMap, trendFor, cw, now) : [];
-  const yearTrends = useMemo(() => muscleTrendViews(workouts, exMap, settings, now), [workouts, exMap, settings]);
+  const yearTrends = useMemo(() => muscleTrendViews(workouts, exMap, settings, now), [workouts, exMap, settings, now]);
   const shownTrends = showAllTrends ? yearTrends : yearTrends.slice(0, 5);
   const monthLabels = trendMonthLabels(now).map((l) => l.split(' ')[0]);
 

@@ -1,6 +1,8 @@
 // Generic visual primitives. No data fetching; everything via props.
 import { useEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { IconCheck, IconClose } from './icons';
+import { errorLog, logThrown } from '../lib/errorReporting';
+import { useUiStore } from '../store/uiStore';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const VARIANT: Record<Variant, string> = {
@@ -65,7 +67,19 @@ export function Sheet({ open, title, onClose, children, footer }: { open: boolea
 export interface ConfirmAction {
   label: string;
   variant?: Variant;
-  onClick: () => void;
+  /** May be async (import, delete, reset): a failure is logged and a toast says so. */
+  onClick: () => void | Promise<unknown>;
+}
+
+/** Run a dialog action; if it returns a promise that fails, log it and tell the person. */
+function runAction(a: ConfirmAction) {
+  const r = a.onClick();
+  if (r instanceof Promise) {
+    r.catch((e: unknown) => {
+      logThrown(errorLog, 'other', e);
+      useUiStore.getState().showToast(`“${a.label}” didn’t work. Details are in Settings, Error log.`);
+    });
+  }
 }
 
 export function ConfirmDialog({ open, title, message, actions, onClose, cancelLabel = 'Cancel' }: { open: boolean; title: string; message?: ReactNode; actions: ConfirmAction[]; onClose: () => void; cancelLabel?: string }) {
@@ -74,7 +88,7 @@ export function ConfirmDialog({ open, title, message, actions, onClose, cancelLa
       {message && <div className="text-sm text-muted mb-4">{message}</div>}
       <div className="flex flex-col gap-2">
         {actions.map((a) => (
-          <Button key={a.label} variant={a.variant ?? 'secondary'} onClick={a.onClick}>
+          <Button key={a.label} variant={a.variant ?? 'secondary'} onClick={() => runAction(a)}>
             {a.label}
           </Button>
         ))}

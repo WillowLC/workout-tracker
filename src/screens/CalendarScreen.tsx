@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
+import { useDayNow } from '../lib/useNow';
 import { useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store/appStore';
 import { useUiStore } from '../store/uiStore';
@@ -31,7 +32,8 @@ export function CalendarScreen() {
   const [picked, setPicked] = useState<CalendarDay | null>(null);
   const [draft, setDraft] = useState<DayNoteDraft | null>(null);
   const [draftRange, setDraftRange] = useState<[string, string] | null>(null);
-  const now = Date.now();
+  // Whole days only: changes after midnight, not every render.
+  const now = useDayNow();
   const thisYear = new Date(now).getFullYear();
 
   const editNote = (d: DayNoteDraft) => {
@@ -50,8 +52,7 @@ export function CalendarScreen() {
         const days = weeks.flat().filter((d) => d && d.workouts.length).length;
         return { key: `${year}-${month}`, year, month, title: new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), weeks, days };
       }),
-    // `now` only matters at day granularity; recompute when data changes.
-    [workouts, byDay],
+    [workouts, byDay, now],
   );
   const total = workouts.length;
 

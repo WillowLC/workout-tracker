@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useDayNow } from '../lib/useNow';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { Template } from '../domain/types';
 import { useAppStore } from '../store/appStore';
@@ -27,9 +28,9 @@ export function FolderPlanScreen() {
   const mode = folderMode(info);
   const slots = cycleSlots(info, list);
   const byId = useMemo(() => new Map(templates.map((t) => [t.id, t])), [templates]);
-  const now = Date.now();
+  const now = useDayNow();
   const today = weekdayIndex(now);
-  const sg = useMemo(() => suggestForFolder(name, info, list, workouts, now), [name, info, list, workouts]);
+  const sg = useMemo(() => suggestForFolder(name, info, list, workouts, now), [name, info, list, workouts, now]);
   const todays = sg?.templateId && !sg.doneToday ? byId.get(sg.templateId) : undefined;
   const upNext = sg && !todays && sg.next ? byId.get(sg.next.templateId) : undefined;
   const lastPerformed = useMemo(() => {

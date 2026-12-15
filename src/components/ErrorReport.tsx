@@ -18,7 +18,7 @@ const PRIVACY_NOTE = 'It has no workout data, exercise names or notes.';
 /** The full report text, read-only and scrollable. */
 export function ReportText({ report, className = '' }: { report: string; className?: string }) {
   return (
-    <pre tabIndex={0} aria-label="Report text" className={`font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-left bg-surface-2 border border-border rounded p-3 overflow-y-auto ${className}`}>
+    <pre tabIndex={0} role="region" aria-label="Report text" className={`font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-left bg-surface-2 border border-border rounded p-3 overflow-y-auto ${className}`}>
       {report}
     </pre>
   );

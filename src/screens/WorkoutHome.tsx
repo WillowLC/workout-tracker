@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useDayNow } from '../lib/useNow';
 import { useNavigate } from 'react-router-dom';
 import type { Template, Workout } from '../domain/types';
 import { useAppStore } from '../store/appStore';
@@ -36,9 +37,11 @@ export function WorkoutHome() {
   const [plateauFor, setPlateauFor] = useState<string | null>(null);
   const [tagging, setTagging] = useState<Exercise[] | null>(null);
   const now = Date.now();
+  // Whole days only (plateaus, today's suggestion): changes after midnight, not every render.
+  const dayNow = useDayNow();
   const plateaus = useMemo(
-    () => detectPlateaus(recentExerciseIds(workouts, now), (id) => exMap.get(id)?.trackingType, workouts, settings.countWarmupsInStats, now, meta.plateauSnoozes),
-    [workouts, exMap, settings.countWarmupsInStats, meta.plateauSnoozes],
+    () => detectPlateaus(recentExerciseIds(workouts, dayNow), (id) => exMap.get(id)?.trackingType, workouts, settings.countWarmupsInStats, dayNow, meta.plateauSnoozes),
+    [workouts, exMap, settings.countWarmupsInStats, meta.plateauSnoozes, dayNow],
   );
   const untagged = useMemo(() => untaggedCustomExercises(exercises), [exercises]);
   const showToast = useUiStore((s) => s.showToast);
@@ -58,8 +61,8 @@ export function WorkoutHome() {
     const f = currentFolder(groups, folders, workouts);
     if (f === undefined) return undefined;
     const list = groups.find(([g]) => g === f)?.[1] ?? [];
-    return suggestForFolder(f, folders.find((x) => x.name === f), list, workouts, now);
-  }, [groups, folders, workouts]);
+    return suggestForFolder(f, folders.find((x) => x.name === f), list, workouts, dayNow);
+  }, [groups, folders, workouts, dayNow]);
 
   const lastPerformed = useMemo(() => {
     const m = new Map<string, number>();

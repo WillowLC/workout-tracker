@@ -77,7 +77,7 @@ export function useWorkoutContext(w: Workout, history: Workout[], settings: Sett
       });
     }
     return map;
-  }, [exerciseIds, prior, exMap, settings.countWarmupsInStats, w.gymId, w.finishedAt, w.startedAt]);
+  }, [exerciseIds, prior, exMap, settings.countWarmupsInStats, w.finishedAt, w.startedAt]);
 
   // Comeback cues: only for a workout in progress, and only once the history is ready.
   const live = w.finishedAt === undefined;

@@ -1092,11 +1092,13 @@ export function RecapCards({ display, onShare, onShareAll, sharingAll }: {
           </button>
         ))}
       </div>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the carousel itself: swipes and arrow keys; the card buttons above serve taps and screen readers */}
       <div
         ref={viewport}
         className="wrap-viewport overflow-hidden touch-pan-y cursor-pointer select-none outline-none"
         style={{ height }}
         tabIndex={0}
+        role="region"
         aria-label="Recap cards. Swipe, tap the left side to go back or the right side to go forward, or use the arrow keys."
         aria-roledescription="carousel"
         onClick={tap}

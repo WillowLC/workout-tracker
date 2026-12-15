@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { errorLog, logThrown } from '../lib/errorReporting';
+import { useDayNow } from '../lib/useNow';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppStore } from '../store/appStore';
@@ -71,8 +73,8 @@ export function RecapScreen() {
   const showToast = useUiStore((s) => s.showToast);
   const exMap = useExerciseMap();
   const trackingOf = useTrackingOf();
-  const ref = key ? parseRecapKey(key) : undefined;
-  const now = Date.now();
+  const ref = useMemo(() => (key ? parseRecapKey(key) : undefined), [key]);
+  const now = useDayNow();
   // A new seed each time the recap is opened: a different time comparison each visit, stable while it's open.
   const [seed] = useState(() => String(Math.random()));
   const display = useMemo(() => {
@@ -80,7 +82,7 @@ export function RecapScreen() {
     const data = computeRecap(ref, { workouts, exMap, prs: personalRecords, gyms, settings }, now);
     const lifetime = ref.kind === 'year' ? workouts.reduce((a, w) => a + workoutVolume(w, trackingOf, settings.countWarmupsInStats), 0) : undefined;
     return { data, view: buildRecapDisplay(data, exMap, settings, now, lifetime, workouts, seededRng(seed)) };
-  }, [key, workouts, personalRecords, gyms, settings, exMap, trackingOf, seed]);
+  }, [ref, now, workouts, personalRecords, gyms, settings, exMap, trackingOf, seed]);
 
   // "Share full recap": render every card stacked off-screen, capture it, then remove it.
   const [poster, setPoster] = useState(false);
@@ -88,12 +90,18 @@ export function RecapScreen() {
   useEffect(() => {
     if (!poster) return;
     let cancelled = false;
-    (async () => {
-      // Two frames for layout (the trend charts measure their width), then fonts.
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      await document.fonts?.ready;
-      const el = posterRef.current;
-      const r = el ? await shareElementAsPng(el, `jim-recap-${key}-full`, { backgroundColor: '#0f0e13' }) : 'failed';
+    void (async () => {
+      let r: Awaited<ReturnType<typeof shareElementAsPng>> | 'failed' = 'failed';
+      try {
+        // Two frames for layout (the trend charts measure their width), then fonts.
+        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        await document.fonts?.ready;
+        const el = posterRef.current;
+        if (el) r = await shareElementAsPng(el, `jim-recap-${key}-full`, { backgroundColor: '#0f0e13' });
+      } catch (e) {
+        // Never leave the screen stuck in "sharing".
+        logThrown(errorLog, 'other', e);
+      }
       if (cancelled) return;
       if (r === 'downloaded') showToast('Full recap saved as an image');
       if (r === 'failed') showToast('Couldn’t create the image');

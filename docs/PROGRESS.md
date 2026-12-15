@@ -16,7 +16,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 | 7B Gym calibration: UI and integration | done | 2026-12-13 | 3a43646 |
 | 8 Comeback cues | done | 2026-12-13 | 709d70e |
 | 9 Race your last session | done | 2026-12-13 | 02733ea |
-| 10A What works for you: engine 1 + harness | done (power target not met: see Open questions) | 2026-12-13 | see Last session |
+| 10A What works for you: engine 1 + harness | done (power target not met: see Open questions) | 2026-12-13 | 776e3d3 |
 | 10B What works for you: engine 2 + gates | not started | | |
 | 11 What works for you: UI | not started | | |
 | 12 Final QA and docs | not started | | |

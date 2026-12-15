@@ -19,7 +19,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 | 10A What works for you: engine 1 + harness | done (power target not met: see Open questions) | 2026-12-13 | 776e3d3 |
 | 10B What works for you: engine 2 + gates | done | 2026-12-15 | dc5f7ff |
 | 11 What works for you: UI | done | 2026-12-15 | 630bf02 |
-| 12 Final QA and docs | not started | | |
+| 12 Final QA and docs | done | 2026-12-15 | (see Last session) |
 
 ## Commands
 All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; use `npm ci` on a clean checkout.
@@ -27,7 +27,7 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 - Dev server: `npm run dev`
 - Typecheck: `npx tsc --noEmit`
 - Lint: **none configured** (no ESLint in the repo). `tsc --noEmit` with `noUnusedLocals` is the only static gate. See Open questions.
-- Tests: `npm test` (Vitest, `environment: 'node'`, files `src/**/*.test.ts` only, so no `.test.tsx`). IndexedDB tests import `fake-indexeddb/auto`. About 18 s, 75 files / 759 tests after Phase 11 (the two harness files take most of it).
+- Tests: `npm test` (Vitest, `environment: 'node'`, files `src/**/*.test.ts` only, so no `.test.tsx`). IndexedDB tests import `fake-indexeddb/auto`. About 18 s, 76 files / 761 tests after Phase 12 (the two harness files take most of it).
 - Single test file: `npx vitest run src/domain/e1rmInvariant.test.ts`
 - Insights validation harness, full seed counts (50 power, 100 null): `npm run test:harness` (both files `src/lib/analysis/insights.harness*.test.ts`, about 100 s wall time). `npm test` runs them with 6 and 12 seeds.
 - Demo golden file: `npx vitest run src/lib/analysis/insights.golden.test.ts -u` rewrites `src/lib/analysis/__golden__/what-works-demo.json`; review the diff and explain any change here.
@@ -213,7 +213,14 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 - 2026-12-15 (Phase 11): **adopt target** writes `settings.muscleTargets` for each muscle of the insight (merged set-range candidates carry several), after a confirmation sheet that shows each muscle's current target; the toast's Undo restores the previous `muscleTargets` object. Once adopted, the card says "Your chest target is 12–16 sets a week." instead of the button.
 - 2026-12-15 (Phase 11): **"Still learning" ETA:** only for window-based needs ("At your current pace, around May 2027"), counting future 4-week windows at the share of past ones that were usable (at least a quarter). Other kinds state what they need without a date.
 
+- 2026-12-15 (Phase 12): **PREVIOUS with left and right on an ordinary row** now breaks after the weight ("30 kg" over "× 12 / 13") instead of being cut to "30 kg × …" at 360 px. It happens when sides were logged and side tracking is off, which is how the demo logs One Arm Row and Bulgarian Split Squat. `hasSides` in `PreviousCell.tsx`; rows without side data are unchanged (so everything off still looks as before v2). Test `src/components/previousCell.test.ts`, gallery row "5" under SetRow states.
+- 2026-12-15 (Phase 12): **light-mode contrast not changed** (see Open questions). The automated walk flags text under 4.5:1 in light mode only, and every case is a token pairing that predates v2 (accent on the page background or its fill, danger red on the page background, warning and hint colours on their soft fills). v2 components reuse those pairings. Fixing them means darkening light-mode tokens app-wide, which changes how pre-v2 screens look; the plan says everything off must look exactly as before, so it's the author's call.
+- 2026-12-15 (Phase 12): **insights home tile** keeps truncating its "Based on…" line (e.g. "Feb–Aug 2…" at 360 px, wide). The tile has a fixed height and the full line is on the insights screen; wrapping it could push the sentence out.
+- 2026-12-15 (Phase 12): **extreme side row** (102.5 kg with a PR badge, RPE on, 360 px) still cuts PREVIOUS to "10…"; it's the gallery's deliberate worst case and the same narrow-PREVIOUS-with-RPE nit already under Open questions.
+
 ## Open questions for the author
+- **Light-mode contrast (decision needed; dark mode passes everywhere).** Measured at 360 and 390 px on the gallery and every new screen. Below 4.5:1 for normal text, all pre-v2 token pairings: accent `#c2540a` on the page background 4.15 (nav labels, BEST, "Edit plates", link buttons), on its fill or tint 3.9 to 3.6 (selected chips, bar picker, PR toast, "Recap ready"); danger `#d42f2f` on the page background 4.46 ("Delete gym", "Reset all data", error log "Clear"); warning / hint-down `#b7791f` on its soft fill 3.19 (plateau tag, "Consider" hint); hint-up `#1f8a4c` on its soft fill 3.81. A token-only fix that passes every pairing: accent `#b04a06` (and `--color-pr`, the `rgba(194, 84, 10, …)` variants to match), danger `#c42828`, warning / hint-down `#8f5c12`, success / hint-up `#1a7a42`. It slightly darkens the orange, red, amber and green across the whole app in light mode only. Say if you want it (one small change to `tokens.css`, then a look at the recaps and muscle map, which use the heat scale, not these).
+- **Race and comeback together (heads-up, no decision needed unless you disagree):** with a comeback applied, the race line says e.g. "16% behind last Pull Day", because it compares with the session before the break while you're deliberately lifting about 90%. Options if it bothers you: hide the race line while a comeback is applied, or compare with the scaled targets.
 - **Good-day near-duplicates (no decision needed unless you disagree):** with today's demo, one pooled "time of day" insight comes with four per-lift ones that say much the same. They're grouped under the pooled one. If that's too much, an option is to fold per-lift ones into a single "Also clearest for: …" line on the pooled card.
 - **What works for you: the plan's power target is not met, and no honest gate tuning meets it (decision needed before 10B/11).** On realistic data (14 months, 3–5% session noise), a planted moderate effect (+3 points a month) is found in 2–4% of histories, not 80%. Even +10 points a month is found only 15% of the time over 14 months. False positives are fine (4%). The cause is the measurement, not the gates: rates measured inside 28-day windows are very noisy, and 14 months give only about 12 usable windows. Options, with my recommendation first:
   1. **Accept it and say so in the UI (recommended for now):** the engine is honest and will rarely show set-range or rep-range insights; "Still learning" explains that these need a long history and a big difference. Kinds 3 (good-day conditions, per session, many more units) and 4 (comeback history, descriptive) should fire far more often; 10B will measure that.
@@ -237,11 +244,27 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
 - **Demo Gym 2 (no decision needed unless you disagree):** the plan's "Demo Gym 2" is the existing Demo Hotel Gym; its leg press, seated row and lat pulldown now read about 15% heavier (instead of the leg press being about half). Say if you'd rather have a third demo gym.
 - **Race and skipped exercises (no decision needed unless you disagree):** the percentage only covers sets that have a match, so skipping an exercise or a set doesn't pull you "behind"; extra sets are shown apart and don't push you ahead. If you'd rather the race count the whole workout (total volume against last time's total), say so.
 
+## Phase 12 QA results (2026-12-15)
+- **Validation harness, full seed counts** (`npm run test:harness`, 95 s): null histories, all kinds: an insight in 6 of 100 (setRange 0, repRange 0, goodDay 5, comeback 1; limit 10%). Good days, planted moderate morning effect: 49 of 50 (98%). Positive controls: set ranges 50 of 50, rep ranges 49 of 50. Plan target for moderate effects (still `it.fails`, see Open questions): set ranges 0 of 50, rep ranges 1 of 50. Determinism passes.
+- **e2e** against the production preview: `npm run e2e`, `e2e:progress`, `e2e:update` all pass.
+- **Gallery and new screens** (gallery, insights, bodyweight, error log, gyms, gym detail, settings, home, history with demo data) at 360 and 390 px, light and dark: no horizontal overflow, every focused control (150 tab stops in the gallery, 40 on insights) shows a focus ring, no console errors. Contrast: dark passes; light: see Open questions. Truncated text reviewed by eye (only long names, the tile line and the gallery's worst case).
+- **Active workout, everything on** (rest timer, race, comeback banner and chips applied, side-tracked One Arm Row, adjusted Lat Pulldown ghosts at a new gym with a set difference; 390 light and 360 dark): reads calmly, header is the timer row, rest strip and one race line; one tap on the check logs a set from its ghosts and starts rest. No overflow or errors.
+- **Everything off** (fresh app, defaults): the workout screen shows nothing new (no rest strip, race line, banner or marks).
+- **Data**, through the UI with real (non-demo) history containing every new kind plus demo data, in lb: JSON export carried sided sets, overrides, sick notes, inventories and new settings; importing it (Replace) into a fresh app and exporting again gave an identical file apart from `exportedAt`. CSV: 5,728 rows for 5,728 sets, new columns at the end; bodyweight CSV one line per entry. Clear demo data left no demo rows, no orphan overrides, and every real workout. The old-backup fixture tests (`oldBackupFixture.test.ts`, replace and merge) and the round-trip test pass. With reduce motion no animation runs; with lb no "kg" appears on the insights screen.
+- **Docs:** `docs/product-overview.md` (summary, data table, what it does, numbers, gaps: closed rest timer and bodyweight tracking; kept bodyweight in volume and assisted-machine calibration; added rare set and rep-range insights and background rest alerts) and `README.md` (commands, folder structure, plate calculator and warm-ups, adjusted ghosts, demo data, DB v4 to v6, backups and CSV, a v2 features section).
+
+## Before you deploy
+1. **Export a backup from your phone first** (Settings → Export JSON backup) and keep it somewhere off the phone. v2 migrates the database (v4 to v6, additive) on first open; the backup is the way back.
+2. **Test on your phone from a preview build if you can**: `npm run build:pages && npm run preview:pages -- --host`, open it on the phone over the same Wi-Fi. Note it's a different origin from the live app, so it starts empty: import the backup there (Replace) and walk a workout, Settings, History → What works for you, and an exercise page. Your live data isn't touched.
+3. Decide the open questions you care about (light-mode contrast is the main one), or leave them for later.
+4. **Then merge `feature/jim-v2` into `main` and deploy** (`npm run deploy`). The base path stays `/workout-tracker/`. After the update, open the app once with a connection, check your history and records look right, and export a fresh backup.
+5. Nothing in v2 is pushed, merged or deployed yet; that's yours to do.
+
 ## Last session
-- Done (Phase 11, 2026-12-15): What works for you UI. Worker-backed cached computation, `/history/insights` screen (grouped cards, strength in words, "Based on…", bin chart with text equivalent, "How we worked this out" with left-out lifts, suspect links and dropped windows, adopt target with confirmation and Undo, Hide this with Show hidden, Still learning with progress and rough ETA, empty states, skeleton, error with retry), History tile, optional home tile, hidden insights in meta and backups (both modes, Clear demo data), gallery section. 26 new tests; tsc, 759 tests and build pass. Walked in the production preview at 360 px, light and dark, with the demo: worker used, no console errors, no horizontal overflow, hide and show again work.
-- Not finished (and exact state): nothing in Phase 11 is open. Not checked by eye: the gallery's insights section (checked only for overflow at 360 px), 390 to 672 px widths, lb on the live screen, and reduce-motion (the skeleton uses `motion-safe:animate-pulse`). Phase 12 walks these.
-- Resume exactly here: Phase 12 (Final QA and docs).
-- Gotchas for next time:
+- Done (Phase 12, 2026-12-15): final QA and docs, results above. One fix: PREVIOUS with left and right on an ordinary row wraps instead of being cut (test and gallery state added). Docs updated. tsc, 761 tests, build and all three e2e scripts pass.
+- Not finished (and exact state): nothing. All phases of the plan are done. Open questions remain for the author (light-mode contrast is the main one).
+- Resume exactly here: no further phase. If the author decides an open question, do it as a separate small change on this branch, with tests, and keep the old-backup fixture passing.
+- Gotchas for next time (still true; kept from earlier phases):
   - Insights UI: never call `computeInsights` in render; use `useInsights()`. In tests (Node) there is no Worker, so `insightsFor` uses the idle fallback; pass a fake runner as its second argument. `resetInsightsCache()` between tests. The gallery must not use `InsightsBody` (it writes hidden insights to the real store); use the pure components with local state as `InsightsGallery` does.
   - Insights: `whatWorksForYou` needs `now` (window in progress and comeback tracking) and `dayNotes`; pass `gymFactor` from `calibrateGyms` or other-gym machine sessions are left out, and `gymNames` (store gyms) or gym sentences say "at another gym". `CandidateReport` has every candidate (G1 failures included). G2 and G8 run only once G3–G7 pass, so a failed candidate's `failed` never lists them; `looMin` is only there once G3 passed. `result.notEnough` is the "Still learning" list for Phase 11.
   - `Insight` is a union: narrow with `isTestedInsight(i)` or `i.kind === 'comeback'` before touching `evidence.bins`. Comeback insights always have strength 'moderate'. Insights are sorted strong, moderate, then comeback history.
@@ -282,9 +305,9 @@ All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; u
   - Anything new in the sticky workout header that appears or disappears should use `useKeepScroll(shown, ref)` (Safari has no scroll anchoring).
 
 ## Next prompt
+None: every phase of the plan is done. For a follow-up (e.g. an open question you've decided), something like:
 ```
-Continue the Jim v2 work. Read docs/PROGRESS.md, then in docs/feature-plan.md read
-"How this plan is run", "Ground rules", "Shared definitions", "Session protocol and
-handoff" and the section for Phase 12. Do that phase only, following the
-session protocol, and stop at a clean checkpoint.
+Continue the Jim v2 work. Read docs/PROGRESS.md and the "Ground rules" in
+docs/feature-plan.md. Make this one change: <the decision>. Follow the session
+protocol and stop at a clean checkpoint.
 ```

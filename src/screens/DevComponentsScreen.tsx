@@ -388,7 +388,9 @@ export function DevComponentsScreen() {
           {row('F', 'failure')}
           {row('3', 'normal', { highlighted: true })}
           {row('4', 'normal', { previousText: '—', placeholder: undefined })}
+          {row('5', 'normal', { previousText: '317.5 kg × 12 / 13', placeholder: { weight: 317.5, reps: 12 } })}
         </div>
+        <p className="text-xs text-muted">Last row: PREVIOUS logged left and right on an ordinary row (side tracking off) breaks after the weight instead of being cut.</p>
       </Section>
 
       <Section title="Left and right: set rows at 360 and 390 px">

@@ -28,7 +28,8 @@ After the first load the app works in airplane mode, including a cold start.
 ```bash
 npm install
 npm run dev            # dev server
-npm test               # Vitest: domain rules + DB migration
+npm test               # Vitest: domain rules, DB migrations, backups, analysis (harness at reduced seed counts)
+npm run test:harness   # What works for you validation harness at full seed counts (about 100 s)
 npm run build          # type-check + production build (base "/")
 npm run build:pages    # production build with the GitHub Pages base path
 npm run preview        # serve the build (use preview:pages after build:pages)
@@ -82,18 +83,35 @@ src/
     search.ts      Fuzzy library search + alphabetical sections
     units.ts       kg/lb conversion, clock parsing/formatting
     plates.ts csv.ts backup.ts history.ts
+    bodyweight.ts  Bodyweight log: one entry per day, chart series, 30-day change, relative strength, CSV
+    inventory.ts   Plates and bars per gym, remembered bar, nearest loadable weight
+    warmup.ts      Warm-up schemes and the warm-up set generator
+    unilateral.ts sideBalance.ts  Left/right sets (reps = weaker side) and the left vs right line
+    restTimer.ts   Rest timer rules (pure); state in store/restTimerStore.ts
+    calibrationOverrides.ts gymConversion.ts  Manual gym differences; converting ghosts between gyms
+    comebackWeights.ts  Comeback weights rounded to the step / loadable with the gym's plates
+    race.ts        Race your last session
+    hiddenInsights.ts   Insights the user hid
   data/          volumeComparisons.ts (the "that's about 7 grand pianos" library)
   db/            Dexie schema + migrations (db.ts), seed library (seed.ts), muscle tags (seedMuscles.ts), repository (repo.ts)
   store/         Zustand: appStore (data, write-through to IndexedDB), uiStore (toast, next-set highlight), pwaStore
   pwa/           Service-worker registration & update checks, persistent storage, install detection
   lib/           Formatting, file download, haptics, backup actions, confetti, PNG share, recap display
+    analysis/      v2 analysis, pure and computed from history (never stored): config.ts (every threshold),
+                   stats.ts (statistics toolkit), loads.ts, sessions.ts (shared pipeline), quality.ts (typo filter),
+                   invariants.ts, calibration.ts, comeback.ts, windows.ts, insights.ts, goodDay.ts, comebackInsights.ts
+    calibrationCache.ts comebackCache.ts insightsCache.ts  Memoised by data version; idle on workout screens
+    insights.worker.ts  The one Web Worker (What works for you)
+    errorLog.ts errorReporting.ts reportShare.ts  Local error log and shareable report
+    invariants.ts e1rmDisplay.ts  Runtime checks: a failing number is hidden and logged
   components/    Visual components. Data comes in through props only, no fetching.
                  SetRow, SetTypeBadge, PreviousCell, BestLine, PRBadge, ExerciseCard,
                  SupersetBracket, WorkoutSummary, ExercisePicker, ExerciseList,
                  HistoryCard, Calendar, PlateCalculator, ReorderList, ExerciseForm, shell.tsx, ui.tsx,
                  ProgressionHint, Plateau, GymSelector, WeeklySets, MuscleMap, MuscleSelect, PRToast,
                  TrophyWall, VolumeComparisonLine, RecapCards, IntensityPicker, Trend
-  screens/       Containers that connect the store and domain to components
+  screens/       Containers that connect the store and domain to components (dev/ holds the gallery sections)
+  test/          Fixtures (incl. the frozen pre-v2 backup), synthetic history generator and harness helpers
   styles/        tokens.css (ALL colours/radii/fonts) + index.css
 scripts/         icon generator, postbuild (404.html), deploy, e2e
 ```
@@ -138,7 +156,7 @@ Every colour, radius and font is a CSS variable in `src/styles/tokens.css` (musc
 - **Intensity** (`domain/intensity.ts`, `components/IntensityPicker.tsx`): how hard the whole workout felt, 1 (easy) to 10 (all out), stored as `Workout.intensity`. The finish summary asks **How hard was it?** under the quote: ten buttons, filled up to the chosen value like a meter, with a word for it (1–2 Very easy, 3–4 Easy, 5–6 Moderate, 7–8 Hard, 9 Very hard, 10 All out). Tapping the chosen number again clears it. It saves immediately (`rateWorkout` in the store; records don't depend on it, so nothing is rebuilt) and can be set or changed later on the workout's detail page. History cards show it (gauge icon, "7/10"); the CSV export has a *Workout Intensity* column. Unrated workouts are left out of every average.
 - **Gym:** chosen inside a workout (header under the timer). Changing it there also becomes the default for the next workouts (`settings.currentGymId`).
 - **Cable height:** every cable exercise (Cable equipment, or "cable" in the name) has "Cable height" in its ⋯ menu. It is free text, saved per gym (`Exercise.cableHeights`), and shown on the exercise card.
-- **Plate calculator** (`components/PlateCalculator.tsx`, `domain/plates.ts`): on barbell weight-and-reps exercises, the weight input's strip has **Plates**. The sheet shows the total and bar weight, a drawn barbell loaded with the plates per side (greedy, heaviest first: kg 25 / 20 / 15 / 10 / 5 / 2.5 / 1.25; lb 45 / 35 / 25 / 10 / 5 / 2.5), the same plates as chips, and a warning when the weight can't be made exactly. On the drawing, heavier plates are taller and thicker; the big ones use the accent scale (`--heat-4` … `--heat-1`) and change plates are grey. Weights are written under the right-hand sleeve, one label per run of identical plates ("3×25"); crowded labels slide sideways, and drop a row only if they'd run off the end. An unloaded bar is drawn small.
+- **Plate calculator** (`components/PlateCalculator.tsx`, `domain/plates.ts`): on barbell weight-and-reps exercises, the weight input's strip has **Plates**. The sheet shows the total and bar weight, a drawn barbell loaded with the plates per side, and the same plates as chips. Since v2 it uses **the plates and bars this gym has** (Settings → Gyms → Edit; `domain/inventory.ts`; default kg 25 / 20 / 15 / 10 / 5 / 2.5 / 1.25, lb 45 / 35 / 25 / 10 / 5 / 2.5, with limited pairs respected), remembers the bar per exercise and gym, and solves exactly rather than greedily (`solvePlates`: fewest plates, then heaviest first). When the weight can't be made it offers the nearest loads on either side as chips; plates in another unit show both ("Loaded 225 lb = 102.1 kg"). **Warm-up sets** (exercise ⋯ → Add warm-up sets, `domain/warmup.ts`, Standard or Short in Settings) ramp to the first working weight with loadable weights, and are inserted as W sets so working-set ghosts don't shift. On the drawing, heavier plates are taller and thicker; the big ones use the accent scale (`--heat-4` … `--heat-1`) and change plates are grey. Weights are written under the right-hand sleeve, one label per run of identical plates ("3×25"); crowded labels slide sideways, and drop a row only if they'd run off the end. An unloaded bar is drawn small.
 - **No emoji, ever:** `src/noEmoji.test.ts` fails CI (and so blocks deploys) if an emoji appears in source, data or docs. `installEmojiGuard()` (`src/lib/noEmoji.ts`) strips emoji from anything rendered at runtime, including typed text, and CSS asks for text glyphs. Use the SVG icons in `components/icons.tsx` instead.
 - **"Last done"** counts calendar days ("Today", "Yesterday", "12 days ago") from the most recent finished workout started from that template.
 
@@ -172,6 +190,7 @@ Every colour, radius and font is a CSS variable in `src/styles/tokens.css` (musc
 **4. Gyms**
 - The pin control at the top of the Workout tab picks the current gym (or **Add your gym**; everything works without one). New workouts are tagged with it; the active workout header shows the gym and tapping it changes it for that workout only (including "No gym").
 - **PREVIOUS** (and progression hints) use the most recent session at the workout's gym. If there is none, they fall back to the most recent session anywhere, and the PREVIOUS header says **other gym** when that session was at a different gym. Gym-less workouts count as "anywhere" and aren't flagged, because it's unknown where they happened.
+- **Adjusted ghosts** (gym calibration, v2): in that "other gym" case, for weight & reps exercises on Machine, Cable or Smith Machine, the ghost weights (and the hint) are converted with the factor between the two gyms when one is known (learned and confident, or set by hand from the exercise ⋯ menu → Gym difference), rounded to the step. PREVIOUS still shows what was lifted, with a small mark; tapping it explains the conversion. The PREVIOUS rule itself is unchanged.
 - BEST, PRs, plateaus and recaps stay global. The exercise **Records** tab has an optional gym filter. History cards and workout details show the gym. Deleting a gym keeps its workouts (they become gym-less). Gyms are included in JSON backups.
 
 **5. Plateaus** (`domain/plateau.ts`)
@@ -221,9 +240,24 @@ Every colour, radius and font is a CSS variable in `src/styles/tokens.css` (musc
 - **Volume:** level 0 none, 1 under half the minimum, 2 under the minimum, 3 in range, 4 over the maximum, using average sets per week for longer periods (weeks elapsed so far for the current week/month). **Recency:** 0–2 days, 3–5, 6–9, 10+, never.
 - History → Muscles: period chips (this week, **since last break**, last 4 weeks, this month, pick a month) and a Volume/Recency toggle; tap a muscle for sets (primary vs secondary), days since last trained and the exercises that hit it. Workout details show a small map for that workout, where one session counts as half a week against the weekly target.
 
-**Demo data** (Settings → Developer): ~14 months of push/pull/legs at two demo gyms, tagged `demo: true` (workouts and gyms). Most demo workouts carry an intensity rating (leg days hardest, pull days easiest, Mondays a point harder, the hotel gym two points easier), drawn from a separate seeded generator so ratings don't change any other demo value. It's built so the bench press has an "↑ Try" hint, lateral raises a "↓ Consider" hint, the overhead press is plateaued, and the leg press is much lighter at the hotel gym. Demo workouts count in stats until cleared. **Clear demo data** deletes only tagged rows; real workouts that were tagged with a demo gym just lose the gym.
+**Demo data** (Settings → Developer): ~14 months of push/pull/legs at two demo gyms, tagged `demo: true` (workouts and gyms). Most demo workouts carry an intensity rating (leg days hardest, pull days easiest, Mondays a point harder, the hotel gym two points easier), drawn from a separate seeded generator so ratings don't change any other demo value. It's built so the bench press has an "↑ Try" hint, lateral raises a "↓ Consider" hint, the overhead press is plateaued, and the leg press, seated row and lat pulldown read about 15% heavier at the hotel gym. v2 adds a bodyweight log, plates and bars per demo gym, left and right sets on One Arm Row and Bulgarian Split Squat, three breaks with day notes (work trip, sick, holiday) and their comebacks, and some weaker early-morning Fridays, so every v2 feature has something to show (see the comment above `generateDemoData` in `domain/demo.ts`). Demo workouts count in stats until cleared. **Clear demo data** deletes only tagged rows (including demo bodyweight, day notes and gym differences on or against demo gyms); real workouts that were tagged with a demo gym just lose the gym.
+
+**Database v4 to v6** (v2 features): v4 adds the `bodyweight` store, v5 gives every gym a plate and bar inventory (from the global bar weight and unit), v6 adds `calibrationOverrides`. All additive; `src/db/db.migration.test.ts` opens databases from every earlier version and checks nothing is lost.
 
 **Database v3 migration** (`src/db/db.ts`): adds the `gyms` and `personalRecords` stores, tags built-in exercises (custom ones stay untagged), migrates settings, and rebuilds the PR history from existing finished workouts. Existing workouts, templates, folders and meta rows are kept unchanged and get no gym. Tested in `db.migration.test.ts` (v1 → v3 and v2 → v3 with sample data).
+
+## Jim v2 features (as implemented)
+
+The plan is `docs/feature-plan.md`; `docs/PROGRESS.md` has the decisions log and a code map with every file. New features read the existing rules (PREVIOUS, BEST, PRs, e1RM, working sets, volume, recaps) and never change them. Everything new is off or quiet unless the plan says otherwise, and nothing heavy runs on the active-workout screen's render path.
+
+- **Analysis rules** (`lib/analysis/`, thresholds in `config.ts`): *performance sets* are completed normal or failure sets of 1 to 12 reps with a positive effective load (bodyweight lifts use the logged bodyweight within 14 days, else they're skipped). A lift whose median working reps is above 12 is *unreliable* and left out of e1RM-based insights, by name. A session more than 1.4× or under 0.6× its neighbours' median is a likely typo: left out and listed with a link. Every shown number passes runtime invariants (e1RM ≥ every load it came from, shares in [0, 1], plausible rates, cited evidence exists); a failure hides the item and goes to the error log. Demo and real data are never mixed. Random parts are seeded, so results don't change between opens.
+- **Left and right** (`domain/unilateral.ts`): per exercise (⋯ → Track left and right). A set's `reps` is always the weaker side, so volume, BEST, PRs and e1RM use it. Distance exercises can't track sides.
+- **Bodyweight** (`domain/bodyweight.ts`, Settings → Bodyweight, optional tile): one entry per day. Used for relative strength and for the load of bodyweight lifts in analysis only; volume and PRs are unchanged.
+- **Gym calibration** (`lib/analysis/calibration.ts`): for weight & reps on Machine, Cable and Smith Machine, compares sessions at two gyms within 28 days of each other (at least 3 pairs, a small standard error) to learn "reads 15% heavier"; otherwise "still learning". Manual differences override it. Shown on the exercise page (Records → Gyms) and as adjusted ghosts (see Gyms).
+- **Comeback cues** (`lib/analysis/comeback.ts`): a break is 10+ days without training (21+ for a single lift). The suggested restart uses your own past comebacks when there are enough, else defaults by length (95% / 90% / 80% / 70%), 5 points lower when sick or injured is the day-note category covering most days of the break. Never writes weights by itself: Apply scales the ghosts, Not today hides it.
+- **Race your last session** (`domain/race.ts`, off by default): compares matched sets with the last workout from the same template (or the one repeated) by volume; skipped exercises and extra sets don't count either way.
+- **What works for you** (`lib/analysis/insights.ts`, History → What works for you): four kinds (set ranges per muscle, rep ranges per lift, good-day conditions, comeback history). Candidates pass gates G1 to G8 (enough data, permutation test with the best-of-bins choice accounted for, Benjamini–Hochberg at q = 0.10, minimum effect, replication across halves, leave-one-out, plausibility, invariants). Runs in a Web Worker, cached by data version. Validated by a synthetic-history harness (`npm run test:harness`) and a golden file over the demo data.
+- **Error log** (`lib/errorLog.ts`, Settings → App → Error log): the last 50 errors and failed checks, scrubbed of personal text, kept on the device. Share or copy a report; nothing is sent automatically.
 
 ## Decisions & assumptions
 
@@ -254,11 +288,13 @@ Where the brief didn't specify something, I followed Strong/Hevy:
 - **Built-in exercises** can't be renamed, deleted or archived, but you can give them a note. Custom exercises can be edited and archived; archiving keeps their history. Creating an exercise from the picker's "Create …" shortcut uses Other / Other / weight & reps, which you can change later in Exercises.
 - **The library** is seeded with about 240 exercises. Seeded exercises have stable IDs (`seed-bench-press-barbell`), so re-seeding after an update only adds new ones and never overwrites your notes.
 - **Backups** (`domain/backup.ts`, `lib/backupActions.ts`): the JSON backup holds everything needed to carry on identically on a new device:
-  - every exercise (built-in ones too, with your notes, rep ranges, weight steps, cable heights and muscle tags), every workout (including the one in progress, its intensity, gym, notes, set times and catch-up state), templates, folders and their schedules, gyms, calendar day notes and settings;
+  - every exercise (built-in ones too, with your notes, rep ranges, weight steps, cable heights and muscle tags), every workout (including the one in progress, its intensity, gym, notes, set times and catch-up state), templates, folders and their schedules, gyms (with their plates and bars), calendar day notes and settings; and from v2 the bodyweight log, manual gym differences, hidden insights (in `appState`), left and right reps or seconds on sets, per-exercise rest times and side tracking, and a workout's comeback choice and the workout it repeats;
   - app state (`appState`): the post-workout quote shuffle bag and last quote, plateau snoozes, dismissed recap cards, recently used volume comparisons, and the dismissed "Tag your custom exercises" card.
   - Left out on purpose: the PR history (rebuilt from the workouts on import, and identical, since its IDs are derived), device-only rows (storage permission, install hint, backup reminder timing) and cached exercise photos (downloaded again).
   - *Replace* wipes the current data first and restores all of the above; the backup counts as your last backup, so the reminder doesn't nag straight away. *Merge* only adds items whose IDs aren't already present, keeps both sides' dismissals and the later of each plateau snooze. Malformed calendar notes and app-state fields are dropped on import instead of failing it. `src/store/backupRoundTrip.test.ts` exports a full data set (demo data plus every kind of user data), restores it onto an empty database and checks that every piece comes back identical.
-  - The CSV has one row per set, with weight in your chosen unit.
+  - The CSV has one row per set, with weight in your chosen unit. New columns only ever go at the end (Workout Intensity, then Reps Left, Reps Right, Seconds Left, Seconds Right), so Strong-style column order is kept. Bodyweight has its own CSV (Settings → Export bodyweight CSV).
+  - An old backup (`src/test/fixtures/backup-pre-v2.json`, frozen) is tested to import cleanly in both modes after every change.
+  - Never in backups: the error log and the running rest timer (device-only, localStorage). Derived data (PR table, gym factors, comeback history, insights) is rebuilt from the workouts.
 - **Exercise guides and photos:** every built-in exercise has original how-to steps, form cues and common mistakes, written for Jim (`src/db/guides/`). Strong's own photos, videos and text are copyrighted, so they aren't used. Every exercise has photos. Most (and the muscle data) come from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), which is public domain. The rest are openly licensed photos from Wikimedia Commons, Flickr (found via Openverse) and wger.de, credited with author and license on the exercise's About tab, or close free-exercise-db stand-ins; when a photo shows a similar movement (for example the dumbbell version), the About tab says so. Extra photos are listed in `scripts/exercise-media-extra.json`. Thumbnails are bundled for offline use; full photos are cached the first time you open an exercise. To change a mapping, edit `scripts/exercise-media-map.json` and run `npm run media` (macOS, uses `sips` to resize).
 - **Storage:** at startup the app calls `navigator.storage.persist()`, and Settings shows whether it was granted.
 - **Icons** use the Jim wordmark (dumbbell as the "i"). `npm run icons` regenerates them from `scripts/jim-logo.json`.

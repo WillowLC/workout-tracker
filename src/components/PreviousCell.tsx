@@ -1,16 +1,21 @@
 import { IconAdjusted } from './icons';
 
+/** A set text with left and right reps ("30 kg × 12 / 13"), from `formatSet`. */
+export const hasSides = (text: string) => / × \d+ \/ \d+$/.test(text);
+
 /**
  * PREVIOUS column: last session's matching set. Tap to copy into the inputs.
  * `wrap`: a narrow column (rows with left and right inputs), where the text
- * may break after the weight: "20 kg" over "× 8 / 9".
+ * may break after the weight: "20 kg" over "× 8 / 9". A set logged left and
+ * right always may, even on an ordinary row (side tracking switched off
+ * later, or the demo), or "30 kg × 12 / 13" is cut to "30 kg × …" at 360 px.
  * `adjusted`: the set was at another gym and the ghost weight was converted
  * for this one (gym calibration). The text still shows what was lifted, with a
  * small mark; tapping opens the explanation instead of copying.
  */
 export function PreviousCell({ text, onClick, wrap, adjusted }: { text: string; onClick?: () => void; wrap?: boolean; adjusted?: boolean }) {
   const empty = text === '—';
-  const cut = wrap ? text.indexOf(' × ') : -1;
+  const cut = wrap || hasSides(text) ? text.indexOf(' × ') : -1;
   const mark = adjusted && !empty ? <IconAdjusted size={11} className="text-accent -mr-px" /> : null;
   const label = empty ? 'No previous' : adjusted ? `Previous, at another gym: ${text}. Adjusted for this gym. Tap for details` : `Previous: ${text}. Tap to copy`;
   return (

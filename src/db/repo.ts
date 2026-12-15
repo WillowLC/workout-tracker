@@ -21,6 +21,7 @@ export type MetaKey =
   | 'recentComparisons'
   | 'tagPromptDismissed'
   | 'homeTiles'
+  | 'hiddenInsights'
   | 'prHistoryVersion';
 
 export async function getMeta<T>(key: MetaKey): Promise<T | undefined> {

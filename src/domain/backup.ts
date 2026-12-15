@@ -8,6 +8,7 @@ import { sanitizeRepeatOf } from './race';
 import { sanitizeSetSides } from './unilateral';
 import { sanitizeExerciseRest } from './restTimer';
 import { sanitizeLayout, type HomeTile } from './homeLayout';
+import { mergeHiddenInsights, sanitizeHiddenInsights } from './hiddenInsights';
 
 export const BACKUP_FORMAT = 'jim-backup';
 export const BACKUP_VERSION = 1;
@@ -33,6 +34,8 @@ export interface BackupAppState {
   tagPromptDismissed?: boolean;
   /** Tiles on the Workout tab, in order, with their sizes. */
   homeTiles?: HomeTile[];
+  /** Insights hidden on "What works for you" ("real:<id>" or "demo:<id>"); older backups have none. */
+  hiddenInsights?: string[];
 }
 
 export interface Backup {
@@ -76,10 +79,12 @@ export function sanitizeAppState(raw: unknown): BackupAppState | undefined {
   if (typeof r.tagPromptDismissed === 'boolean') out.tagPromptDismissed = r.tagPromptDismissed;
   const tiles = sanitizeLayout(r.homeTiles);
   if (tiles) out.homeTiles = tiles;
+  const hidden = sanitizeHiddenInsights(r.hiddenInsights);
+  if (hidden) out.hiddenInsights = hidden;
   return out;
 }
 
-/** Merge mode: keep both sides' dismissals and the later snooze of each plateau; a home layout of your own wins. */
+/** Merge mode: keep both sides' dismissals, hidden insights and the later snooze of each plateau; a home layout of your own wins. */
 export function mergeAppState(cur: BackupAppState, inc: BackupAppState | undefined): BackupAppState {
   if (!inc) return cur;
   const snoozes = { ...cur.plateauSnoozes };
@@ -90,6 +95,7 @@ export function mergeAppState(cur: BackupAppState, inc: BackupAppState | undefin
     dismissedRecaps: [...new Set([...(cur.dismissedRecaps ?? []), ...(inc.dismissedRecaps ?? [])])],
     tagPromptDismissed: cur.tagPromptDismissed || inc.tagPromptDismissed || undefined,
     homeTiles: cur.homeTiles ?? inc.homeTiles,
+    hiddenInsights: mergeHiddenInsights(cur.hiddenInsights, inc.hiddenInsights),
   };
 }
 

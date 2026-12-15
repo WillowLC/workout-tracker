@@ -110,6 +110,16 @@ describe('pre-v2 backup fixture', () => {
     expect(st().calibrationOverrides).toEqual([]);
   });
 
+  it('has no hidden insights: Replace clears them, Merge keeps yours', async () => {
+    const b = load();
+    expect(b.appState?.hiddenInsights).toBeUndefined();
+    await st().setInsightHidden('real', 'goodDay:timeOfDay', true);
+    await st().importBackup(b, 'merge');
+    expect(st().meta.hiddenInsights).toEqual(['real:goodDay:timeOfDay']);
+    await st().importBackup(load(), 'replace');
+    expect(st().meta.hiddenInsights).toEqual([]);
+  });
+
   it('pre-v2 gyms have no inventory: they get the standard plates, and warm-ups the default scheme', async () => {
     const b = load();
     expect((b.gyms ?? []).length).toBeGreaterThan(0);

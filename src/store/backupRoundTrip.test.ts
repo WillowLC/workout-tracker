@@ -33,6 +33,7 @@ function snapshot() {
       recentComparisons: s.meta.recentComparisons,
       tagPromptDismissed: s.meta.tagPromptDismissed,
       homeTiles: s.meta.homeTiles,
+      hiddenInsights: s.meta.hiddenInsights,
     },
   };
 }
@@ -80,7 +81,10 @@ describe('backup round trip', () => {
     await st().dismissRecap('month:2026-11');
     await st().noteComparison('blue-whale');
     await st().setMeta({ tagPromptDismissed: true });
-    await st().setMeta({ homeTiles: [{ kind: 'gym', size: 'wide' }, { kind: 'today', size: 'wide' }] });
+    await st().setMeta({ homeTiles: [{ kind: 'gym', size: 'wide' }, { kind: 'today', size: 'wide' }, { kind: 'insights', size: 'small' }] });
+    // Phase 11: hidden insights, one for the demo data and one for your own.
+    await st().setInsightHidden('demo', 'goodDay:timeOfDay', true);
+    await st().setInsightHidden('real', 'setRange:chest_mid', true);
     st().nextInspiration();
     // Phase 9: the workout in progress repeats a finished one (the race compares with it).
     st().startWorkout({ repeat: st().workouts[1] });
@@ -99,6 +103,7 @@ describe('backup round trip', () => {
     expect(before.exercises.find((e) => e.id === row.id)?.defaultRestSeconds).toBe(0);
     expect(before.settings.comebackSuggestions).toBe(false);
     expect(before.settings.raceLastSession).toBe(true);
+    expect(before.meta.hiddenInsights).toEqual(['demo:goodDay:timeOfDay', 'real:setRange:chest_mid']);
     expect(before.active?.repeatOf).toBe(st().workouts[1].id);
     expect(before.dayNotes.filter((n) => n.demo).map((n) => n.category).sort()).toEqual(['holiday', 'sick', 'travel']);
     expect(before.dayNotes.some((n) => !n.demo)).toBe(true);

@@ -347,3 +347,30 @@ export const IconLevel = (p: IconProps) => (
     <path d="M6 9.5h12M6 14.5h12" />
   </Icon>
 );
+
+/** What works for you: a rising line through points, with a spark above the best one */
+export const IconInsights = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 19.5h16" />
+    <path d="M5 16l4.5-4 3.5 2.5 5-6" />
+    <circle cx="18" cy="8.5" r="1.2" />
+    <path d="M18 3v1.5M21.5 5.5l-1 .8M14.5 5.5l1 .8" />
+  </Icon>
+);
+
+/** Hide: an eye, crossed out */
+export const IconHide = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z" />
+    <circle cx="12" cy="12" r="2.8" />
+    <path d="M4 20 20 4" />
+  </Icon>
+);
+
+/** Show: an eye */
+export const IconShow = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z" />
+    <circle cx="12" cy="12" r="2.8" />
+  </Icon>
+);

@@ -18,7 +18,7 @@ import { exportJsonBackup } from '../lib/backupActions';
 import { HistoryCard } from '../components/HistoryCard';
 import { intensityOf } from '../domain/intensity';
 import { WeekdayHeader, WeekRows } from '../components/Calendar';
-import { IconCalendar, IconChevronRight, IconTrophy, IconBulb } from '../components/icons';
+import { IconCalendar, IconChevronRight, IconTrophy, IconBulb, IconInsights } from '../components/icons';
 import { BackupBanner } from '../components/shell';
 import { Card, EmptyState, PageHeader, Button, Tabs } from '../components/ui';
 
@@ -122,6 +122,11 @@ export function HistoryScreen() {
           <button type="button" onClick={() => navigate('/history/records')} className="h-14 px-3 rounded-[16px] bg-accent-fill border-[1.5px] border-accent flex items-center gap-3 text-left">
             <span className="flex-none w-8 h-8 rounded-full bg-accent text-accent-contrast flex items-center justify-center"><IconTrophy size={18} /></span>
             <span className="font-display text-[17px] font-bold leading-[22px]">Records</span>
+          </button>
+          <button type="button" onClick={() => navigate('/history/insights')} className="col-span-2 h-14 px-3 rounded-[16px] bg-surface border-[1.5px] border-border-strong flex items-center gap-3 text-left">
+            <span className="flex-none w-8 h-8 rounded-full bg-accent-soft text-accent flex items-center justify-center"><IconInsights size={18} /></span>
+            <span className="font-display text-[17px] font-bold leading-[22px] flex-1 min-w-0">What works for you</span>
+            <IconChevronRight size={18} className="text-muted flex-none" />
           </button>
         </div>
         {lifetime && (

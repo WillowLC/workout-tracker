@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_LAYOUT, TILE_KINDS, TILE_SIZES, addTile, canResize, hiddenTiles, isDefaultLayout, moveTile, removeTile,
+  DEFAULT_LAYOUT, OPTIONAL_TILES, TILE_KINDS, TILE_SIZES, addTile, canResize, hiddenTiles, isDefaultLayout, moveTile, removeTile,
   resolveLayout, sanitizeLayout, toggleTileSize, type HomeTile,
 } from './homeLayout';
 
 const kinds = (l: HomeTile[]) => l.map((t) => t.kind);
 
 describe('home layout', () => {
-  it('default layout shows every tile once, in its default size', () => {
-    expect(new Set(kinds([...DEFAULT_LAYOUT])).size).toBe(TILE_KINDS.length);
+  it('default layout shows every tile but the optional ones once, in its default size', () => {
+    expect(new Set(kinds([...DEFAULT_LAYOUT])).size).toBe(TILE_KINDS.length - OPTIONAL_TILES.length);
+    for (const k of OPTIONAL_TILES) expect(kinds([...DEFAULT_LAYOUT])).not.toContain(k);
+    expect(new Set([...kinds([...DEFAULT_LAYOUT]), ...OPTIONAL_TILES]).size).toBe(TILE_KINDS.length);
     for (const t of DEFAULT_LAYOUT) expect(t.size).toBe(TILE_SIZES[t.kind][0]);
     expect(DEFAULT_LAYOUT[0].kind).toBe('today');
   });
@@ -31,11 +33,17 @@ describe('home layout', () => {
 
   it('removes and adds back, never twice', () => {
     const l = removeTile([...DEFAULT_LAYOUT], 'quote');
-    expect(hiddenTiles(l)).toEqual(['quote']);
+    expect(hiddenTiles(l)).toEqual(['quote', 'insights']);
     const back = addTile(l, 'quote', 1);
     expect(back[1]).toEqual({ kind: 'quote', size: 'wide' });
     expect(addTile(back, 'quote')).toBe(back);
-    expect(hiddenTiles(back)).toEqual([]);
+    expect(hiddenTiles(back)).toEqual(['insights']);
+    // "What works for you" is hidden by default, offered in Add tile, wide first.
+    expect(hiddenTiles([...DEFAULT_LAYOUT])).toEqual(['insights']);
+    const withInsights = addTile([...DEFAULT_LAYOUT], 'insights');
+    expect(withInsights[withInsights.length - 1]).toEqual({ kind: 'insights', size: 'wide' });
+    expect(hiddenTiles(withInsights)).toEqual([]);
+    expect(sanitizeLayout(withInsights)).toEqual(withInsights);
     expect(kinds(addTile([], 'gym'))).toEqual(['gym']);
   });
 

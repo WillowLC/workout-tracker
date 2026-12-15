@@ -6,7 +6,7 @@
 export const TILE_KINDS = [
   'today', 'week', 'streak', 'recap', 'prs', 'sets', 'rested', 'gym', 'mainLift', 'lastWorkout',
   'volume', 'intensity', 'pushPull', 'tomorrow', 'time', 'calendar', 'plateau', 'rhythm', 'backup',
-  'allTime', 'quote', 'templates', 'bodyweight',
+  'allTime', 'quote', 'templates', 'bodyweight', 'insights',
 ] as const;
 export type TileKind = (typeof TILE_KINDS)[number];
 export type TileSize = 'small' | 'wide';
@@ -41,6 +41,7 @@ export const TILE_SIZES: Record<TileKind, readonly TileSize[]> = {
   quote: ['wide', 'small'],
   templates: ['wide'],
   bodyweight: ['small', 'wide'],
+  insights: ['wide', 'small'],
 };
 
 /** The layout a new user starts with (and "Reset to default"). */
@@ -48,6 +49,9 @@ export const DEFAULT_LAYOUT: readonly HomeTile[] = (
   ['today', 'week', 'streak', 'recap', 'prs', 'sets', 'rested', 'gym', 'bodyweight', 'mainLift', 'lastWorkout', 'volume', 'intensity',
     'pushPull', 'tomorrow', 'time', 'calendar', 'plateau', 'rhythm', 'backup', 'allTime', 'quote', 'templates'] as TileKind[]
 ).map((kind) => ({ kind, size: TILE_SIZES[kind][0] }));
+
+/** Tiles a new user doesn't see, offered in "Add tile" after the default ones. */
+export const OPTIONAL_TILES: readonly TileKind[] = ['insights'];
 
 const isKind = (v: unknown): v is TileKind => typeof v === 'string' && (TILE_KINDS as readonly string[]).includes(v);
 
@@ -74,10 +78,10 @@ export function sanitizeLayout(raw: unknown): HomeTile[] | undefined {
   return out;
 }
 
-/** Tiles not on the home screen, in default order. */
+/** Tiles not on the home screen: the default ones in default order, then the optional ones. */
 export function hiddenTiles(layout: HomeTile[]): TileKind[] {
   const shown = new Set(layout.map((t) => t.kind));
-  return DEFAULT_LAYOUT.map((t) => t.kind).filter((k) => !shown.has(k));
+  return [...DEFAULT_LAYOUT.map((t) => t.kind), ...OPTIONAL_TILES].filter((k) => !shown.has(k));
 }
 
 export function moveTile(layout: HomeTile[], from: number, to: number): HomeTile[] {

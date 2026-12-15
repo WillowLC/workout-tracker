@@ -17,6 +17,7 @@ import { RECENT_COMPARISONS_KEPT } from '../domain/volumeComparison';
 import { renameFolderInfo } from '../domain/templates';
 import { drawInspiration } from '../domain/inspiration';
 import { sanitizeLayout, type HomeTile } from '../domain/homeLayout';
+import { hideInsight, sanitizeHiddenInsights, unhideInsight, withoutDemoHidden, type HiddenSource } from '../domain/hiddenInsights';
 import { mergeBodyweight, upsertBodyweight } from '../domain/bodyweight';
 import { calibrationOverrideId, mergeCalibrationOverrides, overridesTouchingGyms, upsertOverride } from '../domain/calibrationOverrides';
 
@@ -38,6 +39,8 @@ export interface AppMeta {
   tagPromptDismissed?: boolean;
   /** Workout tab tiles in order; undefined = the default layout. */
   homeTiles?: HomeTile[];
+  /** Insights hidden on "What works for you" (see domain/hiddenInsights). */
+  hiddenInsights?: string[];
 }
 
 interface AppState {
@@ -111,6 +114,8 @@ interface AppState {
   rebuildPRs: () => Promise<void>;
   snoozePlateau: (exerciseId: string) => Promise<void>;
   dismissRecap: (key: string) => Promise<void>;
+  /** Hide or show again an insight on "What works for you". */
+  setInsightHidden: (source: HiddenSource, insightId: string, hidden: boolean) => Promise<void>;
   /** Remember a volume comparison as used (keeps the last few). */
   noteComparison: (id: string) => Promise<void>;
 
@@ -144,7 +149,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   init: async () => {
     const data = await repo.loadAll();
-    const [lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, folders, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, dayNotes, homeTiles] = await Promise.all([
+    const [lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, folders, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, dayNotes, homeTiles, hiddenInsights] = await Promise.all([
       repo.getMeta<number>('lastBackupAt'),
       repo.getMeta<number>('backupSnoozedUntil'),
       repo.getMeta<boolean | null>('persistGranted'),
@@ -158,6 +163,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       repo.getMeta<boolean>('tagPromptDismissed'),
       repo.getMeta<DayNote[]>('dayNotes'),
       repo.getMeta<unknown>('homeTiles'),
+      repo.getMeta<unknown>('hiddenInsights'),
     ]);
     const active = data.workouts.find((w) => w.finishedAt === undefined) ?? null;
     set({
@@ -173,7 +179,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       personalRecords: data.personalRecords,
       bodyweight: data.bodyweight,
       calibrationOverrides: data.calibrationOverrides,
-      meta: { lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles: sanitizeLayout(homeTiles) },
+      meta: { lastBackupAt, backupSnoozedUntil, persistGranted, installHintDismissed, inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles: sanitizeLayout(homeTiles), hiddenInsights: sanitizeHiddenInsights(hiddenInsights) },
     });
     // The PR rules changed since the table was built: replay history once.
     if (((await repo.getMeta<number>('prHistoryVersion')) ?? 1) < PR_HISTORY_VERSION) {
@@ -365,6 +371,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     await get().setMeta({ dismissedRecaps: [...(get().meta.dismissedRecaps ?? []).slice(-50), key] });
   },
 
+  setInsightHidden: async (source, insightId, hidden) => {
+    const cur = get().meta.hiddenInsights;
+    await get().setMeta({ hiddenInsights: hidden ? hideInsight(cur, source, insightId) : unhideInsight(cur, source, insightId) });
+  },
+
   noteComparison: async (id) => {
     await get().setMeta({ recentComparisons: [...(get().meta.recentComparisons ?? []), id].slice(-RECENT_COMPARISONS_KEPT) });
   },
@@ -407,6 +418,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       await repo.setMeta('folders', b.folders ?? []);
       await repo.setMeta('dayNotes', b.dayNotes ?? []);
       if (b.appState) await saveAppState(b.appState);
+      // Hidden insights follow the restored data, like the data itself.
+      await repo.setMeta('hiddenInsights', b.appState?.hiddenInsights ?? []);
       // Everything restored is as safe as the file it came from: no "back up your data" nag straight away.
       if (Number.isFinite(b.exportedAt)) await repo.setMeta('lastBackupAt', Math.max(get().meta.lastBackupAt ?? 0, b.exportedAt));
       await get().init();
@@ -426,8 +439,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     const notes = mergeById(s.dayNotes, b.dayNotes ?? []);
     if (notes.added) await repo.setMeta('dayNotes', notes.items);
     if (b.appState) {
-      const { plateauSnoozes, dismissedRecaps, tagPromptDismissed, homeTiles } = mergeAppState(s.meta, b.appState);
-      await saveAppState({ plateauSnoozes, dismissedRecaps, ...(tagPromptDismissed ? { tagPromptDismissed } : {}), ...(homeTiles ? { homeTiles } : {}) });
+      const { plateauSnoozes, dismissedRecaps, tagPromptDismissed, homeTiles, hiddenInsights } = mergeAppState(s.meta, b.appState);
+      await saveAppState({
+        plateauSnoozes, dismissedRecaps, ...(tagPromptDismissed ? { tagPromptDismissed } : {}), ...(homeTiles ? { homeTiles } : {}), ...(hiddenInsights ? { hiddenInsights } : {}),
+      });
     }
     await repo.bulkAddMissing({
       exercises: ex.items.slice(s.exercises.length),
@@ -471,6 +486,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Overrides set on or against a demo gym go with it.
     const demoCal = overridesTouchingGyms(s.calibrationOverrides, demoGyms).map((o) => o.id);
     const demoNotes = s.dayNotes.some((n) => n.demo);
+    const hidden = withoutDemoHidden(s.meta.hiddenInsights);
+    if (hidden.length !== (s.meta.hiddenInsights?.length ?? 0)) await get().setMeta({ hiddenInsights: hidden });
     if (!demoGyms.size && !demoWorkouts.length && !demoBw.length && !demoNotes) return 0;
     // Real workouts that were tagged with a demo gym just lose the gym.
     const retagged = s.workouts.filter((w) => !w.demo && w.gymId && demoGyms.has(w.gymId)).map((w) => ({ ...w, gymId: undefined }));

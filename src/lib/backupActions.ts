@@ -7,7 +7,7 @@ import { downloadFile, dateStamp } from './files';
 /** Everything the app keeps, as one backup. The workout in progress is included. */
 export function buildBackup(s: ReturnType<typeof useAppStore.getState>, now: number): Backup {
   const workouts = s.active ? [...s.workouts, s.active] : s.workouts;
-  const { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles } = s.meta;
+  const { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles, hiddenInsights } = s.meta;
   return makeBackup({
     appVersion: __APP_VERSION__,
     exercises: s.exercises,
@@ -19,7 +19,7 @@ export function buildBackup(s: ReturnType<typeof useAppStore.getState>, now: num
     dayNotes: s.dayNotes,
     bodyweight: s.bodyweight,
     calibrationOverrides: s.calibrationOverrides,
-    appState: { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles },
+    appState: { inspirationDeck, lastInspiration, plateauSnoozes, dismissedRecaps, recentComparisons, tagPromptDismissed, homeTiles, hiddenInsights },
   }, now);
 }
 

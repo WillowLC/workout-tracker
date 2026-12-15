@@ -105,6 +105,7 @@ const router = createBrowserRouter(
         { path: '/history/recaps', element: <RecapsScreen /> },
         { path: '/history/recaps/:key', element: <RecapScreen /> },
         { path: '/history/records', element: <TrophiesScreen /> },
+        { path: '/history/insights', lazy: () => import('./screens/InsightsScreen').then((m) => ({ Component: m.InsightsScreen })) },
         { path: '/history/trophies', element: <Navigate to="/history/records" replace /> },
         { path: '/history/:id', element: <WorkoutDetailScreen /> },
         { path: '/history/:id/edit', element: <EditWorkoutScreen /> },

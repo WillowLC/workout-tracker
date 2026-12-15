@@ -37,6 +37,10 @@ import { bodyweightChange, latestEntry } from '../../domain/bodyweight';
 import { isoToNoon } from '../../domain/dayNotes';
 import { BodyweightSpark, ChangeLine } from '../../components/Bodyweight';
 import { IconScale } from '../../components/icons';
+import { isTestedInsight, type Insight } from '../../lib/analysis/insights';
+import { basedOnText, strengthLabel, topInsight } from '../../lib/insightsDisplay';
+import { useInsights } from '../../lib/insightsCache';
+import { isInsightHidden } from '../../domain/hiddenInsights';
 
 /** What the home screen shares with its tiles. */
 export interface HomeCtx {
@@ -411,6 +415,49 @@ export function BodyweightTile({ size, ctx }: TileProps) {
   const entries = useAppStore((s) => s.bodyweight);
   const unit = useAppStore((s) => s.settings.unit);
   return <BodyweightTileView size={size} entries={entries} unit={unit} now={ctx.now} onOpen={() => navigate('/settings/bodyweight')} onLog={ctx.openBodyweight} />;
+}
+
+// ---------------------------------------------------------------------------
+// What works for you (optional; hidden by default)
+
+/**
+ * The top insight, or what the screen will say when there is none. While it
+ * is computed (in a worker, never on this screen's thread) the tile says so
+ * quietly instead of showing a spinner.
+ */
+export function InsightsTileView({ size, status, insight, demo, onOpen }: {
+  size: TileSize; status: 'computing' | 'ready' | 'error'; insight?: Insight; demo?: boolean; onOpen: () => void;
+}) {
+  const wide = size === 'wide';
+  const label = insight ? `Open What works for you: ${insight.sentence}` : 'Open What works for you';
+  return (
+    <TileCard compact title={TILE_INFO.insights.name} onOpen={onOpen} openLabel={label}
+      aside={insight ? <span className="text-[11px] font-semibold text-secondary flex-none">{strengthLabel(insight)}</span> : undefined}>
+      {status === 'computing' && <Muted>Working out your patterns…</Muted>}
+      {status === 'error' && <Muted>Couldn’t work this out. Open to try again.</Muted>}
+      {status === 'ready' && (insight ? (
+        <>
+          <p className={`font-semibold tabular text-pretty ${wide ? 'text-[15px] leading-[21px] line-clamp-4' : 'text-[13px] leading-[18px] line-clamp-5'}`}>{insight.sentence}</p>
+          <span className="text-xs text-muted tabular truncate">{wide ? basedOnText(insight) : isTestedInsight(insight) ? `${insight.evidence.n} ${insight.kind === 'goodDay' ? 'sessions' : 'blocks'}` : `${insight.evidence.breaks} breaks`}{demo ? ' · demo data' : ''}</span>
+        </>
+      ) : (
+        <>
+          <span className="text-accent">{TILE_INFO.insights.icon}</span>
+          <Muted>Nothing clear yet. Open to see what it still needs.</Muted>
+        </>
+      ))}
+    </TileCard>
+  );
+}
+
+export function InsightsTile({ size }: TileProps) {
+  const navigate = useNavigate();
+  const state = useInsights(true);
+  const hidden = useAppStore((s) => s.meta.hiddenInsights);
+  const view = state.status === 'ready' ? state.view : undefined;
+  const source = view?.source === 'demo' ? 'demo' : 'real';
+  const insight = view ? topInsight(view.insights, (i) => isInsightHidden(hidden, source, i.id)) : undefined;
+  return <InsightsTileView size={size} status={state.status} insight={insight} demo={view?.source === 'demo'} onOpen={() => navigate('/history/insights')} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -877,4 +924,5 @@ export const TILE_COMPONENTS: Record<TileKind, (p: TileProps) => JSX.Element | n
   quote: QuoteTile,
   templates: TemplatesTile,
   bodyweight: BodyweightTile,
+  insights: InsightsTile,
 };

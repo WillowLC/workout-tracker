@@ -18,7 +18,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 | 9 Race your last session | done | 2026-12-13 | 02733ea |
 | 10A What works for you: engine 1 + harness | done (power target not met: see Open questions) | 2026-12-13 | 776e3d3 |
 | 10B What works for you: engine 2 + gates | done | 2026-12-15 | dc5f7ff |
-| 11 What works for you: UI | done | 2026-12-15 | (see git log) |
+| 11 What works for you: UI | done | 2026-12-15 | 630bf02 |
 | 12 Final QA and docs | not started | | |
 
 ## Commands

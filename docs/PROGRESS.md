@@ -19,7 +19,7 @@ Plan: `docs/feature-plan.md`. Branch: `feature/jim-v2` (never push, merge or dep
 | 10A What works for you: engine 1 + harness | done (power target not met: see Open questions) | 2026-12-13 | 776e3d3 |
 | 10B What works for you: engine 2 + gates | done | 2026-12-15 | dc5f7ff |
 | 11 What works for you: UI | done | 2026-12-15 | 630bf02 |
-| 12 Final QA and docs | done | 2026-12-15 | (see Last session) |
+| 12 Final QA and docs | done | 2026-12-15 | 20456fd |
 
 ## Commands
 All verified on 2026-12-13 (Node, macOS). `node_modules` is already installed; use `npm ci` on a clean checkout.

@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   benjaminiHochberg,
   bestBinDifference,
+  bestBinRankDifference,
+  bestOfBinsRankTest,
   bestOfBinsTest,
   bootstrapMedianDiff,
   bootstrapMedianDiffDistribution,
@@ -325,6 +327,75 @@ describe('best-of-bins permutation test', () => {
     const t = bestOfBinsTest(values, bins, 3, { seed: 1, n: 999 });
     expect(t.bin).toBe(1);
     expect(t.p).toBeLessThan(0.01);
+  });
+});
+
+describe('best-of-bins rank test', () => {
+  /** Reference: mean rank of each bin minus the mean rank of the rest, by brute force over ranks from sorting. */
+  function refRankDiff(values: number[], bins: number[], k: number): number {
+    const sorted = refSorted(values);
+    const rank = (x: number) => {
+      const first = sorted.indexOf(x) + 1;
+      const last = sorted.lastIndexOf(x) + 1;
+      return (first + last) / 2;
+    };
+    let best = -Infinity;
+    for (let b = 0; b < k; b++) {
+      const inB = values.filter((_, i) => bins[i] === b).map(rank);
+      const rest = values.filter((_, i) => bins[i] !== b).map(rank);
+      if (!inB.length || !rest.length) continue;
+      best = Math.max(best, inB.reduce((a, x) => a + x, 0) / inB.length - rest.reduce((a, x) => a + x, 0) / rest.length);
+    }
+    return best;
+  }
+
+  it('computes the best bin by mean rank, with ties averaged', () => {
+    // Ranks 1..6; bin 2 holds 5 and 6 (mean 5.5) vs the rest (mean 2.5) → 3.
+    expect(bestBinRankDifference([1, 2, 3, 4, 5, 6], [0, 0, 1, 1, 2, 2], 3)).toEqual({ bin: 2, diff: 3 });
+    expect(bestBinRankDifference([1, 2], [0, 0], 2).bin).toBe(-1);
+    for (let k = 0; k < 50; k++) {
+      const values = randomArray(4 + (k % 9), 3);
+      const bins = values.map(() => Math.floor(rand() * 3));
+      const got = bestBinRankDifference(ranks(values), bins, 3).diff;
+      const ref = refRankDiff(values, bins, 3);
+      if (ref === -Infinity) expect(got).toBeNaN();
+      else expect(got).toBeCloseTo(ref, 10);
+    }
+  });
+
+  it('matches the exact best-of p-value, also within strata', () => {
+    const values = [3, 9, 4, 8, 1, 7, 2, 6, 5];
+    const bins = [0, 1, 2, 0, 1, 2, 0, 1, 2];
+    const stat = (v: readonly number[], l: readonly number[]) => bestBinRankDifference(ranks(v), l, 3).diff;
+    expect(Math.abs(bestOfBinsRankTest(values, bins, 3, { seed: 9, n: 20_000 }).p - exactPermutationP(values, bins, stat))).toBeLessThan(0.015);
+    const v2 = [1, 5, 2, 6, 3, 7, 4, 8];
+    const b2 = [0, 1, 0, 1, 1, 0, 1, 0];
+    const strata = [0, 0, 0, 0, 1, 1, 1, 1];
+    const exact = exactPermutationP(v2, b2, (v, l) => bestBinRankDifference(ranks(v), l, 2).diff, strata);
+    expect(Math.abs(bestOfBinsRankTest(v2, b2, 2, { seed: 3, n: 20_000, strata }).p - exact)).toBeLessThan(0.015);
+  });
+
+  it('holds its level on null data and has no floor when bins are small', () => {
+    let hits = 0;
+    const seeds = 300;
+    for (let s = 0; s < seeds; s++) {
+      const r = mulberry32(5000 + s);
+      const values = Array.from({ length: 12 }, () => r());
+      if (bestOfBinsRankTest(values, values.map((_, i) => i % 3), 3, { seed: s, n: 199 }).p <= 0.1) hits++;
+    }
+    expect(hits / seeds).toBeGreaterThan(0.04);
+    expect(hits / seeds).toBeLessThan(0.17);
+    // One bin far ahead. With 4/4/4 both tests sit at the combinatorial floor, 3 / C(12, 4) ≈ 0.006.
+    const small = [10, 11, 12, 13, 0.1, 0.4, 0.2, 0.3, 0.5, 0.8, 0.6, 0.7];
+    const smallBins = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2];
+    const r12 = bestOfBinsRankTest(small, smallBins, 3, { seed: 1, n: 9999 });
+    expect(r12.bin).toBe(0);
+    expect(Math.abs(r12.p - 3 / 495)).toBeLessThan(0.003);
+    // With 8 per bin the floor is far lower.
+    const big = [...Array.from({ length: 8 }, (_, i) => 10 + i), ...Array.from({ length: 16 }, (_, i) => i / 10)];
+    const bigBins = big.map((_, i) => (i < 8 ? 0 : i < 16 ? 1 : 2));
+    const rank = bestOfBinsRankTest(big, bigBins, 3, { seed: 1, n: 9999 });
+    expect(rank.p).toBeLessThan(0.001);
   });
 });
 

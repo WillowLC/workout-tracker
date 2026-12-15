@@ -105,3 +105,23 @@ export const GYM_SPECIFIC_EQUIPMENT: readonly Equipment[] = ['Machine', 'Cable',
 
 /** Days in an average month, for converting slopes per day to rates per month. */
 export const DAYS_PER_MONTH = 30.44;
+
+// What works for you (Phase 10A).
+/** Insight windows: consecutive blocks of this many days, starting on the Monday on or before the first workout. */
+export const WINDOW_DAYS = 28;
+/** A window with fewer workouts than this is dropped. */
+export const WINDOW_MIN_WORKOUTS = 4;
+/** A lift's progress rate in a window needs at least this many sessions in it. */
+export const WINDOW_MIN_SESSIONS = 3;
+/** Rep ranges of working sets (inclusive upper bounds): heavy 1–5, moderate 6–12, light 13+. */
+export const HEAVY_MAX_REPS = 5;
+export const MODERATE_MAX_REPS = 12;
+/** A window's dominant rep range needs at least this share of the lift's working sets; otherwise it is "mixed". */
+export const REP_RANGE_DOMINANT_SHARE = 0.6;
+/** G6 replication: each chronological half must show at least this share of the kind's minimum effect. */
+export const REPLICATION_SHARE = 1 / 3;
+/** G7 stability: leaving out any one window must keep at least this share of the minimum effect. */
+export const LOO_SHARE = 1 / 2;
+/** Strength label: "strong" needs q at most this and every bin at least STRONG_BIN_FACTOR times its minimum. */
+export const STRONG_Q = 0.05;
+export const STRONG_BIN_FACTOR = 1.5;

@@ -284,3 +284,49 @@ export function benjaminiHochberg(raw: readonly number[]): number[] {
   }
   return out;
 }
+
+/**
+ * Rank version of bestBinDifference: for each bin with members (and members
+ * outside it), the mean rank of the bin minus the mean rank of the rest
+ * (average ranks for ties); returns the largest. Unlike a difference of
+ * medians it uses every value, so a permutation test built on it isn't stuck
+ * at a floor when bins are small.
+ */
+export function bestBinRankDifference(ranksOfValues: readonly number[], bins: readonly number[], binCount: number): BestBin {
+  const n = ranksOfValues.length;
+  const sum = new Float64Array(binCount);
+  const count = new Int32Array(binCount);
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    total += ranksOfValues[i];
+    const b = bins[i];
+    if (b >= 0 && b < binCount) {
+      sum[b] += ranksOfValues[i];
+      count[b]++;
+    }
+  }
+  let best: BestBin = { bin: -1, diff: NaN };
+  for (let b = 0; b < binCount; b++) {
+    if (!count[b] || count[b] === n) continue;
+    const diff = sum[b] / count[b] - (total - sum[b]) / (n - count[b]);
+    if (best.bin < 0 || diff > best.diff) best = { bin: b, diff };
+  }
+  return best;
+}
+
+/**
+ * Best-of-bins permutation test on ranks: p for "the best bin's mean rank is
+ * above the rest's by more than the best bin of shuffled data usually is".
+ * The best bin is chosen again inside every permutation.
+ */
+export function bestOfBinsRankTest(
+  values: readonly number[],
+  bins: readonly number[],
+  binCount: number,
+  opts: Omit<PermutationOptions, 'alternative'>,
+): BestBin & { p: number } {
+  const r = ranks(values);
+  const best = bestBinRankDifference(r, bins, binCount);
+  const { p } = permutationTest(r, bins, (v, l) => bestBinRankDifference(v, l, binCount).diff, { ...opts, alternative: 'greater' });
+  return { ...best, p };
+}

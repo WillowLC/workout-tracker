@@ -8,7 +8,8 @@ import {
   setSetType, toggleSetComplete, unlinkSuperset, updateSet, updateWorkoutExercise,
 } from '../../domain/workoutOps';
 import { afterSetCompleted, blocks, sortedExercises, supersetInfo } from '../../domain/superset';
-import { findPreviousPerformance } from '../../domain/previous';
+import { findPreviousPerformance, previousSessions } from '../../domain/previous';
+import { isAdjusted } from '../../domain/gymConversion';
 import { setLabels, pickValues } from '../../domain/sets';
 import { fromDisplayWeight } from '../../domain/units';
 import { toDisplayWeight } from '../../domain/units';
@@ -29,7 +30,7 @@ import { useRecentExerciseIds } from '../../store/selectors';
 import { haptic, primeAudio } from '../../lib/feedback';
 import { formatRest, restAfterSet, restLabel, restSecondsFor, sanitizeExerciseRest, REST_PRESETS_SEC } from '../../domain/restTimer';
 import { useRestTimerStore } from '../../store/restTimerStore';
-import { columnsFor, formatSet, formatKg } from '../../lib/format';
+import { columnsFor, formatDate, formatSet, formatKg } from '../../lib/format';
 import { e1rmForDisplay } from '../../lib/e1rmDisplay';
 import { ExerciseCard } from '../../components/ExerciseCard';
 import { SetRow } from '../../components/SetRow';
@@ -203,8 +204,13 @@ export function WorkoutEditor({ workout: w, onChange, mode, template, beaten }: 
     const r = row ? rows.get(row.setId) : undefined;
     const kg = row ? r?.previous?.weight : info.previous?.sets.find((x) => x.type === 'normal' || x.type === 'failure')?.weight;
     const t = trackingOf(we.exerciseId) ?? 'weight_reps';
+    // D7: PREVIOUS may be a newer session from another gym; name this gym's own last one too.
+    const own = w.gymId === undefined ? undefined : previousSessions(we.exerciseId, prior, { gymId: w.gymId }).find((p) => p.gymId === w.gymId);
+    const ownSet = own?.sets.find((x) => x.type === 'normal' || x.type === 'failure');
+    const hereLast = own && ownSet && own.workoutId !== info.previous?.workoutId ? `${formatSet(ownSet, t, settings.unit)} on ${formatDate(own.startedAt, { day: 'numeric', month: 'short' })}` : undefined;
     setCalFor({
       exerciseId: we.exerciseId,
+      ...(hereLast ? { hereLast } : {}),
       gymKey: sheetGym(calibration?.exercises.get(we.exerciseId), c.from, c.to),
       ...(kg !== undefined ? { example: { kg, from: c.from, to: c.to, here: true } } : {}),
       ...(row && r?.adjusted && r.placeholder ? {
@@ -277,7 +283,7 @@ export function WorkoutEditor({ workout: w, onChange, mode, template, beaten }: 
         hint={hint}
         plateauWeeks={plateau ? plateau.weeks : undefined}
         onPlateau={() => setPlateauFor(we.exerciseId)}
-        previousNote={info?.previous?.otherGym ? 'other gym' : undefined}
+        previousNote={info?.previous?.otherGym ? (info.conversion?.provisionalFrom !== undefined && isAdjusted(info.conversion) ? 'other gym, est.' : 'other gym') : undefined}
         onMenu={() => setExMenu(we.id)}
         onNameClick={() => navigate(`/exercises/${we.exerciseId}`)}
         onAddSet={() => onChange((cur) => addSet(cur, we.id))}

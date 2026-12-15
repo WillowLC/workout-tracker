@@ -84,20 +84,26 @@ describe('every status', () => {
     expect(s.detail).toMatch(/aren’t converted/);
   });
 
-  it('still learning: needs N more sessions', () => {
+  it('still learning with an estimate: ghosts use part of it (D7)', () => {
     const c = calibrateExercise('x', sessions(1.15, { days: 20, bEvery: 14 }));
     const s = gymStatus(c.gym('B'), 'Downtown');
-    expect(s.kind).toBe('learning');
-    expect(s.label).toMatch(/^Still learning: needs \d+ more sessions?$/);
-    // A gym with no sessions at all.
-    expect(s.label).toBe('Still learning: needs 1 more session');
-    expect(gymStatus(c.gym('new'), 'Downtown').label).toBe('Still learning: needs 3 more sessions');
+    // Two sessions measured 15%; ghosts use about 13% until a third agrees.
+    expect(s).toMatchObject({ kind: 'learning', label: 'Estimate: about 13% heavier', short: '~+13%', converted: true });
+    expect(s.detail).toBe('Measured 15% heavier from 2 sessions. Ghosts use 13% until 1 more session agrees.');
   });
 
-  it('noisy sessions say why', () => {
-    const s = gymStatus(calibrateExercise('x', sessions(1.15, { noise: 0.6 })).gym('B'), 'Downtown');
+  it('still learning with nothing to go on: needs N more sessions', () => {
+    const c = calibrateExercise('x', sessions(1.15, { days: 20, bEvery: 14 }));
+    // A gym with no sessions at all.
+    expect(gymStatus(c.gym('new'), 'Downtown')).toMatchObject({ label: 'Still learning: needs 3 more sessions', converted: false });
+  });
+
+  it('noisy sessions say why, and are used even more cautiously', () => {
+    const g = calibrateExercise('x', sessions(1.15, { noise: 0.6 })).gym('B');
+    const s = gymStatus(g, 'Downtown');
     expect(s.kind).toBe('learning');
     expect(s.detail).toMatch(/vary a lot|changes the answer/);
+    expect(g.provisional!.toReference - 1).toBeLessThan((g.estimate!.factor - 1) * 0.8);
   });
 
   it('might be a different machine', () => {

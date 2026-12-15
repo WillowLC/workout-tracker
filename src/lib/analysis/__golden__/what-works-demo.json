@@ -17,18 +17,18 @@
         "2026-12-11"
       ],
       "bins": [
-        "started before 12:00: n 58, median -4.96",
+        "started before 12:00: n 58, median -4.73",
         "started after 17:00: n 702, median 0.17"
       ],
-      "effect": 5.13,
+      "effect": 4.9,
       "ci90": [
-        4.26,
-        5.98
+        4.18,
+        5.88
       ],
       "q": 0.0075,
       "splitHalf": [
         5.34,
-        4.91
+        4.56
       ]
     },
     {
@@ -53,20 +53,20 @@
   "candidates": [
     "comeback:10: n 17 [1], failed G1",
     "comeback:21: n 34 [2], shown",
-    "goodDay:daysOff:all: n 760 [230, 530], effect 0.14, q 1, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:all: n 460 [370, 90], effect 0.98, q 0.4385, failed G3 G4 G5 G6 G7",
+    "goodDay:daysOff:all: n 760 [230, 530], effect 0.13, q 1, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:all: n 460 [370, 90], effect 0.99, q 0.2749, failed G3 G4 G5 G7",
     "goodDay:gym:seed-bench-press-barbell: n 47 [37, 10], effect 0.14, q 0.9411, failed G3 G4 G5 G6 G7",
     "goodDay:gym:seed-bent-over-one-arm-row-dumbbell: n 46 [37, 9], effect 0.42, q 0.9411, failed G3 G4 G5 G6 G7",
     "goodDay:gym:seed-bicep-curl-dumbbell: n 46 [37, 9], effect 0.45, q 0.5982, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-bulgarian-split-squat-dumbbell: n 46 [38, 8], effect 1.22, q 0.5037, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-bulgarian-split-squat-dumbbell: n 46 [38, 8], effect 1.22, q 0.4198, failed G3 G4 G5 G6 G7",
     "goodDay:gym:seed-deadlift-barbell: n 46 [37, 9], effect 4.34, q 0.7367, failed G4 G5",
-    "goodDay:gym:seed-incline-bench-press-dumbbell: n 43 [34, 9], effect 1.28, q 0.4385, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-lateral-raise-dumbbell: n 47 [37, 10], effect 0.79, q 0.5982, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-overhead-press-barbell: n 47 [37, 10], effect 1.79, q 0.4385, failed G3 G4 G5 G7",
-    "goodDay:gym:seed-romanian-deadlift-barbell: n 46 [38, 8], effect 4.06, q 0.5185, failed G4 G5 G6",
+    "goodDay:gym:seed-incline-bench-press-dumbbell: n 43 [34, 9], effect 1.28, q 0.3508, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-lateral-raise-dumbbell: n 47 [37, 10], effect 1.01, q 0.2749, failed G3 G4 G5 G7",
+    "goodDay:gym:seed-overhead-press-barbell: n 47 [37, 10], effect 1.79, q 0.3508, failed G3 G4 G5 G7",
+    "goodDay:gym:seed-romanian-deadlift-barbell: n 46 [38, 8], effect 4.06, q 0.4444, failed G4 G5 G6",
     "goodDay:gym:seed-squat-barbell: n 46 [38, 8], effect 1.85, q 0.5982, failed G3 G4 G5 G6 G7",
     "goodDay:order:all: n 760 [139, 621], effect 0.36, q 1, failed G3 G4 G5 G6 G7",
-    "goodDay:timeOfDay:all: n 760 [58, 702], effect 5.13, q 0.0075, shown",
+    "goodDay:timeOfDay:all: n 760 [58, 702], effect 4.9, q 0.0075, shown",
     "goodDay:timeOfDay:seed-bench-press-barbell: n 47 [47], failed G1",
     "goodDay:timeOfDay:seed-bulgarian-split-squat-dumbbell: n 46 [46], failed G1",
     "goodDay:timeOfDay:seed-incline-bench-press-dumbbell: n 43 [43], failed G1",

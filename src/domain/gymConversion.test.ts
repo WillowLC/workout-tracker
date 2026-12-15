@@ -27,6 +27,12 @@ describe('conversionFor', () => {
     expect(conversionFor(undefined, 'B', true, lookup)).toBeUndefined();
   });
 
+  it('a provisional factor carries how many sessions it rests on (D7)', () => {
+    const provisional: GymFactorLookup = () => ({ factor: 0.88, provisionalFrom: 1 });
+    expect(conversionFor(at('A', true), 'B', true, provisional)).toEqual({ from: 'A', to: 'B', factor: 0.88, provisionalFrom: 1 });
+    expect(conversionFor(at('A', true), 'B', true, () => ({ factor: 0.88 }))).toEqual({ from: 'A', to: 'B', factor: 0.88 });
+  });
+
   it('no usable factor: a conversion without a factor (weights stay as they are)', () => {
     const c = conversionFor(at('C', true), 'B', true, lookup);
     expect(c).toEqual({ from: 'C', to: 'B' });

@@ -2,7 +2,7 @@
 // PRs, progression suggestion and plateau.
 import { useMemo } from 'react';
 import type { Settings, Template, Workout } from '../../domain/types';
-import { placeholderFrom, previousForRows, previousSessions, type PreviousPerformance } from '../../domain/previous';
+import { allSessions, placeholderFrom, previousForRows, previousPool, type PreviousPerformance } from '../../domain/previous';
 import { computeRecords, type ExerciseRecords } from '../../domain/records';
 import { detectPRs } from '../../domain/prs';
 import { templateTargetReps } from '../../domain/workoutOps';
@@ -12,6 +12,7 @@ import { detectPlateau, type Plateau } from '../../domain/plateau';
 import { useExerciseMap } from '../../store/selectors';
 import { conversionFor, convertValues, hintSessions, isAdjusted, type GymConversion } from '../../domain/gymConversion';
 import { isCalibrationEligible, type CalibrationResult } from '../../lib/analysis/calibration';
+import { isGymSpecific } from '../../lib/analysis/sessions';
 import { workoutComeback, type ComebackHistory, type LiftComebackCue, type WorkoutComeback } from '../../lib/analysis/comeback';
 import { comebackScales, comebackWeightKg } from '../../domain/comebackWeights';
 import { barFor, inventoryFor } from '../../domain/inventory';
@@ -64,13 +65,13 @@ export function useWorkoutContext(w: Workout, history: Workout[], settings: Sett
   const exerciseIds = useMemo(() => [...new Set(w.exercises.map((e) => e.exerciseId))].sort().join('|'), [w.exercises]);
 
   const base = useMemo(() => {
-    const map = new Map<string, { pool: PreviousPerformance[]; records: ExerciseRecords; plateau: Plateau | null }>();
+    const map = new Map<string, { sessions: PreviousPerformance[]; records: ExerciseRecords; plateau: Plateau | null }>();
     // Plateaus are about "now" for the active workout, or the workout's own date when editing history.
     const asOf = w.finishedAt === undefined ? Date.now() : w.startedAt;
     for (const id of exerciseIds.split('|').filter(Boolean)) {
       const t = exMap.get(id)?.trackingType ?? 'weight_reps';
       map.set(id, {
-        pool: previousSessions(id, prior, { gymId: w.gymId }),
+        sessions: allSessions(id, prior, {}),
         records: computeRecords(id, t, prior, settings.countWarmupsInStats),
         plateau: detectPlateau(id, t, prior, settings.countWarmupsInStats, asOf),
       });
@@ -90,12 +91,21 @@ export function useWorkoutContext(w: Workout, history: Workout[], settings: Sett
   // Cheap lookups only, so a calibration result arriving doesn't redo records and plateaus.
   const perExercise = useMemo(() => {
     const map = new Map<string, ExerciseContext>();
-    for (const [id, { pool, records, plateau }] of base) {
+    for (const [id, { sessions, records, plateau }] of base) {
       const ex = exMap.get(id);
       const t = ex?.trackingType ?? 'weight_reps';
       const stepKg = effectiveStepKg(ex, settings);
       const eligible = !!ex && isCalibrationEligible(ex);
-      const lookup = calibration ? (from: string, to: string) => calibration.factor(id, from, to) : undefined;
+      // Ghosts and hints use confident or provisional gym factors (D7).
+      const lookup = calibration ? (from: string, to: string) => calibration.ghostFactor(id, from, to) : undefined;
+      // D7: PREVIOUS is the newest session from any gym it can stand in for: free weights
+      // anywhere, calibrated machines where a factor converts them, other machines never.
+      const here = w.gymId;
+      const crossGym = !ex || here === undefined ? undefined
+        : !isGymSpecific(ex.equipment) ? () => true
+          : eligible && lookup ? (g: string) => lookup(g, here) !== undefined
+            : undefined;
+      const pool = previousPool(sessions, { gymId: here, crossGym });
       // A hint from another gym's session is converted, or left out when there's no usable factor.
       const hintFrom = hintSessions(pool, w.gymId, eligible, lookup, stepKg);
       const conversion = conversionFor(pool[0], w.gymId, eligible, lookup);

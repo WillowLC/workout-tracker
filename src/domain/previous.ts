@@ -15,10 +15,16 @@ export interface PreviousOptions {
   before?: number;
   /** Prefer sessions at this gym. */
   gymId?: string;
+  /**
+   * Decision D7: a session at this other gym may stand in for this gym's when
+   * it is newer (free weights anywhere; machines when a factor converts them).
+   * Without it, only this gym's sessions are used while there are any.
+   */
+  crossGym?: (gymId: string) => boolean;
 }
 
 /** Every finished session of the exercise matching the options, newest first. */
-function allSessions(exerciseId: string, workouts: Workout[], opts: PreviousOptions): PreviousPerformance[] {
+export function allSessions(exerciseId: string, workouts: Workout[], opts: PreviousOptions): PreviousPerformance[] {
   const out: PreviousPerformance[] = [];
   for (const w of workouts) {
     if (w.finishedAt === undefined || w.id === opts.excludeWorkoutId) continue;
@@ -38,11 +44,27 @@ function allSessions(exerciseId: string, workouts: Workout[], opts: PreviousOpti
  * workouts). Fallback sessions from a different gym are flagged `otherGym`.
  */
 export function previousSessions(exerciseId: string, workouts: Workout[], opts: PreviousOptions = {}): PreviousPerformance[] {
-  const all = allSessions(exerciseId, workouts, opts);
-  if (!opts.gymId) return all;
-  const atGym = all.filter((s) => s.gymId === opts.gymId);
-  if (atGym.length) return atGym;
-  return all.map((s) => (s.gymId !== undefined && s.gymId !== opts.gymId ? { ...s, otherGym: true } : s));
+  return previousPool(allSessions(exerciseId, workouts, opts), opts);
+}
+
+/**
+ * previousSessions from sessions already gathered (newest first). With a gym:
+ * this gym's sessions, plus (D7) sessions at other gyms that `crossGym`
+ * accepts, so PREVIOUS is the newest of those; other-gym ones are flagged
+ * `otherGym`. With none of those, every session, as before.
+ */
+export function previousPool(all: readonly PreviousPerformance[], opts: Pick<PreviousOptions, 'gymId' | 'crossGym'>): PreviousPerformance[] {
+  const { gymId, crossGym } = opts;
+  if (!gymId) return [...all];
+  const other = (s: PreviousPerformance) => s.gymId !== undefined && s.gymId !== gymId;
+  const accepted = new Map<string, boolean>();
+  const usable = (g: string) => {
+    if (!accepted.has(g)) accepted.set(g, !!crossGym?.(g));
+    return accepted.get(g)!;
+  };
+  const pool = all.filter((s) => s.gymId === gymId || (other(s) && crossGym !== undefined && usable(s.gymId!)));
+  if (pool.some((s) => s.gymId === gymId)) return pool.map((s) => (other(s) ? { ...s, otherGym: true } : s));
+  return all.map((s) => (other(s) ? { ...s, otherGym: true } : s));
 }
 
 /**

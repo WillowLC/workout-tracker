@@ -42,7 +42,9 @@ import {
   CAL_MIN_NEIGHBOURS,
   CAL_MIN_PAIRS,
   CAL_NEIGHBOUR_REPS,
+  CAL_PRIOR_SD,
   CAL_SAME_BAND,
+  CAL_VISIT_SD,
   CAL_WINDOW_DAYS,
 } from './config';
 import { checkRate } from './invariants';
@@ -107,6 +109,21 @@ export interface GymCalibration {
    */
   toReference?: number;
   source: 'reference' | 'learned' | 'override' | 'none';
+  /**
+   * Still learning, but with an estimate (decision D7): the part of the
+   * measured difference ghosts use until it is confident. `toReference` as
+   * above; `sessions`: how many sessions the estimate rests on. Set only when
+   * `toReference` is undefined, there is no override, and the estimate is
+   * within the calibration bounds.
+   */
+  provisional?: { toReference: number; sessions: number };
+}
+
+/** A factor for ghosts: confident, or provisional (from `sessions` compared sessions). */
+export interface GhostFactor {
+  factor: number;
+  /** Set when either gym's part is provisional: the fewest sessions behind it. */
+  provisionalFrom?: number;
 }
 
 export interface ExerciseCalibration {
@@ -119,6 +136,8 @@ export interface ExerciseCalibration {
   gym(gymKey: string): GymCalibration;
   /** Factor that converts a weight at `from` to the same effort at `to`; undefined when it can't be converted. */
   factor(from: string, to: string): number | undefined;
+  /** Like factor, but also uses provisional estimates (ghosts and hints only, D7). */
+  ghostFactor(from: string, to: string): GhostFactor | undefined;
 }
 
 export interface CalibrationInput {
@@ -137,6 +156,8 @@ export interface CalibrationResult {
   factor(exerciseId: string, from: string, to: string): number | undefined;
   /** For prepareAnalysis: converts other-gym sessions where a usable factor exists. */
   gymFactor: GymFactor;
+  /** For ghosts and hints: confident or provisional factor (D7); undefined when not convertible. */
+  ghostFactor(exerciseId: string, from: string, to: string): GhostFactor | undefined;
 }
 
 /** Learn every eligible exercise's gym factors from history (finished workouts; real or demo, as analysis does). */
@@ -174,7 +195,11 @@ export function calibrateGyms(input: CalibrationInput): CalibrationResult {
     if (from === to) return 1;
     return exercises.get(exerciseId)?.factor(from, to);
   };
-  return { source, exercises, factor, gymFactor: (exerciseId, gymKey, ref) => factor(exerciseId, gymKey, ref) };
+  const ghostFactor = (exerciseId: string, from: string, to: string): GhostFactor | undefined => {
+    if (from === to) return { factor: 1 };
+    return exercises.get(exerciseId)?.ghostFactor(from, to);
+  };
+  return { source, exercises, factor, gymFactor: (exerciseId, gymKey, ref) => factor(exerciseId, gymKey, ref), ghostFactor };
 }
 
 const toCalibrationSession = (s: SessionPerformance): CalibrationSession => ({
@@ -213,9 +238,16 @@ export function calibrateExercise(exerciseId: string, sessions: readonly Calibra
   }
 
   const resolved = resolveOverrides(ref, learned, overrides);
+  const provisionalOf = (g: string) => {
+    const l = learned.get(g);
+    const r = resolved.get(g);
+    if (!l || r?.offset !== undefined || r?.override || l.learned.kind !== 'learning') return undefined;
+    return provisionalOffset(l.estimate, l.pairs);
+  };
   const build = (g: string): GymCalibration => {
     const l = learned.get(g);
     const r = resolved.get(g);
+    const p = provisionalOf(g);
     return {
       gymKey: g,
       sessions: counts.get(g) ?? 0,
@@ -225,6 +257,7 @@ export function calibrateExercise(exerciseId: string, sessions: readonly Calibra
       ...(r?.override ? { override: r.override } : {}),
       ...(r?.offset !== undefined ? { toReference: Math.exp(-r.offset) } : {}),
       source: r?.source ?? 'none',
+      ...(p ? { provisional: { toReference: Math.exp(-p.offset), sessions: p.sessions } } : {}),
     };
   };
   const keys = new Set([...counts.keys(), ...overrides.map((o) => o.gymId)]);
@@ -250,7 +283,37 @@ export function calibrateExercise(exerciseId: string, sessions: readonly Calibra
       // Two gyms each within bounds can still be far apart from each other: don't convert then.
       return checkRate('calibrationFactor', f).length ? undefined : f;
     },
+    ghostFactor(from, to) {
+      if (from === to) return { factor: 1 };
+      const side = (g: string) => {
+        const o = offsetOf(g);
+        if (o !== undefined) return { offset: o };
+        const p = provisionalOf(g);
+        return p ? { offset: p.offset, sessions: p.sessions } : undefined;
+      };
+      const a = side(from);
+      const b = side(to);
+      if (!a || !b) return undefined;
+      const f = Math.exp(b.offset - a.offset);
+      if (checkRate('calibrationFactor', f).length) return undefined;
+      const fewest = Math.min(a.sessions ?? Infinity, b.sessions ?? Infinity);
+      return { factor: f, ...(Number.isFinite(fewest) ? { provisionalFrom: fewest } : {}) };
+    },
   };
+}
+
+/**
+ * The part of a still-learning gym's measured offset that ghosts use (D7):
+ * shrunk towards "no difference" by PRIOR² / (PRIOR² + se²), with
+ * se = max(CAL_VISIT_SD / √n, measured se). Undefined without an estimate,
+ * or when the measured factor is outside the bounds (likely a different machine).
+ */
+export function provisionalOffset(estimate: GymEstimate | undefined, sessions: number): { offset: number; sessions: number; weight: number } | undefined {
+  if (!estimate || sessions < 1 || !Number.isFinite(estimate.offset)) return undefined;
+  if (checkRate('calibrationFactor', estimate.factor).length) return undefined;
+  const se = Math.max(CAL_VISIT_SD / Math.sqrt(sessions), Number.isFinite(estimate.se) ? estimate.se : 0);
+  const weight = CAL_PRIOR_SD ** 2 / (CAL_PRIOR_SD ** 2 + se ** 2);
+  return { offset: estimate.offset * weight, sessions, weight };
 }
 
 /** Drop unusable values and likely typos, judged within each gym's own sessions; oldest first. */

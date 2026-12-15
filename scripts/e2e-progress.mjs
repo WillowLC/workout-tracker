@@ -63,13 +63,18 @@ assert(await menu.getByRole('button', { name: /Cable height/ }).count() === 0, '
 await menu.getByRole('button', { name: 'Close' }).click();
 await shot('2-workout-hints');
 
-step('switching gyms changes PREVIOUS');
+step('switching gyms: PREVIOUS follows the newest session, converted for the hotel (D7)');
+const legGhost = () => legPress.locator('[data-set-row]').first().getByRole('textbox').first().getAttribute('placeholder');
+const legGhostMain = await legGhost();
 await page.getByRole('button', { name: /Gym for this workout: Demo Gym Downtown/ }).click();
 await page.getByRole('dialog', { name: 'Gym for this workout' }).getByRole('button', { name: 'Demo Hotel Gym' }).click();
 await page.getByRole('button', { name: /Gym for this workout: Demo Hotel Gym/ }).waitFor();
-const legPrevHotel = await legPress.locator('[data-set-row]').first().innerText();
-console.log('   Leg Press PREVIOUS:', legPrevMain.split('\n')[1], '→', legPrevHotel.split('\n')[1]);
-assert(legPrevMain !== legPrevHotel, 'PREVIOUS differs by gym');
+const adjustedPrev = legPress.getByRole('button', { name: /^Previous, at another gym: .*Adjusted for this gym/ }).first();
+await adjustedPrev.waitFor();
+const legGhostHotel = await legGhost();
+console.log('   Leg Press ghost:', legGhostMain, '→', legGhostHotel, '(newer downtown session, converted)');
+assert(legGhostMain !== legGhostHotel, 'ghost weight converted at the hotel');
+assert(legPrevMain.split('\n')[1] === (await legPress.locator('[data-set-row]').first().innerText()).split('\n')[1], 'PREVIOUS is the newer downtown session');
 await page.waitForTimeout(300); // let the IndexedDB write land before reloading
 await page.goto(BASE + 'settings');
 await page.getByText(/current: Demo Hotel Gym/).waitFor(); // the switch is remembered for next workouts

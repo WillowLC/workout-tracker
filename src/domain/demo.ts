@@ -135,7 +135,7 @@ export const DEMO_SKIPPED_LIFT = { id: 'seed-incline-bench-press-dumbbell', days
  * Deterministic demo history ending just before `now`. Scenarios:
  * - Bench Press: the last session at the main gym hit the top of 5–8 on every set → "↑ Try +2.5 kg".
  * - Overhead Press: stuck for 6+ weeks after a 52.5 kg best → plateau alert.
- * - Lateral Raise: the last two main-gym sessions were below 10 reps → "↓ Consider lighter".
+ * - Lateral Raise: the last two sessions (any gym: free weights carry across gyms, D7) were below 10 reps → "↓ Consider lighter".
  * - Lifts climb from about 60% of their final weight (DEMO_START_SHARE).
  * - Leg Press, Seated Row and Lat Pulldown read about 15% heavier at the hotel
  *   gym → switching gyms changes PREVIOUS, and gym calibration learns the factor.
@@ -182,6 +182,13 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
     if (lastMain.has(sl.day)) secondLastMain.set(sl.day, lastMain.get(sl.day)!);
     lastMain.set(sl.day, i);
   });
+  // The same at any gym: PREVIOUS for free weights is the newest session anywhere (D7).
+  const lastAny = new Map<number, number>();
+  const secondLastAny = new Map<number, number>();
+  slots.forEach((sl, i) => {
+    if (lastAny.has(sl.day)) secondLastAny.set(sl.day, lastAny.get(sl.day)!);
+    lastAny.set(sl.day, i);
+  });
 
   const totals = new Map<number, number>();
   for (const sl of slots) totals.set(sl.day, (totals.get(sl.day) ?? 0) + 1);
@@ -218,7 +225,7 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
         else { weights = weights.map((w) => Math.min(w, 47.5)); }
       }
       if (p.id === 'seed-lateral-raise-dumbbell') {
-        if (i === lastMain.get(slot.day) || i === secondLastMain.get(slot.day)) { weights = [12, 12, 12]; reps = [8, 8, 7]; }
+        if (i === lastAny.get(slot.day) || i === secondLastAny.get(slot.day)) { weights = [12, 12, 12]; reps = [8, 8, 7]; }
       }
       if (slot.afterBreak >= 0) {
         // Back from a break: lighter for the first few sessions. Where the step is too coarse

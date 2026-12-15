@@ -82,6 +82,22 @@ export function gymStatus(g: GymCalibration, refName: string): GymStatus {
       : l.kind === 'learning' && l.reason === 'unstable'
         ? 'One session still changes the answer too much.'
         : `A session counts when it is within 4 weeks of one at ${refName}, at similar reps.`;
+  // D7: still learning, but ghosts already use part of the measured difference.
+  if (g.provisional && g.estimate) {
+    const used = percentOf(g.provisional.toReference);
+    const measured = percentOf(g.estimate.factor);
+    if (used !== 0) {
+      const word = used > 0 ? 'heavier' : 'lighter';
+      return {
+        kind: 'learning',
+        label: `Estimate: about ${Math.abs(used)}% ${word}`,
+        detail: `Measured ${Math.abs(measured)}% ${measured > 0 ? 'heavier' : 'lighter'} from ${sessions(g.provisional.sessions)}. Ghosts use ${Math.abs(used)}% until ${need} more session${need === 1 ? '' : 's'} agree${need === 1 ? 's' : ''}.${l.kind === 'learning' && l.reason !== 'few' ? ` ${why}` : ''}`,
+        short: `~${used > 0 ? '+' : '−'}${Math.abs(used)}%`,
+        converted: true,
+        yours: false,
+      };
+    }
+  }
   return { kind: 'learning', label: `Still learning: needs ${need} more session${need === 1 ? '' : 's'}`, detail: why, short: 'Learning', converted: false, yours: false };
 }
 

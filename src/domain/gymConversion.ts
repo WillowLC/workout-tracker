@@ -1,7 +1,7 @@
 // Gym calibration in the workout (docs/feature-plan.md, Phase 7B): converts
 // the ghost weights and progression hints that come from another gym's
-// session. PREVIOUS matching itself is unchanged (domain/previous.ts): this
-// only looks up a factor for the session PREVIOUS already chose.
+// session. PREVIOUS chooses the session (domain/previous.ts; since D7 it can
+// be a newer one from another gym); this only looks up a factor for it.
 //
 // Factors come from the calibration engine (lib/analysis/calibration.ts),
 // passed in as a lookup so this stays pure and cheap: the active workout only
@@ -10,8 +10,17 @@ import type { SetValues, WorkoutSet } from './types';
 import type { PreviousPerformance } from './previous';
 import { roundToStep } from './weightSteps';
 
-/** Factor that turns a weight at gym `from` into the same effort at gym `to` ('' = no gym); undefined = can't convert. */
-export type GymFactorLookup = (from: string, to: string) => number | undefined;
+/**
+ * Factor that turns a weight at gym `from` into the same effort at gym `to`
+ * ('' = no gym); undefined = can't convert. A plain number is confident; an
+ * object can carry `provisionalFrom`: the estimate rests on that many sessions (D7).
+ */
+export type GymFactorLookup = (from: string, to: string) => number | { factor: number; provisionalFrom?: number } | undefined;
+
+const lookUp = (lookup: GymFactorLookup | undefined, from: string, to: string) => {
+  const r = lookup?.(from, to);
+  return typeof r === 'number' ? { factor: r } : r;
+};
 
 /** A previous session from another gym, for an exercise calibration applies to. */
 export interface GymConversion {
@@ -19,8 +28,10 @@ export interface GymConversion {
   from: string;
   /** Gym of this workout. */
   to: string;
-  /** Undefined: no usable factor (still learning, a different machine, or the user said not to convert). */
+  /** Undefined: no usable factor (still learning with no estimate yet, a different machine, or the user said not to convert). */
   factor?: number;
+  /** The factor is a provisional estimate from this many sessions (D7). */
+  provisionalFrom?: number;
 }
 
 /**
@@ -37,8 +48,14 @@ export function conversionFor(
 ): GymConversion | undefined {
   if (!eligible || !session?.otherGym || session.gymId === undefined || currentGymId === undefined) return undefined;
   if (session.gymId === currentGymId) return undefined;
-  const factor = lookup?.(session.gymId, currentGymId);
-  return { from: session.gymId, to: currentGymId, ...(factor !== undefined && Number.isFinite(factor) && factor > 0 ? { factor } : {}) };
+  const r = lookUp(lookup, session.gymId, currentGymId);
+  const ok = r !== undefined && Number.isFinite(r.factor) && r.factor > 0;
+  return {
+    from: session.gymId,
+    to: currentGymId,
+    ...(ok ? { factor: r.factor } : {}),
+    ...(ok && r.provisionalFrom !== undefined ? { provisionalFrom: r.provisionalFrom } : {}),
+  };
 }
 
 /** Ghosts change only with a factor that isn't 1 ("about the same" and "same" keep the weight). */

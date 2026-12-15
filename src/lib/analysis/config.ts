@@ -50,6 +50,17 @@ export const CAL_WINDOW_DAYS = 28;
 export const CAL_MIN_PAIRS = 3;
 /** Largest standard error of a gym's log offset (1.253 × MAD / √n), about 4%. */
 export const CAL_MAX_SE = 0.04;
+/**
+ * Ghosts before a gym's factor is confident (decision D7): the measured
+ * difference is used in part, trusting it more as sessions agree. Weight given
+ * to it = PRIOR² / (PRIOR² + se²), se = max(VISIT_SD / √n, the measured
+ * standard error): gyms usually differ by about ±10%, one session is off by
+ * about ±5%. A 15% gap is used as about 12% after one session, 13% after two.
+ * Only ghosts and hints use these; analysis, race and Records wait for a
+ * confident factor.
+ */
+export const CAL_PRIOR_SD = 0.1;
+export const CAL_VISIT_SD = 0.05;
 /** A confident factor within this of 1 is "about the same" and isn't applied. */
 export const CAL_SAME_BAND = 0.03;
 /** A neighbour counts only if its median working reps is within this many of the session's. */

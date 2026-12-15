@@ -363,3 +363,53 @@ describe('demo data', () => {
     expect(ms).toBeLessThan(1500);
   });
 });
+
+describe('provisional factors for ghosts (D7)', () => {
+  // Downtown (A) every 3 days; one hotel visit (B) whose machine reads 15% heavier, no noise.
+  const one = calibrateExercise('lp', synth([...visits('A', 0, 60, 3), { gym: 'B', day: 30 }], { B: 1.15 }));
+
+  it('after one visit: not confident, but ghosts get about 80% of the measured difference', () => {
+    const b = one.gym('B');
+    expect(b.learned.kind).toBe('learning');
+    expect(one.factor('B', 'A')).toBeUndefined(); // analysis, race and Records still wait
+    expect(b.provisional!.sessions).toBe(1);
+    // One session: se = 5%, prior ±10%: weight 0.01 / (0.01 + 0.0025) = 0.8 of ln 1.15.
+    expect(b.provisional!.toReference).toBeCloseTo(Math.exp(0.8 * Math.log(1.15)), 6);
+    const g = one.ghostFactor('B', 'A')!;
+    expect(g.factor).toBeCloseTo(b.provisional!.toReference, 12);
+    expect(g.provisionalFrom).toBe(1);
+    expect(one.ghostFactor('A', 'B')!.factor * g.factor).toBeCloseTo(1, 12);
+  });
+
+  it('trusts more with each agreeing visit, and fully once confident', () => {
+    const shareAfter = (n: number) => {
+      const c = calibrateExercise('lp', synth([...visits('A', 0, 120, 3), ...visits('B', 10, 10 + 14 * (n - 1), 14)], { B: 1.15 }));
+      const g = c.ghostFactor('B', 'A')!;
+      return { share: Math.log(g.factor) / Math.log(1.15), provisional: g.provisionalFrom };
+    };
+    const [a, b, c] = [1, 2, 4].map(shareAfter);
+    expect(a.share).toBeCloseTo(0.8, 6);
+    expect(b.share).toBeGreaterThan(a.share);
+    expect(b.provisional).toBe(2);
+    expect(c.share).toBeCloseTo(1, 6);
+    expect(c.provisional).toBeUndefined();
+  });
+
+  it('never for a likely different machine, nor against the user’s own setting', () => {
+    const diff = calibrateExercise('lp', synth([...visits('A', 0, 60, 3), { gym: 'B', day: 30 }], { B: 2.5 }));
+    expect(diff.gym('B').provisional).toBeUndefined();
+    expect(diff.ghostFactor('B', 'A')).toBeUndefined();
+    const own = calibrateExercise('lp', synth([...visits('A', 0, 60, 3), { gym: 'B', day: 30 }], { B: 1.15 }), [makeOverride('lp', 'B', 'A', 'different', undefined, 1)]);
+    expect(own.gym('B').provisional).toBeUndefined();
+    expect(own.ghostFactor('B', 'A')).toBeUndefined();
+  });
+
+  it('is reachable through calibrateGyms', () => {
+    const exercises = new Map([['lp', { id: 'lp', trackingType: 'weight_reps' as TrackingType, equipment: 'Machine' as Equipment }]]);
+    const ws = [...visits('A', 0, 60, 3), { gym: 'B', day: 30 }].map((v) => workout(T0 + v.day * DAY, [we('lp', [set(v.gym === 'B' ? 115 : 100, 8)])], { gymId: v.gym }));
+    const r = calibrateGyms({ workouts: ws, exercises, countWarmups: false });
+    expect(r.factor('lp', 'B', 'A')).toBeUndefined();
+    expect(r.ghostFactor('lp', 'B', 'A')!.provisionalFrom).toBe(1);
+    expect(r.ghostFactor('lp', 'A', 'A')).toEqual({ factor: 1 });
+  });
+});

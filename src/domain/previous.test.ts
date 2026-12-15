@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSetCount, findPreviousPerformance, placeholderFrom, previousForRows } from './previous';
+import { allSessions, defaultSetCount, findPreviousPerformance, placeholderFrom, previousForRows, previousPool, previousSessions } from './previous';
 import { set, we, workout } from '../test/fixtures';
 
 describe('findPreviousPerformance', () => {
@@ -60,5 +60,43 @@ describe('placeholders and default set count', () => {
     expect(defaultSetCount(undefined)).toBe(1);
     expect(defaultSetCount({ workoutId: 'w', startedAt: 0, sets: [set(40, 10, 'warmup'), set(100, 5), set(100, 5), set(90, 5, 'failure'), set(70, 8, 'drop')] })).toBe(3);
     expect(defaultSetCount({ workoutId: 'w', startedAt: 0, sets: [set(40, 10, 'warmup')] })).toBe(1);
+  });
+});
+
+describe('PREVIOUS across gyms (D7)', () => {
+  // Hotel last month, downtown every week since.
+  const hotel = workout(1000, [we('lp', [set(60, 12)])], { gymId: 'hotel' });
+  const down1 = workout(2000, [we('lp', [set(72.5, 12)])], { gymId: 'down' });
+  const down2 = workout(3000, [we('lp', [set(75, 12)])], { gymId: 'down' });
+  const noGym = workout(4000, [we('lp', [set(70, 12)])]);
+  const ws = [hotel, down1, down2, noGym];
+
+  it('without crossGym: this gym’s sessions while there are any (the old rule)', () => {
+    expect(previousSessions('lp', ws, { gymId: 'hotel' }).map((s) => s.workoutId)).toEqual([hotel.id]);
+  });
+
+  it('with crossGym: the newest session from an accepted gym, flagged as from another gym', () => {
+    const pool = previousSessions('lp', ws, { gymId: 'hotel', crossGym: (g) => g === 'down' });
+    expect(pool.map((s) => s.workoutId)).toEqual([down2.id, down1.id, hotel.id]);
+    expect(pool.map((s) => !!s.otherGym)).toEqual([true, true, false]);
+    // Gym-less sessions never stand in once the gym has its own history.
+    expect(pool.some((s) => s.workoutId === noGym.id)).toBe(false);
+  });
+
+  it('a gym crossGym refuses is left out; this gym’s own session then comes first', () => {
+    expect(previousSessions('lp', ws, { gymId: 'hotel', crossGym: () => false }).map((s) => s.workoutId)).toEqual([hotel.id]);
+  });
+
+  it('a gym with no history of its own falls back to everything, as before', () => {
+    const pool = previousPool(allSessions('lp', ws, {}), { gymId: 'new', crossGym: () => false });
+    expect(pool.map((s) => s.workoutId)).toEqual([noGym.id, down2.id, down1.id, hotel.id]);
+    expect(pool[0].otherGym).toBeUndefined();
+    expect(pool[1].otherGym).toBe(true);
+  });
+
+  it('asks crossGym once per gym', () => {
+    let calls = 0;
+    previousSessions('lp', ws, { gymId: 'hotel', crossGym: () => (calls++, true) });
+    expect(calls).toBe(1);
   });
 });

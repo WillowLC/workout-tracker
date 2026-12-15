@@ -10,6 +10,7 @@ import { buildPRHistory } from './prs';
 import { availableRecaps } from './recap';
 import { SEED_BY_ID } from '../db/seed';
 import { DEFAULT_SETTINGS } from './types';
+import { isGymSpecific } from '../lib/analysis/sessions';
 import { loadBarbell, sanitizeInventory } from './inventory';
 
 const now = new Date(2026, 8, 25, 20).getTime();
@@ -20,7 +21,8 @@ const trackingOf = (id: string) => SEED_BY_ID.get(id)?.trackingType;
 const hint = (exerciseId: string, gymId = DEMO_GYM_MAIN) => {
   const ex = SEED_BY_ID.get(exerciseId)!;
   return suggestProgression({
-    sessions: previousSessions(exerciseId, workouts, { gymId }).slice(0, 2).map((s) => s.sets),
+    // As the workout does for free weights (D7): the newest sessions at any gym.
+    sessions: previousSessions(exerciseId, workouts, { gymId, ...(isGymSpecific(ex.equipment) ? {} : { crossGym: () => true }) }).slice(0, 2).map((s) => s.sets),
     range: exerciseRepRange(ex),
     stepKg: effectiveStepKg(ex, DEFAULT_SETTINGS),
     tracking: ex.trackingType,

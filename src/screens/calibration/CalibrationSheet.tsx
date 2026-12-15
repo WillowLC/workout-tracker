@@ -20,6 +20,8 @@ export interface CalibrationTarget {
   example?: { kg: number; from: string; to: string; /** Call `to` "here" (in a workout). */ here?: boolean };
   /** From a set row: copy the adjusted values into it. */
   use?: { label: string; onClick: () => void };
+  /** D7: this gym's own last session, when PREVIOUS came from a newer one elsewhere ("60 kg × 12 on 14 Nov"). */
+  hereLast?: string;
 }
 
 export function CalibrationSheet({ target, calibration, stepKg, onClose }: {
@@ -49,11 +51,12 @@ export function CalibrationSheet({ target, calibration, stepKg, onClose }: {
   let example: string | undefined;
   if (target?.example && calibration) {
     const { kg, from, to, here } = target.example;
-    const f = calibration.factor(target.exerciseId, from, to);
+    const f = calibration.ghostFactor(target.exerciseId, from, to)?.factor;
     if (f !== undefined && Math.abs(f - 1) > 1e-9) {
       example = `${formatKg(kg, unit)} at ${gymLabel(from, gyms)} ≈ ${formatKg(convertKg(kg, f, stepKg), unit)} ${here ? 'here' : `at ${gymLabel(to, gyms)}`}.`;
     }
   }
+  if (target?.hereLast) example = `${example ? `${example} ` : ''}Last time here: ${target.hereLast}.`;
 
   const current: OverrideChoice | undefined = g?.override ? { kind: g.override.kind, ...(g.override.percent !== undefined ? { percent: g.override.percent } : {}) } : undefined;
   const learned = g?.learned.kind === 'calibrated' || g?.learned.kind === 'same' ? percentOf(g.learned.factor) : undefined;

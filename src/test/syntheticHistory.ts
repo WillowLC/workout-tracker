@@ -10,9 +10,15 @@
 // break, a few sick days, skipped sessions, short weeks and two weeks at a
 // second gym whose machines read 15% heavier.
 //
-// Planted effects add a bonus to the monthly rate:
+// Workouts start in the morning (07:00), around midday (13:00) or in the
+// evening (18:00); the times come from their own random stream, so adding them
+// (Phase 10B) left every other value of a seed's history unchanged.
+//
+// Planted effects:
 // - dose: a muscle group's lifts progress faster at one volume level;
-// - heavy: one lift progresses faster in blocks of heavy sets.
+// - heavy: one lift progresses faster in blocks of heavy sets;
+// - morning: every session in a morning workout performs this many percent
+//   better than the lift's true strength (a good-day effect).
 // With no plant the data has no effect at all (a null dataset).
 import type { DayNote, Exercise, SetType, Workout, WorkoutExercise, WorkoutSet } from '../domain/types';
 import { estimate1RM } from '../domain/records';
@@ -35,6 +41,8 @@ export interface SyntheticOptions {
   plant?: {
     dose?: { group: VolumeGroup; level: 0 | 1 | 2; bonus: number };
     heavy?: { exercise: string; bonus: number };
+    /** Percent better in workouts started before 12:00. */
+    morning?: number;
   };
   /** Gym ID prefix etc. are fixed; set to false for a history without a second gym. */
   travel?: boolean;
@@ -93,6 +101,9 @@ export const SYNTH_TRAVEL_GYM = 'syn-gym-travel';
 /** The travel gym's machines read this much heavier (you lift a smaller number there). */
 export const SYNTH_TRAVEL_FACTOR = 1.15;
 export const SYNTH_NOW = new Date(2026, 11, 13, 12).getTime();
+/** Shares of workouts started at 07:00 and 13:00; the rest start at 18:00. */
+export const SYNTH_MORNING_SHARE = 0.3;
+export const SYNTH_MIDDAY_SHARE = 0.15;
 const DAY = 86_400_000;
 
 function normal(rng: Rng): number {
@@ -117,6 +128,8 @@ function repsFor(range: SynthRange, style: Lift['style'], rng: Rng): number {
 
 export function syntheticHistory(opts: SyntheticOptions): SyntheticHistory {
   const rng = mulberry32(opts.seed);
+  // Start times have their own stream, so they don't shift any other draw.
+  const timeRng = mulberry32(opts.seed ^ 0x5bd1e995);
   const now = opts.now ?? SYNTH_NOW;
   const months = opts.months ?? 14;
   const [nLo, nHi] = opts.noise ?? [0.03, 0.05];
@@ -204,6 +217,10 @@ export function syntheticHistory(opts: SyntheticOptions): SyntheticHistory {
 
     const date = dateOf(day);
     date.setHours(18, Math.floor(rng() * 40), 0, 0);
+    const slot = timeRng();
+    if (slot < SYNTH_MORNING_SHARE) date.setHours(7);
+    else if (slot < SYNTH_MORNING_SHARE + SYNTH_MIDDAY_SHARE) date.setHours(13);
+    const morningBonus = date.getHours() < 12 ? 1 + (opts.plant?.morning ?? 0) / 100 : 1;
     const gymId = travelWeeks.has(week) ? SYNTH_TRAVEL_GYM : SYNTH_HOME_GYM;
     let t = date.getTime();
     const wes: WorkoutExercise[] = [];
@@ -212,7 +229,7 @@ export function syntheticHistory(opts: SyntheticOptions): SyntheticHistory {
       const ex = exercises.get(l.id)!;
       const range = block.ranges[name];
       const reps = repsFor(range, l.style, rng);
-      const top = Math.exp(l.lnS + normal(rng) * l.noise);
+      const top = Math.exp(l.lnS + normal(rng) * l.noise) * morningBonus;
       const readFactor = gymId === SYNTH_TRAVEL_GYM && GYM_SPECIFIC.has(ex.equipment) ? 1 / SYNTH_TRAVEL_FACTOR : 1;
       const weightFor = (r: number) => roundTo((top / estimate1RM(1, r)!) * readFactor, 2.5);
       const sets: WorkoutSet[] = [];

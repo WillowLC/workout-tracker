@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:harness": "HARNESS_FULL=1 vitest run src/lib/analysis/insights.harness.test.ts",
+    "test:harness": "HARNESS_FULL=1 vitest run src/lib/analysis/insights.harness",
     "icons": "node scripts/make-icons.mjs",
     "deploy": "node scripts/deploy.mjs",
     "e2e": "node scripts/e2e.mjs",

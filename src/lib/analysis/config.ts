@@ -125,3 +125,19 @@ export const LOO_SHARE = 1 / 2;
 /** Strength label: "strong" needs q at most this and every bin at least STRONG_BIN_FACTOR times its minimum. */
 export const STRONG_Q = 0.05;
 export const STRONG_BIN_FACTOR = 1.5;
+
+// What works for you, part 2 (Phase 10B).
+/** Good days: a session's expected value comes from the lift's previous this-many sessions within GOOD_DAY_BASIS_DAYS. */
+export const GOOD_DAY_BASIS_SESSIONS = 6;
+export const GOOD_DAY_BASIS_DAYS = 70;
+/** Fewest earlier sessions for an expected value. */
+export const GOOD_DAY_MIN_BASIS = 4;
+/** No expected value when the last earlier session is more than this many days back (breaks belong to comebacks). */
+export const GOOD_DAY_MAX_GAP_DAYS = 21;
+/** Per-lift good-day candidates need at least this many sessions with an expected value. */
+export const GOOD_DAY_PER_LIFT_MIN_SESSIONS = 30;
+/** Workout start time bins: before 12:00, 12:00–17:00, from 17:00. */
+export const GOOD_DAY_MIDDAY_HOUR = 12;
+export const GOOD_DAY_EVENING_HOUR = 17;
+/** Days since the muscle was last trained: 1, 2, 3, then this many or more. */
+export const GOOD_DAY_DAYS_OFF_TOP = 4;

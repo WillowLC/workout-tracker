@@ -1,12 +1,13 @@
 // "Load demo data": ~14 months of push/pull/legs history across two gyms,
 // shaped so every progress feature has something to show. Everything is
 // tagged `demo: true` so "Clear demo data" never touches real workouts.
-import type { BodyweightEntry, DayNote, DayNoteCategory, Gym, SetType, Workout, WorkoutExercise, WorkoutSet } from './types';
+import type { BodyweightEntry, DayNote, DayNoteCategory, Equipment, Gym, SetType, Workout, WorkoutExercise, WorkoutSet } from './types';
 import { isoDay } from './dayNotes';
 import { DAY_MS } from './muscles';
 import { pickComparison, seededRng } from './volumeComparison';
 import { workoutVolume } from './records';
 import { lbToKg } from './units';
+import { SEED_BY_ID } from '../db/seed';
 
 export const DEMO_GYM_MAIN = 'demo-gym-main';
 export const DEMO_GYM_TRAVEL = 'demo-gym-travel';
@@ -121,6 +122,12 @@ export const DEMO_BREAKS: readonly { fromAgo: number; toAgo: number; category: D
   { fromAgo: 150, toAgo: 131, category: 'holiday', text: '', dips: [0.92, 0.96, 0.99] },
 ];
 
+/** Reps fewer on every set in the early-morning workouts (some Fridays), about 5% on e1RM. */
+export const DEMO_MORNING_REPS_DOWN = 2;
+
+/** Equipment that differs at the hotel gym (free weights are the same everywhere). */
+const DEMO_HOTEL_DIFFERENT_KIT: readonly Equipment[] = ['Machine', 'Cable', 'Smith Machine', 'Assisted'];
+
 /** Skipped in the last this-many days (sore elbow, no note): its own comeback hint when added to a workout. */
 export const DEMO_SKIPPED_LIFT = { id: 'seed-incline-bench-press-dumbbell', days: 24 };
 
@@ -136,6 +143,7 @@ export const DEMO_SKIPPED_LIFT = { id: 'seed-incline-bench-press-dumbbell', days
  *   weaker): logged left and right for the last DEMO_SIDES_FROM_DAYS days → PREVIOUS
  *   "20 kg × 8 / 9" and the Left vs right line on Exercise detail.
  * - Bodyweight: see generateDemoBodyweight.
+ * - Early mornings (some Fridays at 7:30): DEMO_MORNING_REPS_DOWN fewer reps on every set.
  * - Breaks (DEMO_BREAKS): a work trip, two weeks sick and a holiday, each
  *   with a dip and a recovery; Incline Bench Press skipped lately (DEMO_SKIPPED_LIFT).
  */
@@ -196,6 +204,8 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
       const [lo, hi] = p.reps;
       let reps = Array.from({ length: p.sets }, (_, j) => Math.max(lo, Math.round(lo + ((hi - lo) * stage.pos) / Math.max(1, stage.len - 1)) - (j === p.sets - 1 && stage.pos > 0 ? 1 : 0)));
       let weights = reps.map(() => weight);
+      // Early mornings go a little worse (a good-day pattern "What works for you" can find).
+      if (new Date(slot.at).getHours() < 12 && p.tracking !== 'duration') reps = reps.map((r) => Math.max(1, r - DEMO_MORNING_REPS_DOWN));
 
       if (p.id === 'seed-bench-press-barbell') {
         if (i === lastMain.get(slot.day)) { weights = [80, 80, 80]; reps = [8, 8, 8]; }
@@ -226,8 +236,10 @@ export function generateDemoData(now: number, newId: () => string): { gyms: Gym[
       if (travel) {
         // Different kit at the hotel. Leg press, seated row and lat pulldown read about
         // 15% heavier (gym calibration learns it); the other machines and cables are lighter.
+        // Free weights weigh the same everywhere.
         const reads = DEMO_HOTEL_READS_HEAVIER[p.id];
-        weights = weights.map((w) => round(reads ? w / reads : w * 0.85, p.step));
+        const kit = SEED_BY_ID.get(p.id)?.equipment;
+        if (reads || (kit && DEMO_HOTEL_DIFFERENT_KIT.includes(kit))) weights = weights.map((w) => round(reads ? w / reads : w * 0.85, p.step));
       }
 
       const sets: WorkoutSet[] = [];

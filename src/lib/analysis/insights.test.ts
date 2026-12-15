@@ -6,7 +6,7 @@ import { set, we, workout } from '../../test/fixtures';
 import { syntheticHistory, type SyntheticOptions } from '../../test/syntheticHistory';
 import { calibrateGyms } from './calibration';
 import { expectSound } from '../../test/insightChecks';
-import { dominantRepRange, formatRate, repRangeOf, setRangeLabel, tertileBins, whatWorksForYou, type WhatWorksResult } from './insights';
+import { dominantRepRange, formatRate, isTestedInsight, repRangeOf, setRangeLabel, tertileBins, whatWorksForYou, type WhatWorksResult } from './insights';
 
 function runSynthetic(opts: SyntheticOptions, extra: { gym?: boolean } = {}): { result: WhatWorksResult; h: ReturnType<typeof syntheticHistory> } {
   const h = syntheticHistory(opts);
@@ -68,8 +68,9 @@ describe('whatWorksForYou on a clear planted signal', () => {
   it('finds the planted set range and rep-range effects, worded and with sound evidence', () => {
     const { result, h } = getControl();
     expect(result.source).toBe('real');
-    const dose = result.insights.find((i) => i.kind === 'setRange' && i.muscles?.includes('quads'));
-    const heavy = result.insights.find((i) => i.id === `repRange:${h.idOf('Squat (Barbell)')}`);
+    const tested = result.insights.filter(isTestedInsight);
+    const dose = tested.find((i) => i.kind === 'setRange' && i.muscles?.includes('quads'));
+    const heavy = tested.find((i) => i.id === `repRange:${h.idOf('Squat (Barbell)')}`);
     expect(dose).toBeDefined();
     expect(heavy).toBeDefined();
     for (const i of result.insights) expectSound(i, h);
@@ -126,6 +127,30 @@ describe('whatWorksForYou on a clear planted signal', () => {
   it('leaves out other-gym machine sessions without a gym factor', () => {
     const { result } = runSynthetic({ ...CONTROL, months: 14 }, { gym: false });
     expect(result.excluded.otherGymSessions.length).toBeGreaterThan(0);
+  });
+});
+
+describe('not enough data', () => {
+  it('says what each kind still needs on a short history', () => {
+    const day = 86_400_000;
+    const now = new Date(2026, 11, 13, 12).getTime();
+    const workouts = Array.from({ length: 12 }, (_, i) => workout(now - (60 - i * 4) * day, [we('seed-squat-barbell', [set(100 + i, 5)])]));
+    const exercises = new Map<string, Exercise>([['seed-squat-barbell', SEED_BY_ID.get('seed-squat-barbell')!]]);
+    const r = whatWorksForYou({ workouts, exercises, countWarmups: false, dayNotes: [], now });
+    expect(r.insights).toEqual([]);
+    expect(r.notEnough.map((x) => x.text)).toEqual([
+      `Set ranges: needs 12 usable 4-week windows; you have ${r.windows.filter((w) => !w.dropped).length}.`,
+      'Rep ranges: needs a lift trained in 4-week blocks of different rep ranges (heavy 1–5, moderate 6–12, light 13+); so far each lift has stayed in one.',
+      'Good days: needs 8 comparable sessions in each of two groups (for example, mornings and evenings); your closest has 0.',
+      'Comeback history: needs 2 past breaks of 10 days or more; you have none.',
+    ]);
+    expect(r.notEnough.every((x) => Number.isInteger(x.have) && x.have < x.need)).toBe(true);
+  });
+
+  it('lists nothing for a kind that was tested, even when it found nothing', () => {
+    const { result } = getControl();
+    expect(result.notEnough.map((x) => x.kind)).not.toContain('setRange');
+    expect(result.notEnough.map((x) => x.kind)).not.toContain('goodDay');
   });
 });
 

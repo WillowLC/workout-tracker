@@ -7,6 +7,7 @@ import {
   checkBestE1RMInScope,
   checkCount,
   checkE1RMAgainstLoads,
+  checkE1RMCeiling,
   checkEvidence,
   checkFinite,
   checkRate,
@@ -59,6 +60,15 @@ describe('simple checks catch planted violations', () => {
     expect(v).toEqual([{ check: 'analysis.e1rm-below-heaviest', detail: { exerciseId: 'a', valueKg: 95, heaviestKg: 100 } }]);
     expect(checkE1RMAgainstLoads(NaN, [100], {})[0].check).toBe('analysis.e1rm-not-finite');
     expect(checkE1RMAgainstLoads(0, [], {})[0].check).toBe('analysis.e1rm-not-positive');
+  });
+
+  it('e1RM no higher than the formula allows at the rep cut-off (the sense check from above)', () => {
+    // 100 kg × 15 is the most a 100 kg set can claim: about 146.6 kg.
+    expect(checkE1RMCeiling(146.5, 100, 15, { exerciseId: 'a' })).toEqual([]);
+    expect(checkE1RMCeiling(150, 100, 15, { exerciseId: 'a' })[0].check).toBe('analysis.e1rm-above-ceiling');
+    // A pound/kilogram mix-up (2.2 times) never passes.
+    expect(checkE1RMCeiling(220, 100, 15, {})).toHaveLength(1);
+    expect(checkE1RMCeiling(NaN, 100, 15, {})).toEqual([]); // finiteness is the floor check's job
   });
 
   it('best e1RM in a scope against the heaviest load lifted there, high reps included', () => {

@@ -393,6 +393,17 @@ export function DevComponentsScreen() {
         <p className="text-xs text-muted">Last row: PREVIOUS logged left and right on an ordinary row (side tracking off) breaks after the weight instead of being cut.</p>
       </Section>
 
+      <Section title="RPE on: set rows at 360 px (compact grid, D4)">
+        <div style={{ width: 328 }}>
+          <ExerciseCard name="Squat (Barbell)" best="317.5 kg × 5" e1rm="370.4 kg" columns={cols} showRpe onMenu={noop} onAddSet={noop}>
+            {row('W', 'warmup', { showRpe: true, previousText: '140 kg × 5', placeholder: { weight: 140, reps: 5 } })}
+            {row('1', 'normal', { showRpe: true, values: { weight: 317.5, reps: 12, rpe: 9.5 }, completed: true, prKinds: ['weight'] })}
+            {row('2', 'normal', { showRpe: true, previousText: '317.5 kg × 12', placeholder: { weight: 317.5, reps: 12 } })}
+            {row('3', 'normal', { showRpe: true })}
+          </ExerciseCard>
+        </div>
+      </Section>
+
       <Section title="Left and right: set rows at 360 and 390 px">
         <SideRowsAt screen={360} />
         <SideRowsAt screen={390} />

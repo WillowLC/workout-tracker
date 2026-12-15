@@ -38,7 +38,7 @@ import { isoToNoon } from '../../domain/dayNotes';
 import { BodyweightSpark, ChangeLine } from '../../components/Bodyweight';
 import { IconScale } from '../../components/icons';
 import { isTestedInsight, type Insight } from '../../lib/analysis/insights';
-import { basedOnText, strengthLabel, topInsight } from '../../lib/insightsDisplay';
+import { strengthLabel, tileBasedOnText, topInsight } from '../../lib/insightsDisplay';
 import { useInsights } from '../../lib/insightsCache';
 import { isInsightHidden } from '../../domain/hiddenInsights';
 
@@ -438,7 +438,7 @@ export function InsightsTileView({ size, status, insight, demo, onOpen }: {
       {status === 'ready' && (insight ? (
         <>
           <p className={`font-semibold tabular text-pretty ${wide ? 'text-[15px] leading-[21px] line-clamp-4' : 'text-[13px] leading-[18px] line-clamp-5'}`}>{insight.sentence}</p>
-          <span className="text-xs text-muted tabular truncate">{wide ? basedOnText(insight) : isTestedInsight(insight) ? `${insight.evidence.n} ${insight.kind === 'goodDay' ? 'sessions' : 'blocks'}` : `${insight.evidence.breaks} breaks`}{demo ? ' · demo data' : ''}</span>
+          <span className="text-xs text-muted tabular truncate">{wide ? tileBasedOnText(insight) : `${isTestedInsight(insight) ? `${insight.evidence.n} ${insight.kind === 'goodDay' ? 'sessions' : 'blocks'}` : `${insight.evidence.breaks} breaks`}${demo ? ' · demo data' : ''}`}</span>
         </>
       ) : (
         <>

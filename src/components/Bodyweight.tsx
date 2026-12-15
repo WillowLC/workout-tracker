@@ -234,7 +234,7 @@ function BodyweightForm({ entry, onDone }: { entry?: BodyweightEntry; onDone: ()
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={ids.date} className="text-sm font-medium">Day</label>
-        <input id={ids.date} type="date" className={inputClass} style={{ colorScheme: 'light dark' }} value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        <input id={ids.date} type="date" className={inputClass} value={date} max={today} onChange={(e) => setDate(e.target.value)} />
         {clash && <p className="text-xs text-warning">Replaces your entry for this day ({formatKg(clash.weightKg, unit)}).</p>}
       </div>
       <div className="flex flex-col gap-1.5">

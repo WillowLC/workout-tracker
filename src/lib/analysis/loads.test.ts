@@ -58,10 +58,10 @@ describe('bodyweight lookup', () => {
 });
 
 describe('performance sets', () => {
-  it('accepts completed normal and failure sets with 1 to 12 reps and a load', () => {
+  it('accepts completed normal and failure sets with 1 to 15 reps and a load', () => {
     expect(asPerformanceSet(set(100, 5), 'weight_reps', T0)).toMatchObject({ loadKg: 100, reps: 5 });
     expect(asPerformanceSet(set(100, 1, 'failure'), 'weight_reps', T0)).toMatchObject({ reps: 1 });
-    expect(asPerformanceSet(set(100, 12), 'weight_reps', T0)).toBeDefined();
+    expect(asPerformanceSet(set(100, 15), 'weight_reps', T0)).toBeDefined();
     expect(asPerformanceSet(set(10, 2), 'weighted_bodyweight', T0, bw80)).toMatchObject({ loadKg: 90 });
   });
 
@@ -69,7 +69,7 @@ describe('performance sets', () => {
     expect(asPerformanceSet(set(100, 5, 'warmup'), 'weight_reps', T0)).toBeUndefined();
     expect(asPerformanceSet(set(100, 5, 'drop'), 'weight_reps', T0)).toBeUndefined();
     expect(asPerformanceSet(set(100, 5, 'normal', { completed: false }), 'weight_reps', T0)).toBeUndefined();
-    expect(asPerformanceSet(set(100, 13), 'weight_reps', T0)).toBeUndefined();
+    expect(asPerformanceSet(set(100, 16), 'weight_reps', T0)).toBeUndefined();
     expect(asPerformanceSet(set(100, 0), 'weight_reps', T0)).toBeUndefined();
     expect(asPerformanceSet(set(100, -3), 'weight_reps', T0)).toBeUndefined();
     expect(asPerformanceSet(set(100, 2.5), 'weight_reps', T0)).toBeUndefined();

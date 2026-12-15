@@ -126,7 +126,9 @@ export function ActiveWorkoutScreen() {
           <button type="button" onClick={onFinish} className="justify-self-end h-11 px-[18px] rounded-[12px] bg-accent text-accent-contrast text-[15px] font-bold">Finish</button>
         </div>
         {settings.restTimer && <RestStripControl />}
-        <RaceHeaderLine race={race} />
+        {/* Comeback day (D3): racing pushes past last time, a comeback deliberately doesn't yet. Hidden
+            while a comeback is applied or still being offered; back once it's dismissed or on the next normal workout. */}
+        {!(active.comeback?.state === 'applied' || brk) && <RaceHeaderLine race={race} />}
       </header>
       <main className="px-4 pt-1 max-w-2xl mx-auto">
         {catchingUp && (

@@ -25,7 +25,7 @@ describe('computeInsights', () => {
     expect(view.closedWindows).toBeGreaterThanOrEqual(view.usableWindows);
     expect(view.workoutCount).toBeGreaterThan(100);
     expect(view.firstWorkoutAt).toBeLessThan(NOW);
-    expect(view.notEnough.map((x) => x.kind).sort()).toEqual(['repRange', 'setRange']);
+    expect(view.notEnough.map((x) => x.kind).sort()).toEqual(['setRange']);
     // Plain data both ways: what the worker receives and sends back survives structured cloning unchanged.
     expect(structuredClone(view)).toEqual(view);
     expect(() => structuredClone(demoInput())).not.toThrow();
@@ -44,7 +44,7 @@ describe('insights cache', () => {
   const key = (over: Partial<InsightsKey> = {}): InsightsKey => ({
     workouts: [], exercises: [], overrides: [], bodyweight: [], dayNotes: [], gyms: [], countWarmups: false, day: 1, ...over,
   });
-  const fake = (): InsightsView => ({ source: 'none', insights: [], notEnough: [], excluded: { suspects: [], unreliableLifts: [], otherGymSessions: [], noBodyweight: [] }, workoutCount: 0, usableWindows: 0, closedWindows: 0, computedAt: 0 });
+  const fake = (): InsightsView => ({ source: 'none', insights: [], notEnough: [], excluded: { suspects: [], unreliableLifts: [], highRepMismatch: [], otherGymSessions: [], noBodyweight: [] }, workoutCount: 0, usableWindows: 0, closedWindows: 0, computedAt: 0 });
 
   it('computes once per data version, and shares a run in progress', async () => {
     const run = vi.fn(async () => fake());

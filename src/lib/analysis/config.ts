@@ -2,10 +2,23 @@
 // defaults"), in one place so it can be tuned without touching the logic.
 // Later phases read their own values from here; nothing else hard-codes them.
 import type { Equipment } from '../../domain/types';
-import { EPLEY_MAX_REPS } from '../../domain/records';
 
-/** Performance sets have 1 to this many reps. Matches where the e1RM formula stops being plain Epley. */
-export const E1RM_MAX_REPS = EPLEY_MAX_REPS;
+/**
+ * Performance sets have 1 to this many reps, and a lift whose median working
+ * reps is above it is left out of e1RM-based insights. Raised from 12 to 15
+ * (decision D12) so most isolation work comes in; sets of 13 to 15 reps use
+ * the gentler high-rep curve (domain/records estimate1RM) and are sense-checked
+ * against the lift's own heavier sets (HIGH_REP_*, sessions.highRepAgreement).
+ */
+export const E1RM_MAX_REPS = 15;
+/** High-rep sense check: a session whose best set has more reps than this is "high-rep". */
+export const HIGH_REP_FROM = 12;
+/** ...and is compared with the same lift's lower-rep sessions at the same gym within this many days. */
+export const HIGH_REP_WINDOW_DAYS = 28;
+/** Fewest high-rep sessions with such neighbours before the check can judge a lift. */
+export const HIGH_REP_MIN_PAIRS = 3;
+/** Typical high-rep estimate more than this far (as a share) from the lower-rep ones: its high-rep sessions are left out. */
+export const HIGH_REP_MAX_DISAGREEMENT = 0.1;
 /** Gym calibration (Phase 7A) accepts sets up to this many reps. */
 export const CAL_MAX_REPS = 15;
 /** A bodyweight entry counts for a set within this many calendar days (Phase 3). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Equipment, Exercise, TrackingType, Workout } from '../../domain/types';
 import { estimate1RM } from '../../domain/records';
-import { localDay, prepareAnalysis, referenceGym, selectAnalysisWorkouts, sessionPerformance } from './sessions';
+import { highRepAgreement, highRepDisagrees, localDay, prepareAnalysis, referenceGym, selectAnalysisWorkouts, sessionPerformance } from './sessions';
 import { set, we, workout } from '../../test/fixtures';
 
 const DAY = 86_400_000;
@@ -47,13 +47,13 @@ describe('session performance', () => {
     const w = workout(T0, [
       we('a', [set(60, 8, 'warmup'), set(100, 5), set(105, 3)]),
       we('b', [set(500, 1)]),
-      we('a', [set(110, 1, 'failure'), set(120, 2, 'drop'), set(90, 13)]),
+      we('a', [set(110, 1, 'failure'), set(120, 2, 'drop'), set(90, 16)]),
     ]);
     const sp = sessionPerformance(w, 'a', 'weight_reps', { countWarmups: false })!;
-    // 100 × 5 → 116.7, 105 × 3 → 115.5, 110 × 1 → 110. Drop and 13-rep sets don't count.
+    // 100 × 5 → 116.7, 105 × 3 → 115.5, 110 × 1 → 110. Drop and 16-rep sets don't count.
     expect(sp.e1rmKg).toBeCloseTo(estimate1RM(100, 5)!, 10);
     expect(sp).toMatchObject({ loadKg: 100, reps: 5, heaviestLoadKg: 110, performanceSets: 3, valueKg: sp.e1rmKg, gymFactor: 1, gymKey: '' });
-    // Working sets: 5, 3, 1, 2, 13 → median 3 (warm-up not counted).
+    // Working sets: 5, 3, 1, 2, 16 → median 3 (warm-up not counted).
     expect(sp.medianWorkingReps).toBe(3);
     expect(sessionPerformance(w, 'a', 'weight_reps', { countWarmups: true })!.medianWorkingReps).toBe(4);
   });
@@ -99,7 +99,7 @@ describe('prepareAnalysis', () => {
     expect(lift.reliable).toBe(true);
     expect(lift.medianWorkingReps).toBe(5);
     expect(lift.sessions.map((s) => s.loadKg)).toEqual([80, 82.5, 85, 85, 87.5]);
-    expect(d.excluded).toEqual({ suspects: [], unreliableLifts: [], otherGymSessions: [], noBodyweight: [] });
+    expect(d.excluded).toEqual({ suspects: [], unreliableLifts: [], highRepMismatch: [], otherGymSessions: [], noBodyweight: [] });
   });
 
   it('leaves out a typo and lists it with a link to its workout', () => {
@@ -207,5 +207,46 @@ describe('prepareAnalysis', () => {
     const a = prepareAnalysis({ workouts: ws, exercises: exMap(ex('bench')), countWarmups: false });
     const b = prepareAnalysis({ workouts: ws, exercises: exMap(ex('bench')), countWarmups: false });
     expect(JSON.stringify([...a.lifts], null, 0) + JSON.stringify(a.excluded)).toBe(JSON.stringify([...b.lifts], null, 0) + JSON.stringify(b.excluded));
+  });
+});
+
+describe('high-rep sense check (D12)', () => {
+  const s = (day: number, reps: number, e1rmKg: number, gymKey = '') => ({ at: T0 + day * DAY, gymKey, reps, e1rmKg });
+
+  it('needs at least three high-rep sessions with lower-rep neighbours to judge', () => {
+    expect(highRepAgreement([s(0, 8, 100), s(7, 14, 100), s(14, 14, 100)])).toBeUndefined();
+    // Neighbours must be at the same gym and within 28 days.
+    expect(highRepAgreement([s(0, 8, 100), s(7, 14, 100), s(14, 14, 100), s(60, 14, 100, 'g2')])).toBeUndefined();
+    expect(highRepAgreement([s(0, 8, 100), s(7, 14, 104), s(14, 14, 100), s(21, 14, 98)])).toEqual({ ratio: 1, pairs: 3 });
+  });
+
+  it('flags estimates more than 10% away from the heavier sets, either way', () => {
+    expect(highRepDisagrees(1.09)).toBe(false);
+    expect(highRepDisagrees(1 / 1.09)).toBe(false);
+    expect(highRepDisagrees(1.12)).toBe(true);
+    expect(highRepDisagrees(0.88)).toBe(true);
+  });
+
+  it('leaves out a lift’s high-rep sessions when they disagree, and keeps them when they agree', () => {
+    // Heavy 5s at 100 kg (e1RM 116.7) alternate with 15s. At 75 kg the 15s estimate about 110 (agree);
+    // at 90 kg they estimate about 132 (13% too high: baloney for this lifter).
+    const run = (highKg: number) => {
+      const ws: Workout[] = [];
+      for (let i = 0; i < 8; i++) ws.push(workout(T0 + i * 7 * DAY, [we('a', i % 2 ? [set(highKg, 15)] : [set(100, 5)])], { id: `w${i}` }));
+      return prepareAnalysis({ workouts: ws, exercises: exMap(ex('a')), countWarmups: false });
+    };
+    const agree = run(75);
+    expect(agree.excluded.highRepMismatch).toEqual([]);
+    expect(agree.lifts.get('a')!.sessions).toHaveLength(8);
+    const off = run(90);
+    expect(off.excluded.highRepMismatch).toEqual([{ exerciseId: 'a', ratio: expect.closeTo(estimate1RM(90, 15)! / estimate1RM(100, 5)!, 6), sessions: 4 }]);
+    expect(off.lifts.get('a')!.sessions.map((x) => x.reps)).toEqual([5, 5, 5, 5]);
+  });
+
+  it('keeps a lift done only at high reps (nothing to check against)', () => {
+    const ws = [0, 1, 2, 3].map((i) => workout(T0 + i * 7 * DAY, [we('a', [set(40, 15)])], { id: `w${i}` }));
+    const d = prepareAnalysis({ workouts: ws, exercises: exMap(ex('a')), countWarmups: false });
+    expect(d.excluded.highRepMismatch).toEqual([]);
+    expect(d.lifts.get('a')!.sessions).toHaveLength(4);
   });
 });

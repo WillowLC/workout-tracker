@@ -9,26 +9,26 @@
     {
       "id": "goodDay:timeOfDay:all",
       "title": "Good days: time of day",
-      "sentence": "Your lifts went about 5% better in workouts started after 17:00 (582 sessions) than in those started before 12:00 (52 sessions).",
+      "sentence": "Your lifts went about 5% better in workouts started after 17:00 (702 sessions) than in those started before 12:00 (58 sessions).",
       "strength": "strong",
-      "n": 634,
+      "n": 760,
       "dateRange": [
         "2025-11-17",
         "2026-12-11"
       ],
       "bins": [
-        "started before 12:00: n 52, median -5.4",
-        "started after 17:00: n 582, median 0"
+        "started before 12:00: n 58, median -4.96",
+        "started after 17:00: n 702, median 0.17"
       ],
-      "effect": 5.4,
+      "effect": 5.13,
       "ci90": [
-        3.87,
-        6.31
+        4.26,
+        5.98
       ],
-      "q": 0.0065,
+      "q": 0.0075,
       "splitHalf": [
-        5.8,
-        4.26
+        5.34,
+        4.91
       ]
     },
     {
@@ -36,7 +36,7 @@
       "title": "Comebacks: breaks of 3 to 6 weeks",
       "sentence": "After breaks of 3 to 6 weeks you restarted around 94% and were back where you were in a median of 2 sessions (2 breaks).",
       "strength": "moderate",
-      "n": 32,
+      "n": 34,
       "dateRange": [
         "2026-02-13",
         "2026-08-05"
@@ -46,43 +46,48 @@
         21,
         24
       ],
-      "restartMedian": 0.9436,
+      "restartMedian": 0.9398,
       "sessionsToReturnMedian": 2
     }
   ],
   "candidates": [
-    "comeback:10: n 15 [1], failed G1",
-    "comeback:21: n 32 [2], shown",
-    "goodDay:daysOff:all: n 634 [217, 417], effect 0.6, q 1, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:all: n 446 [359, 87], effect 1.05, q 0.3801, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-bench-press-barbell: n 47 [37, 10], effect 0.14, q 0.9639, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-bent-over-one-arm-row-dumbbell: n 46 [37, 9], effect 0.42, q 0.9639, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-bicep-curl-dumbbell: n 46 [37, 9], effect 0.45, q 0.6481, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-bulgarian-split-squat-dumbbell: n 46 [38, 8], effect 1.22, q 0.4366, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-deadlift-barbell: n 46 [37, 9], effect 4.34, q 0.7803, failed G4 G5",
-    "goodDay:gym:seed-incline-bench-press-dumbbell: n 43 [34, 9], effect 1.28, q 0.3801, failed G3 G4 G5 G6 G7",
-    "goodDay:gym:seed-lateral-raise-dumbbell: n 33 [26, 7], failed G1",
-    "goodDay:gym:seed-overhead-press-barbell: n 47 [37, 10], effect 1.79, q 0.3801, failed G3 G4 G5 G7",
-    "goodDay:gym:seed-romanian-deadlift-barbell: n 46 [38, 8], effect 4.06, q 0.4494, failed G4 G5 G6",
-    "goodDay:gym:seed-squat-barbell: n 46 [38, 8], effect 1.85, q 0.6481, failed G3 G4 G5 G6 G7",
-    "goodDay:order:all: n 634 [139, 495], effect 0.77, q 1, failed G3 G4 G5 G6 G7",
-    "goodDay:timeOfDay:all: n 634 [52, 582], effect 5.4, q 0.0065, shown",
+    "comeback:10: n 17 [1], failed G1",
+    "comeback:21: n 34 [2], shown",
+    "goodDay:daysOff:all: n 760 [230, 530], effect 0.14, q 1, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:all: n 460 [370, 90], effect 0.98, q 0.4385, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-bench-press-barbell: n 47 [37, 10], effect 0.14, q 0.9411, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-bent-over-one-arm-row-dumbbell: n 46 [37, 9], effect 0.42, q 0.9411, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-bicep-curl-dumbbell: n 46 [37, 9], effect 0.45, q 0.5982, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-bulgarian-split-squat-dumbbell: n 46 [38, 8], effect 1.22, q 0.5037, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-deadlift-barbell: n 46 [37, 9], effect 4.34, q 0.7367, failed G4 G5",
+    "goodDay:gym:seed-incline-bench-press-dumbbell: n 43 [34, 9], effect 1.28, q 0.4385, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-lateral-raise-dumbbell: n 47 [37, 10], effect 0.79, q 0.5982, failed G3 G4 G5 G6 G7",
+    "goodDay:gym:seed-overhead-press-barbell: n 47 [37, 10], effect 1.79, q 0.4385, failed G3 G4 G5 G7",
+    "goodDay:gym:seed-romanian-deadlift-barbell: n 46 [38, 8], effect 4.06, q 0.5185, failed G4 G5 G6",
+    "goodDay:gym:seed-squat-barbell: n 46 [38, 8], effect 1.85, q 0.5982, failed G3 G4 G5 G6 G7",
+    "goodDay:order:all: n 760 [139, 621], effect 0.36, q 1, failed G3 G4 G5 G6 G7",
+    "goodDay:timeOfDay:all: n 760 [58, 702], effect 5.13, q 0.0075, shown",
     "goodDay:timeOfDay:seed-bench-press-barbell: n 47 [47], failed G1",
     "goodDay:timeOfDay:seed-bulgarian-split-squat-dumbbell: n 46 [46], failed G1",
     "goodDay:timeOfDay:seed-incline-bench-press-dumbbell: n 43 [43], failed G1",
-    "goodDay:timeOfDay:seed-lateral-raise-dumbbell: n 33 [33], failed G1",
+    "goodDay:timeOfDay:seed-lateral-raise-dumbbell: n 47 [47], failed G1",
     "goodDay:timeOfDay:seed-leg-press: n 46 [46], failed G1",
-    "goodDay:timeOfDay:seed-lying-leg-curl-machine: n 33 [33], failed G1",
+    "goodDay:timeOfDay:seed-lying-leg-curl-machine: n 46 [46], failed G1",
     "goodDay:timeOfDay:seed-overhead-press-barbell: n 47 [47], failed G1",
     "goodDay:timeOfDay:seed-romanian-deadlift-barbell: n 46 [46], failed G1",
     "goodDay:timeOfDay:seed-squat-barbell: n 46 [46], failed G1",
-    "repRange:all: n 28 [3, 23, 2], failed G1",
-    "repRange:seed-face-pull-cable: n 6 [5, 1], failed G1",
-    "repRange:seed-lateral-raise-dumbbell: n 7 [6, 1], failed G1",
+    "goodDay:timeOfDay:seed-triceps-rope-pushdown-cable: n 47 [47], failed G1",
+    "repRange:all: n 51 [39, 12], effect 2.21, q 0.5982, failed G4 G5",
+    "repRange:seed-face-pull-cable: n 8 [5, 3], failed G1",
+    "repRange:seed-lat-pulldown-cable: n 9 [6, 3], failed G1",
+    "repRange:seed-lateral-raise-dumbbell: n 8 [6, 2], failed G1",
+    "repRange:seed-lying-leg-curl-machine: n 8 [5, 3], failed G1",
     "repRange:seed-overhead-press-barbell: n 6 [1, 5], failed G1",
     "repRange:seed-romanian-deadlift-barbell: n 4 [1, 3], failed G1",
     "repRange:seed-squat-barbell: n 5 [1, 4], failed G1",
+    "repRange:seed-triceps-rope-pushdown-cable: n 6 [5, 1], failed G1",
     "setRange:biceps_long+biceps_short: n 9 [9, 0, 0], failed G1",
+    "setRange:calves: n 4 [4, 0, 0], failed G1",
     "setRange:chest_lower: n 9 [9, 0, 0], failed G1",
     "setRange:chest_mid: n 9 [9, 0, 0], failed G1",
     "setRange:chest_upper: n 9 [9, 0, 0], failed G1",
@@ -92,13 +97,12 @@
     "setRange:lats: n 9 [9, 0, 0], failed G1",
     "setRange:lower_back: n 9 [9, 0, 0], failed G1",
     "setRange:quads: n 9 [9, 0, 0], failed G1",
-    "setRange:rear_delts: n 7 [7, 0, 0], failed G1",
-    "setRange:side_delts: n 7 [7, 0, 0], failed G1",
-    "setRange:triceps_lateral: n 6 [6, 0, 0], failed G1",
+    "setRange:rear_delts: n 9 [9, 0, 0], failed G1",
+    "setRange:side_delts: n 9 [9, 0, 0], failed G1",
+    "setRange:triceps_lateral: n 9 [9, 0, 0], failed G1",
     "setRange:upper_back: n 9 [9, 0, 0], failed G1"
   ],
   "notEnough": [
-    "Set ranges: needs 12 usable 4-week windows; you have 9.",
-    "Rep ranges: needs 4 usable 4-week windows in each of two rep ranges for a lift; your closest has 1."
+    "Set ranges: needs 12 usable 4-week windows; you have 9."
   ]
 }

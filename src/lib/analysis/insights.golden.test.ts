@@ -65,7 +65,8 @@ describe('what works for you on the demo data (golden file)', () => {
   it('shows a good-day insight and the comeback history, and says what the window kinds still need', () => {
     const { result } = demoRun();
     expect(result.insights.map((i) => i.id)).toEqual(['goodDay:timeOfDay:all', 'comeback:21']);
-    expect(result.notEnough.map((x) => x.kind)).toEqual(['setRange', 'repRange']);
+    // Since the rep cut-off went from 12 to 15 (D12) the demo has enough rep-range windows to test; that test fails its gates.
+    expect(result.notEnough.map((x) => x.kind)).toEqual(['setRange']);
     expect(result.notEnough[0].text).toBe('Set ranges: needs 12 usable 4-week windows; you have 9.');
   });
 });

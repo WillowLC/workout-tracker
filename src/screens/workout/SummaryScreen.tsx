@@ -79,7 +79,8 @@ export function SummaryScreen() {
           volume={formatVolume(volumeKg, settings.unit)}
           comparison={<>
             {pick && <VolumeComparisonLine volume={formatVolume(volumeKg, settings.unit)} comparison={formatComparison(pick)} className="text-center" />}
-            {race && raceText && <RaceSummaryLine standing={raceLine(race).standing} text={raceText} />}
+            {/* Comeback day (D3): the comeback line below says how close you are instead. */}
+            {race && raceText && !comeback && <RaceSummaryLine standing={raceLine(race).standing} text={raceText} />}
             {comeback && <ComebackSummaryLine text={progressText(comeback)} back={comeback.back} total={comeback.total} />}
           </>}
           sets={completedSetCount(w, settings.countWarmupsInStats)}

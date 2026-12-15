@@ -145,7 +145,7 @@ const baseView: InsightsView = {
   source: 'real',
   insights: FIX_INSIGHTS,
   notEnough: [],
-  excluded: { suspects: excluded.suspects, unreliableLifts: excluded.unreliableLifts, otherGymSessions: [], noBodyweight: [] },
+  excluded: { suspects: excluded.suspects, unreliableLifts: excluded.unreliableLifts, highRepMismatch: [], otherGymSessions: [], noBodyweight: [] },
   workoutCount: 210,
   firstWorkoutAt: at(420),
   usableWindows: 12,

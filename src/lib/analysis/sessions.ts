@@ -10,7 +10,7 @@ import { bodyweightLookupFrom } from '../../domain/bodyweight';
 import { estimate1RM, statSets } from '../../domain/records';
 import type { Period } from '../../domain/muscles';
 import { DAY_MS } from '../../domain/muscles';
-import { E1RM_MAX_REPS, GYM_SPECIFIC_EQUIPMENT } from './config';
+import { E1RM_MAX_REPS, GYM_SPECIFIC_EQUIPMENT, HIGH_REP_FROM, HIGH_REP_MAX_DISAGREEMENT, HIGH_REP_MIN_PAIRS, HIGH_REP_WINDOW_DAYS } from './config';
 import { asPerformanceSet, hasEffectiveLoad, needsBodyweight, NO_BODYWEIGHT, validReps, type BodyweightLookup } from './loads';
 import { splitSuspects } from './quality';
 import { median } from './stats';
@@ -122,6 +122,32 @@ export function isReliableLift(medianWorkingReps: number, maxReps = E1RM_MAX_REP
   return Number.isFinite(medianWorkingReps) && medianWorkingReps <= maxReps;
 }
 
+/**
+ * High-rep sense check (decision D12). Sessions whose best set has more than
+ * HIGH_REP_FROM reps are compared with the same lift's lower-rep sessions at
+ * the same gym within HIGH_REP_WINDOW_DAYS: each one's e1RM over the median of
+ * its neighbours. Returns the median of those ratios and how many high-rep
+ * sessions had neighbours, or undefined when fewer than HIGH_REP_MIN_PAIRS did
+ * (nothing to check against: a lift only ever done at high reps).
+ */
+export function highRepAgreement(sessions: readonly Pick<SessionPerformance, 'at' | 'gymKey' | 'reps' | 'e1rmKg'>[]): { ratio: number; pairs: number } | undefined {
+  const window = HIGH_REP_WINDOW_DAYS * DAY_MS;
+  const low = sessions.filter((s) => s.reps <= HIGH_REP_FROM);
+  const ratios: number[] = [];
+  for (const h of sessions) {
+    if (h.reps <= HIGH_REP_FROM) continue;
+    const near = low.filter((l) => l.gymKey === h.gymKey && Math.abs(l.at - h.at) <= window).map((l) => l.e1rmKg);
+    if (near.length) ratios.push(h.e1rmKg / median(near));
+  }
+  if (ratios.length < HIGH_REP_MIN_PAIRS) return undefined;
+  return { ratio: median(ratios), pairs: ratios.length };
+}
+
+/** True when high-rep estimates disagree with the lift's heavier sets by more than HIGH_REP_MAX_DISAGREEMENT. */
+export function highRepDisagrees(ratio: number): boolean {
+  return Math.abs(Math.log(ratio)) > Math.log(1 + HIGH_REP_MAX_DISAGREEMENT);
+}
+
 /** Median reps of every working set of a lift in the given workouts; NaN when it has none. */
 export function liftMedianWorkingReps(workouts: readonly Workout[], exerciseId: string, countWarmups: boolean): number {
   const reps: number[] = [];
@@ -199,6 +225,11 @@ export interface Excluded {
   suspects: Suspect[];
   /** Lifts trained mostly above E1RM_MAX_REPS. */
   unreliableLifts: { exerciseId: string; medianWorkingReps: number }[];
+  /**
+   * Lifts whose high-rep sessions (best set above HIGH_REP_FROM reps) were left out because their
+   * estimates disagreed with the lift's lower-rep sessions: ratio is high-rep e1RM over lower-rep e1RM.
+   */
+  highRepMismatch: { exerciseId: string; ratio: number; sessions: number }[];
   /** Gym-specific lifts at a gym other than their reference gym, with no confident conversion. */
   otherGymSessions: { exerciseId: string; workoutId: string; gymKey: string }[];
   /** Bodyweight-based lifts: sessions with working sets but no bodyweight known for the day. */
@@ -246,7 +277,7 @@ export function prepareAnalysis(input: AnalysisInput): AnalysisData {
   const workouts = input.period
     ? picked.workouts.filter((w) => w.startedAt >= input.period!.start && w.startedAt < input.period!.end)
     : picked.workouts;
-  const excluded: Excluded = { suspects: [], unreliableLifts: [], otherGymSessions: [], noBodyweight: [] };
+  const excluded: Excluded = { suspects: [], unreliableLifts: [], highRepMismatch: [], otherGymSessions: [], noBodyweight: [] };
   const lifts = new Map<string, LiftSeries>();
   const bodyweight = input.bodyweight ?? (input.bodyweightEntries ? analysisBodyweight(input.bodyweightEntries, picked.source) : NO_BODYWEIGHT);
   const opts: SessionOptions = { ...input, bodyweight };
@@ -268,7 +299,7 @@ export function prepareAnalysis(input: AnalysisInput): AnalysisData {
     const ex = input.exercises.get(exerciseId);
     if (!ex || !hasEffectiveLoad(ex.trackingType)) continue;
     const t = ex.trackingType;
-    const raw: SessionPerformance[] = [];
+    let raw: SessionPerformance[] = [];
     let missingBw = 0;
     for (const w of ws) {
       const sp = sessionPerformance(w, exerciseId, t, opts);
@@ -280,6 +311,13 @@ export function prepareAnalysis(input: AnalysisInput): AnalysisData {
     const medianWorkingReps = liftMedianWorkingReps(ws, exerciseId, input.countWarmups);
     const reliable = isReliableLift(medianWorkingReps);
     if (!reliable && Number.isFinite(medianWorkingReps)) excluded.unreliableLifts.push({ exerciseId, medianWorkingReps });
+    // Sense check: high-rep estimates must agree with the lift's own heavier sets, or they are left out.
+    const agreement = highRepAgreement(raw);
+    if (agreement && highRepDisagrees(agreement.ratio)) {
+      const kept = raw.filter((s) => s.reps <= HIGH_REP_FROM);
+      excluded.highRepMismatch.push({ exerciseId, ratio: agreement.ratio, sessions: raw.length - kept.length });
+      raw = kept;
+    }
     if (!raw.length) continue;
 
     const gymSpecific = isGymSpecific(ex.equipment);

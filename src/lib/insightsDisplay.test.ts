@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Insight } from './analysis/insights';
 import { isTestedInsight } from './analysis/insights';
 import {
-  adoptLabel, adoptSummary, adoptedTargets, basedOnText, binLabel, chancePct, chartBins, chartText, comebackLines, droppedWindowsText, emptyText,
+  adoptLabel, adoptSummary, adoptedTargets, basedOnText, tileBasedOnText, highRepMismatchText, binLabel, chancePct, chartBins, chartText, comebackLines, droppedWindowsText, emptyText,
   evidenceLines, groupInsights, isAdopted, learningItems, monthRange, skippedSessionsText, strengthLabel, suspectLine, topInsight, unreliableLiftText,
 } from './insightsDisplay';
 import {
@@ -75,6 +75,15 @@ describe('card text', () => {
     expect(basedOnText(FIX_SET_RANGE)).toMatch(/^Based on 19 4-week blocks · \w{3} 2025–\w{3} 2026$/);
     expect(basedOnText(FIX_GOOD_DAY)).toMatch(/^Based on 634 sessions · /);
     expect(basedOnText(FIX_COMEBACK)).toMatch(/^Based on 2 breaks and 32 lift restarts · /);
+    // The home tile's one line (D11): no "Based on", so the period fits at 360 px.
+    expect(tileBasedOnText(FIX_SET_RANGE)).toMatch(/^19 4-week blocks · \w{3} 2025–\w{3} 2026$/);
+    expect(tileBasedOnText(FIX_GOOD_DAY)).toMatch(/^634 sessions · /);
+    expect(tileBasedOnText(FIX_COMEBACK)).toMatch(/^2 breaks, 32 restarts · /);
+  });
+
+  it('words the high-rep sense check (D12)', () => {
+    expect(highRepMismatchText('Lat Pulldown', { ratio: 1.14, sessions: 3 })).toBe('Lat Pulldown: 3 sessions with more than 12 reps, whose estimates came out 14% above your heavier sets');
+    expect(highRepMismatchText('Leg Curl', { ratio: 0.87, sessions: 1 })).toBe('Leg Curl: 1 session with more than 12 reps, whose estimates came out 13% below your heavier sets');
     expect(basedOnText({ ...FIX_REP_RANGE, id: 'repRange:all', exerciseId: undefined })).toMatch(/^Based on 13 4-week blocks across 1 lift · /);
   });
 

@@ -4,7 +4,7 @@
 // one decimal at most, units follow the setting.
 import type { Muscle, RepRange, Settings } from '../domain/types';
 import { MUSCLE_LABELS } from '../domain/muscles';
-import { BACK_TO_BASELINE, BREAK_MIN_DAYS, COMEBACK_TRACK_WEEKS, FDR_Q, GOOD_DAY_MAX_GAP_DAYS, STRONG_BIN_FACTOR, STRONG_Q, WINDOW_MIN_SESSIONS, WINDOW_MIN_WORKOUTS } from './analysis/config';
+import { BACK_TO_BASELINE, BREAK_MIN_DAYS, COMEBACK_TRACK_WEEKS, E1RM_MAX_REPS, FDR_Q, HIGH_REP_FROM, GOOD_DAY_MAX_GAP_DAYS, STRONG_BIN_FACTOR, STRONG_Q, WINDOW_MIN_SESSIONS, WINDOW_MIN_WORKOUTS } from './analysis/config';
 import {
   formatRate, isTestedInsight, type DroppedWindow, type Insight, type InsightAction, type InsightKind, type NotEnoughData, type TestedInsight,
 } from './analysis/insights';
@@ -104,6 +104,17 @@ export function basedOnText(i: Insight): string {
   if (i.kind === 'goodDay') return `Based on ${plural(n, 'session')} · ${range}`;
   if (i.kind === 'repRange' && !i.exerciseId) return `Based on ${plural(n, '4-week block')} across ${plural(liftsOf(i), 'lift')} · ${range}`;
   return `Based on ${plural(n, '4-week block')} · ${range}`;
+}
+
+/**
+ * The home tile's one-line version of basedOnText (D11): no "Based on", so the
+ * period always fits at 360 px. "760 sessions · Nov 2025–Dec 2026",
+ * "12 4-week blocks · Feb–Aug 2026", "2 breaks, 34 restarts · Feb–Aug 2026".
+ */
+export function tileBasedOnText(i: Insight): string {
+  const range = monthRange(i.evidence.dateRange.from, i.evidence.dateRange.to);
+  if (!isTestedInsight(i)) return `${plural(i.evidence.breaks, 'break')}, ${plural(i.evidence.n, 'restart')} · ${range}`;
+  return `${plural(i.evidence.n, i.kind === 'goodDay' ? 'session' : '4-week block')} · ${range}`;
 }
 
 /** A value in the insight's own unit: "+2.1% a month", "+3.0%". */
@@ -245,7 +256,17 @@ export function unreliableLiftText(name: string, medianReps: number): string {
   return Number.isFinite(medianReps) ? `${name} (median ${Math.round(medianReps)} reps)` : name;
 }
 
-export const UNRELIABLE_INTRO = 'Left out because they are mostly trained above 12 reps, where 1-rep-max estimates are rough:';
+export const UNRELIABLE_INTRO = `Left out because they are mostly trained above ${E1RM_MAX_REPS} reps, where 1-rep-max estimates are rough:`;
+
+/**
+ * "Lat Pulldown: 3 sessions with more than 12 reps, whose estimates came out 14% above your heavier sets."
+ * The high-rep sense check (decision D12) left these sessions out.
+ */
+export function highRepMismatchText(name: string, m: { ratio: number; sessions: number }): string {
+  const pct = Math.round(Math.abs(m.ratio - 1) * 100);
+  return `${name}: ${plural(m.sessions, 'session')} with more than ${HIGH_REP_FROM} reps, whose estimates came out ${pct}% ${m.ratio > 1 ? 'above' : 'below'} your heavier sets`;
+}
+export const HIGH_REP_MISMATCH_INTRO = 'Left out because their 1-rep-max estimates did not agree with the same lift at lower reps:';
 export const SUSPECT_INTRO = 'Left out because they look like a typo (tap to check the workout):';
 
 export function skippedSessionsText(n: number | undefined): string | undefined {

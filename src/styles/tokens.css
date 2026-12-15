@@ -4,6 +4,9 @@
    the Workout tab redesign: warm graphite cards, grey completed rows, orange for
    BEST / PR / timer / Add / ticks. */
 :root {
+  /* Native controls (date pickers, their calendar pop-ups, scrollbars) follow the
+     system theme like the rest of the app (D5). No effect in light mode. */
+  color-scheme: light dark;
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   /* Big numbers and titles on the Workout tab tiles (bundled, see index.css). */
   --font-display: 'Space Grotesk', var(--font-sans);

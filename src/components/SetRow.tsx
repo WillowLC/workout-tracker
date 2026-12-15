@@ -18,13 +18,15 @@ const isSide = (k: SetColumnKey): k is 'repsLeft' | 'repsRight' | 'durationLeft'
 /**
  * Left and right inputs don't fit at 360 px with the usual widths, least of
  * all with RPE on, so rows tracked by side use a compact grid: narrower inputs
- * and gaps, and a PREVIOUS cell that wraps onto two lines.
+ * and gaps, and a PREVIOUS cell that wraps onto two lines. With RPE on, every
+ * row uses it (D4): otherwise PREVIOUS is cut to "8…" at 360 px.
  */
-export const isCompactRow = (columns: SetColumn[]) => columns.some((c) => isSide(c.key));
+const isSideRow = (columns: SetColumn[]) => columns.some((c) => isSide(c.key));
+export const isCompactRow = (columns: SetColumn[], showRpe: boolean) => showRpe || isSideRow(columns);
 
 /** `narrow`: inside a superset bracket, where the card is a little narrower. */
 export function setGridStyle(columns: SetColumn[], showRpe: boolean, narrow = false): CSSProperties {
-  if (isCompactRow(columns)) {
+  if (isCompactRow(columns, showRpe)) {
     const width = (c: SetColumn) =>
       c.key === 'durationLeft' || c.key === 'durationRight' ? (narrow ? 58 : 64) : isSide(c.key) ? (narrow ? 36 : 38) : narrow ? 48 : 52;
     const small = narrow ? 34 : 36;
@@ -43,7 +45,7 @@ export function SetTableHeader({ columns, showRpe, previousNote, narrow }: { col
     <div className={`grid gap-1.5 py-1 text-[11px] font-bold tracking-[.06em] text-muted uppercase ${narrow ? 'px-2.5' : 'px-3'}`} style={setGridStyle(columns, showRpe, narrow)} aria-hidden>
       <span className="text-center">Set</span>
       {/* With RPE on, a side-tracked row's PREVIOUS column is too narrow for the full word. */}
-      <span className="text-center">{isCompactRow(columns) && showRpe ? 'Prev' : 'Previous'}{previousNote && <span className="block normal-case tracking-normal font-medium text-[10px] leading-none text-warning">{previousNote}</span>}</span>
+      <span className="text-center">{isSideRow(columns) && showRpe ? 'Prev' : 'Previous'}{previousNote && <span className="block normal-case tracking-normal font-medium text-[10px] leading-none text-warning">{previousNote}</span>}</span>
       {columns.map((c) => (
         <span key={c.key} className="text-center">{c.label}</span>
       ))}
@@ -160,7 +162,7 @@ export function SetRow(p: SetRowProps) {
       >
         <SetTypeBadge type={p.type} label={p.label} onClick={p.onTypeClick} />
         <div className="min-w-0 flex items-center justify-center gap-[5px]">
-          <PreviousCell text={p.previousText} onClick={p.onPreviousClick} wrap={isCompactRow(p.columns)} adjusted={p.previousAdjusted} />
+          <PreviousCell text={p.previousText} onClick={p.onPreviousClick} wrap={isCompactRow(p.columns, p.showRpe)} adjusted={p.previousAdjusted} />
           {p.prKinds && p.prKinds.length > 0 && <PRBadge kinds={p.prKinds} compact />}
           {p.beat && p.completed && <BeatMark />}
         </div>

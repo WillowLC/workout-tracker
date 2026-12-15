@@ -7,6 +7,7 @@
 // the pipeline, so a pipeline bug cannot vouch for itself.
 import type { Exercise, TrackingType, Workout } from '../../domain/types';
 import { checkE1RM } from '../../domain/e1rmCheck';
+import { estimate1RM } from '../../domain/records';
 import { statSets } from '../../domain/records';
 import { reportInvariant } from '../invariants';
 import { BOUNDS, E1RM_MAX_REPS } from './config';
@@ -58,10 +59,23 @@ export function checkE1RMAgainstLoads(e1rmKg: number, loadsKg: Iterable<number>,
   return v ? [{ check: `analysis.e1rm-${v.rule}`, detail: { ...where, valueKg: v.valueKg, heaviestKg: v.heaviestKg } }] : [];
 }
 
-/** Each session performance passes the e1RM rule against its own performance sets. */
-export function checkSessionPerformances(sessions: readonly SessionPerformance[]): Violation[] {
+/**
+ * Sense check from above (decision D12): an e1RM from sets of at most
+ * `maxReps` reps is never more than the heaviest of those sets times what the
+ * formula gives at `maxReps` (about 1.47 at 15 reps). A higher value means a
+ * pipeline or unit bug (a pound/kilogram mix-up is 2.2 times), never a real lift.
+ */
+export function checkE1RMCeiling(e1rmKg: number, heaviestKg: number, maxReps: number, where: Record<string, string | number>): Violation[] {
+  if (!Number.isFinite(e1rmKg) || !(heaviestKg > 0)) return [];
+  const ceiling = estimate1RM(heaviestKg, maxReps)!;
+  return e1rmKg <= ceiling * (1 + EPS) ? [] : [{ check: 'analysis.e1rm-above-ceiling', detail: { ...where, valueKg: e1rmKg, heaviestKg, ceilingKg: ceiling } }];
+}
+
+/** Each session performance passes the e1RM rules (floor and ceiling) against its own performance sets. */
+export function checkSessionPerformances(sessions: readonly SessionPerformance[], maxReps = E1RM_MAX_REPS): Violation[] {
   return sessions.flatMap((s) => [
     ...checkE1RMAgainstLoads(s.e1rmKg, [s.heaviestLoadKg, s.loadKg], { exerciseId: s.exerciseId, workoutId: s.workoutId }),
+    ...checkE1RMCeiling(s.e1rmKg, s.heaviestLoadKg, maxReps, { exerciseId: s.exerciseId, workoutId: s.workoutId }),
     ...checkFinite('valueKg', s.valueKg),
     ...checkCount('performanceSets', s.performanceSets),
   ]);

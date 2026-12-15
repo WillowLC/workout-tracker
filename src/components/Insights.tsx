@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import type { Settings } from '../domain/types';
 import { isTestedInsight, type Insight, type InsightAction, type TestedInsight } from '../lib/analysis/insights';
 import {
-  SUSPECT_INTRO, UNRELIABLE_INTRO, adoptLabel, adoptSummary, adoptedText, basedOnText, binUnit, chartBins, chartCaption, chartText, comebackLines,
+  HIGH_REP_MISMATCH_INTRO, SUSPECT_INTRO, UNRELIABLE_INTRO, adoptLabel, highRepMismatchText, adoptSummary, adoptedText, basedOnText, binUnit, chartBins, chartCaption, chartText, comebackLines,
   droppedWindowsText, evidenceLines, isAdopted, skippedSessionsText, strengthLabel, suspectLine, unreliableLiftText, type LearningItem,
 } from '../lib/insightsDisplay';
 import { Button, Sheet } from './ui';
@@ -72,6 +72,7 @@ export function InsightEvidence({ insight, names, unit }: { insight: Insight; na
   const dropped = droppedWindowsText(isTestedInsight(insight) ? ex.windowsDropped.filter((d) => !d.exerciseId || !insight.exerciseId || d.exerciseId === insight.exerciseId) : []);
   const skipped = skippedSessionsText(ex.sessionsSkipped);
   const unreliable = ex.unreliableLifts.map((l) => unreliableLiftText(names(l.exerciseId), l.medianWorkingReps));
+  const mismatch = (ex.highRepMismatch ?? []).map((m) => highRepMismatchText(names(m.exerciseId), m));
   const comeback = comebackLines(insight);
   return (
     <div className="flex flex-col gap-3 text-[13px] leading-5 text-secondary">
@@ -84,12 +85,18 @@ export function InsightEvidence({ insight, names, unit }: { insight: Insight; na
           </div>
         </>
       )}
-      {(dropped || skipped || unreliable.length > 0 || ex.suspects.length > 0) && (
+      {(dropped || skipped || unreliable.length > 0 || mismatch.length > 0 || ex.suspects.length > 0) && (
         <div className="flex flex-col gap-2">
           <p className="font-semibold text-text">What was left out</p>
           {dropped && <p>{dropped}</p>}
           {skipped && <p>{skipped}</p>}
           {unreliable.length > 0 && <p>{UNRELIABLE_INTRO} {unreliable.join(', ')}.</p>}
+          {mismatch.length > 0 && (
+            <div>
+              <p>{HIGH_REP_MISMATCH_INTRO}</p>
+              <Lines lines={mismatch.map((l) => `${l}.`)} />
+            </div>
+          )}
           {ex.suspects.length > 0 && (
             <div>
               <p>{SUSPECT_INTRO}</p>

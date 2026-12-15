@@ -137,6 +137,8 @@ export interface DroppedWindow {
 export interface InsightExcluded {
   suspects: Suspect[];
   unreliableLifts: Excluded['unreliableLifts'];
+  /** Lifts whose high-rep sessions failed the sense check (optional: absent on items cached before it existed). */
+  highRepMismatch?: Excluded['highRepMismatch'];
   windowsDropped: DroppedWindow[];
   /** Good days: sessions with no expected value (too few earlier sessions, or after a gap of more than 21 days). */
   sessionsSkipped?: number;
@@ -391,6 +393,7 @@ function setRangeCandidates(ctx: Context): Candidate[] {
       excluded: {
         suspects: ctx.excluded.suspects.filter((s) => liftIds.has(s.exerciseId)),
         unreliableLifts: ctx.excluded.unreliableLifts.filter((u) => ctx.exercises.get(u.exerciseId)?.primaryMuscles?.includes(muscle)),
+        highRepMismatch: ctx.excluded.highRepMismatch.filter((m) => liftIds.has(m.exerciseId)),
         windowsDropped,
       },
     };
@@ -463,6 +466,7 @@ function repRangeCandidates(ctx: Context): Candidate[] {
       repRangeCandidate(`repRange:${id}`, units, false, MIN_WINDOWS_PER_BIN * 2, {
         suspects: ctx.excluded.suspects.filter((s) => s.exerciseId === id),
         unreliableLifts: [],
+        highRepMismatch: ctx.excluded.highRepMismatch.filter((m) => m.exerciseId === id),
         windowsDropped,
       }, id),
     );
@@ -472,6 +476,7 @@ function repRangeCandidates(ctx: Context): Candidate[] {
       repRangeCandidate('repRange:all', pooled, true, MIN_WINDOWS_TOTAL, {
         suspects: ctx.excluded.suspects.filter((s) => pooledLifts.has(s.exerciseId)),
         unreliableLifts: ctx.excluded.unreliableLifts,
+        highRepMismatch: ctx.excluded.highRepMismatch.filter((m) => pooledLifts.has(m.exerciseId)),
         windowsDropped: pooledDropped,
       }),
     );
@@ -568,6 +573,7 @@ function goodDayCandidates(ctx: Context): Candidate[] {
         excluded: {
           suspects: ctx.excluded.suspects.filter((s) => liftIds.has(s.exerciseId)),
           unreliableLifts: level.exerciseId ? [] : ctx.excluded.unreliableLifts,
+          highRepMismatch: ctx.excluded.highRepMismatch.filter((m) => liftIds.has(m.exerciseId)),
           windowsDropped: [],
           sessionsSkipped: skippedOf(level.exerciseId),
         },
@@ -916,7 +922,7 @@ export function whatWorksForYou(input: WhatWorksInput): WhatWorksResult {
         sentence: comebackSentence(g),
         strength: 'moderate',
         evidence,
-        excluded: { suspects: ctx.excluded.suspects, unreliableLifts: ctx.excluded.unreliableLifts, windowsDropped: [] },
+        excluded: { suspects: ctx.excluded.suspects, unreliableLifts: ctx.excluded.unreliableLifts, highRepMismatch: ctx.excluded.highRepMismatch, windowsDropped: [] },
       });
     }
   }

@@ -13,6 +13,7 @@ import { IS_NATIVE } from './platform/native';
 const NativeKeepers = IS_NATIVE ? lazy(() => import('./platform/NativeKeepers')) : null;
 import { TabBar, ResumeBar, ToastView, UpdateBanner } from './components/shell';
 import { PRToast } from './components/PRToast';
+import { Welcome } from './components/Welcome';
 import { RestTimerKeeper, useRestStatus } from './screens/workout/RestTimerControls';
 import { CalibrationKeeper } from './lib/calibrationCache';
 import { ComebackKeeper } from './lib/comebackCache';
@@ -80,6 +81,7 @@ function Layout() {
       <CalibrationKeeper />
       <ComebackKeeper />
       {!fullScreen && <TabBar />}
+      <Welcome />
     </div>
   );
 }

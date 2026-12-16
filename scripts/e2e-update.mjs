@@ -15,6 +15,7 @@ step('open app, SW active, create data');
 await page.goto(BASE);
 await page.evaluate(() => navigator.serviceWorker.ready);
 await page.reload(); // now controlled by the SW
+await page.getByRole('button', { name: 'Get started' }).click();
 await page.getByRole('button', { name: 'Start empty workout' }).click();
 await page.getByRole('button', { name: 'Add Exercises' }).click();
 await page.getByRole('searchbox').fill('Squat (Barbell)');

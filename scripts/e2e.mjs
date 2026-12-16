@@ -26,8 +26,13 @@ async function addExercise(name) {
   await page.getByRole('button', { name: new RegExp('^' + name.replace(/[()]/g, '\\$&')) }).first().click();
 }
 
-step('fresh load + service worker');
+step('fresh load: welcome screen, then service worker');
 await page.goto(BASE);
+await page.getByRole('heading', { name: 'A workout log that stays on your phone' }).waitFor();
+await page.getByRole('button', { name: 'Terms of use' }).click();
+await page.getByRole('heading', { name: 'Using Jim' }).waitFor();
+await page.goBack();
+await page.getByRole('button', { name: 'Get started' }).click();
 await page.getByRole('button', { name: 'Start empty workout' }).waitFor();
 await page.evaluate(() => navigator.serviceWorker.ready);
 assert(await page.evaluate(() => !!navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true)), 'SW registered');

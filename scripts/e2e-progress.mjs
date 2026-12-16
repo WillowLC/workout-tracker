@@ -27,6 +27,7 @@ async function addExercise(name) {
 
 step('fresh load → Settings → Load demo data');
 await page.goto(BASE);
+await page.getByRole('button', { name: 'Get started' }).click();
 await page.getByRole('button', { name: 'Start empty workout' }).waitFor();
 await page.getByRole('link', { name: /Settings/ }).click();
 // Developer options are hidden until the version line is tapped 7 times.

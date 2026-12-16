@@ -45,3 +45,10 @@ export function exerciseMedia(exerciseId: string): ExerciseMedia | undefined {
 }
 
 export const MEDIA_EXERCISE_IDS = Object.keys(RAW);
+
+/** Every exercise whose photos need crediting (not public domain), for Credits and licences. */
+export function creditedPhotos(): { exerciseId: string; credits: PhotoCredit[]; note?: string }[] {
+  return Object.entries(RAW)
+    .filter(([, r]) => r.credits?.length)
+    .map(([exerciseId, r]) => ({ exerciseId, credits: r.credits!, note: r.note }));
+}

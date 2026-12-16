@@ -225,6 +225,9 @@ export function SettingsScreen() {
             <Row label={`Error log (${errorCount})`} hint="Crashes and failed checks on this phone. Never includes workout data.">
               <Button size="sm" onClick={() => navigate('/settings/errors')}>Open</Button>
             </Row>
+            <Row label="About Jim" hint="Privacy, terms, health and safety, credits and licences, help">
+              <Button size="sm" onClick={() => navigate('/settings/about')}>Open</Button>
+            </Row>
           </Card>
         </section>
 

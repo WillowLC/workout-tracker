@@ -1,0 +1,12 @@
+Copyright (c) 2026 the author of Jim. All rights reserved.
+
+This repository and everything in it (source code, design, icons,
+illustrations, exercise guides and documentation) is proprietary. No licence
+is granted to use, copy, modify, merge, publish, distribute, sublicense or sell
+any part of it, except where applicable law expressly allows it.
+
+Third-party material included in Jim (exercise photos, the Space Grotesk font
+and open-source packages) remains under its own licence. The full list, with
+licence texts, is in the app under Settings, About, Credits and licences, and
+is generated from src/data/licenses.generated.json and
+src/db/exerciseMedia.generated.json.

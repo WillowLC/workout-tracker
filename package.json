@@ -23,7 +23,9 @@
     "media": "node scripts/fetch-exercise-media.mjs",
     "licenses": "node scripts/licenses.mjs",
     "ios:sync": "npm run build && cap sync ios",
-    "ios:open": "cap open ios"
+    "ios:open": "cap open ios",
+    "store:screens": "node scripts/app-store-screens.mjs",
+    "legal:site": "vite-node scripts/legal-site.ts"
   },
   "dependencies": {
     "@capacitor/app": "8.1.2",

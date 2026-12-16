@@ -52,6 +52,8 @@ The component gallery for design work is at **`/dev/components`**. It shows ever
 | `README.md` (this file) | Developers, Claude Code | Setup, deploys, folder structure, every rule as implemented |
 | [`docs/product-overview.md`](docs/product-overview.md) | Brainstorming new features | What Jim does today, screen by screen, the data it keeps, what it computes, and known gaps |
 | [`docs/design-brief.md`](docs/design-brief.md) | A UI redesign (Claude Design) | Users, constraints, every screen and component with its states, the token system and the hand-off format |
+| [`docs/native-ios.md`](docs/native-ios.md) | Building the iPhone app | Capacitor project, what differs from the web app (automatic backups, share sheet, haptics, rest notifications), build and run |
+| [`docs/app-store/README.md`](docs/app-store/README.md) | Submitting to the App Store | Name and trademark check, listing text, keywords, privacy label and age rating answers, review notes, screenshots (`npm run store:screens`), support and legal pages (`npm run legal:site`), checklist |
 | `CLAUDE.md` | Claude Code | Hard rules: no emoji, never change the base path, run the tests |
 
 ## Stack

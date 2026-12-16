@@ -762,7 +762,7 @@ export function BackupTile({ ctx }: TileProps) {
   const showToast = useUiStore((s) => s.showToast);
   const stale = !last || ctx.now - last > 14 * DAY_MS;
   return (
-    <TileCard compact title="Backup" onOpen={async () => { await exportJsonBackup(); showToast('Backup saved'); }} openLabel="Back up now">
+    <TileCard compact title="Backup" onOpen={async () => { if (await exportJsonBackup()) showToast('Backup saved'); }} openLabel="Back up now">
       <span className="flex flex-col gap-1">
         <span className={`text-sm leading-snug ${stale ? 'text-warning' : ''}`}>{last ? `Last backup ${daysAgo(last, ctx.now).toLowerCase()}` : 'Not backed up yet'}</span>
         <span className="flex items-center gap-1.5 text-[13px] font-semibold text-accent"><IconDownload size={16} />Back up now</span>

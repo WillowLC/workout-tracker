@@ -10,6 +10,7 @@ import { currentFolder, suggestForFolder, type DaySuggestion } from '../domain/s
 import { sortedExercises } from '../domain/superset';
 import { daysAgo } from '../lib/format';
 import { isIOS, isStandalone } from '../pwa/storage';
+import { IS_NATIVE } from '../platform/native';
 import { Button, Card, ConfirmDialog, EmptyState, Sheet } from '../components/ui';
 import { InstallHint } from '../components/shell';
 import { JimLogo } from '../components/JimLogo';
@@ -114,7 +115,7 @@ export function WorkoutHome() {
     openBodyweight: () => setBwSheet(true),
     openReorder: () => setReordering(true),
   };
-  const showInstall = !editing && !meta.installHintDismissed && !isStandalone();
+  const showInstall = !IS_NATIVE && !editing && !meta.installHintDismissed && !isStandalone();
 
   return (
     <div>

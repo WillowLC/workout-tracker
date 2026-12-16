@@ -1,8 +1,9 @@
 // Generates the PWA / home-screen icons and favicon from the "Jim" wordmark
 // (scripts/jim-logo.json, outlined Space Grotesk glyphs + dumbbell "i").
 // Rasterised with Playwright's Chromium. Run: npm run icons
+// Also writes the iPhone app's icon and launch images when ios/ exists.
 import { chromium } from 'playwright';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const BG = '#141517';
 const logo = JSON.parse(readFileSync(new URL('./jim-logo.json', import.meta.url), 'utf8'));
@@ -40,5 +41,16 @@ await png('public/icons/icon-192.png', 192);
 await png('public/icons/icon-512.png', 512);
 await png('public/icons/icon-maskable-512.png', 512, { logoW: LOGO_W_MASKABLE });
 await png('public/icons/apple-touch-icon.png', 180);
-await browser.close();
 console.log('icons written to public/icons');
+
+// The native iPhone app (ios/, from Capacitor): the 1024 px App Store icon
+// (opaque, no alpha: Apple rejects transparency) and the launch screen images.
+const IOS = 'ios/App/App/Assets.xcassets';
+if (existsSync(IOS)) {
+  await png(`${IOS}/AppIcon.appiconset/AppIcon-512@2x.png`, 1024);
+  for (const f of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) {
+    await png(`${IOS}/Splash.imageset/${f}`, 2732, { logoW: 0.16 });
+  }
+  console.log(`iOS icon and launch images written to ${IOS}`);
+}
+await browser.close();

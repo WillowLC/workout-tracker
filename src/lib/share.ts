@@ -1,5 +1,6 @@
 // Export a DOM element (a recap card) as a PNG, fully offline.
 import { dateStamp } from './files';
+import { IS_NATIVE } from '../platform/native';
 
 /** Mobile browsers cap canvas size (iOS: about 16.7M pixels, 16,384 px a side). */
 const MAX_CANVAS_PIXELS = 16_000_000;
@@ -19,6 +20,11 @@ export async function shareElementAsPng(el: HTMLElement, name: string, opts: { b
     const blob = await toBlob(el, { pixelRatio, backgroundColor: bg, cacheBust: true });
     if (!blob) return 'failed';
     const filename = `${name}-${dateStamp()}.png`;
+    if (IS_NATIVE) {
+      // The iPhone app: the iOS share sheet via a temporary file (Web Share with files is unreliable in the web view).
+      const { blobToBase64, shareNativeFile } = await import('../platform/nativeFiles');
+      return await shareNativeFile(filename, await blobToBase64(blob), { base64: true, title: 'Jim recap' });
+    }
     const file = new File([blob], filename, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) {
       try {

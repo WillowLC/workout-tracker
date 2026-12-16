@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from './store/appStore';
 import { useUiStore } from './store/uiStore';
@@ -7,6 +7,10 @@ import { formatClock } from './domain/units';
 import { useNow } from './lib/useNow';
 import { PwaManager } from './pwa/PwaManager';
 import { requestPersistentStorage } from './pwa/storage';
+import { IS_NATIVE } from './platform/native';
+
+// iPhone app only: automatic backups, restore offer, rest notifications.
+const NativeKeepers = IS_NATIVE ? lazy(() => import('./platform/NativeKeepers')) : null;
 import { TabBar, ResumeBar, ToastView, UpdateBanner } from './components/shell';
 import { PRToast } from './components/PRToast';
 import { RestTimerKeeper, useRestStatus } from './screens/workout/RestTimerControls';
@@ -138,6 +142,8 @@ export function App() {
 
   useEffect(() => {
     void init().then(async () => {
+      // The iPhone app keeps its own automatic backups instead (platform/NativeKeepers.tsx).
+      if (IS_NATIVE) return;
       const granted = await requestPersistentStorage();
       await setMeta({ persistGranted: granted });
     });
@@ -145,8 +151,10 @@ export function App() {
 
   return (
     <>
-      <PwaManager />
+      {/* The App Store updates the iPhone app; the service worker is for the web app only. */}
+      {!IS_NATIVE && <PwaManager />}
       {ready ? <RouterProvider router={router} /> : <p className="p-8 text-center text-muted">Loading…</p>}
+      {NativeKeepers && ready && <Suspense fallback={null}><NativeKeepers /></Suspense>}
     </>
   );
 }

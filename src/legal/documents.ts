@@ -57,7 +57,8 @@ function privacy(supportEmail: string): LegalDocument {
               'an error log of crashes and failed checks (app version, device and browser type, the screen and the error message; never your workouts, notes or anything you typed)',
             ],
           },
-          'None of this is sent anywhere by Jim. The developer cannot see, access or recover it.',
+          'In the iPhone app, Jim also saves an automatic backup copy of all of this once a day, keeping the last 7 days, in its own folder on the device (shown in the Files app under On My iPhone, Jim). They are deleted by Reset all data or when you remove the app.',
+          'None of this is sent anywhere by Jim. The developer cannot see, access or recover it. If you back up your phone with iCloud Backup or to a computer, iOS includes Jim\u2019s data in those backups, as it does for every app; those backups are controlled by you and Apple.',
         ],
       },
       {

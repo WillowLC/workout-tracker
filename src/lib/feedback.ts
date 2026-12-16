@@ -1,3 +1,13 @@
+import { IS_NATIVE } from '../platform/native';
+
+// In the iPhone app, real iOS haptics (Capacitor). Loaded once at startup so a
+// tap can use it synchronously; until it has loaded the web fallbacks apply.
+type HapticsModule = typeof import('@capacitor/haptics');
+let native: HapticsModule | undefined;
+if (IS_NATIVE) {
+  import('@capacitor/haptics').then((m) => { native = m; }).catch(() => { /* web fallbacks */ });
+}
+
 /**
  * A short haptic tick (e.g. when a set is completed). Must be called from a
  * user gesture.
@@ -6,6 +16,10 @@
  *   plays the system haptic on iOS 18+. Older iOS silently does nothing.
  */
 export function haptic() {
+  if (native) {
+    native.Haptics.impact({ style: native.ImpactStyle.Light }).catch(() => {});
+    return;
+  }
   try {
     if (typeof navigator.vibrate === 'function') {
       navigator.vibrate(12);
@@ -66,11 +80,15 @@ function beep() {
  * may stay silent outside a tap), and a short beep if sound is on.
  */
 export function restFinishedAlert({ sound }: { sound: boolean }) {
-  try {
-    if (typeof navigator.vibrate === 'function') navigator.vibrate([200, 100, 200]);
-    else haptic();
-  } catch {
-    /* haptics unsupported */
+  if (native) {
+    native.Haptics.notification({ type: native.NotificationType.Success }).catch(() => {});
+  } else {
+    try {
+      if (typeof navigator.vibrate === 'function') navigator.vibrate([200, 100, 200]);
+      else haptic();
+    } catch {
+      /* haptics unsupported */
+    }
   }
   if (sound) {
     try {

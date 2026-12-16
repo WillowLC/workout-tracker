@@ -20,8 +20,20 @@ import { RestStepper } from '../components/RestTimer';
 import { primeAudio } from '../lib/feedback';
 import { REST_SETTING_STEP_SEC } from '../domain/restTimer';
 import { IconAlert, IconCheckCircle, IconChevronDown, IconChevronRight } from '../components/icons';
+import { IS_NATIVE } from '../platform/native';
+import { readAutoBackupStatus, saveAutoBackupStatus } from '../platform/autoBackupStatus';
 
-function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+/** Developer tools (demo data, component gallery) stay out of sight unless unlocked: tap the version 7 times. */
+const DEV_KEY = 'jim.devTools';
+function devToolsUnlocked(): boolean {
+  try {
+    return import.meta.env.DEV || localStorage.getItem(DEV_KEY) === '1';
+  } catch {
+    return import.meta.env.DEV;
+  }
+}
+
+function Row({ label, children, hint }: { label: React.ReactNode; children: React.ReactNode; hint?: string }) {
   return (
     <div className="flex items-center gap-3 px-3 min-h-[52px] py-2 border-b border-border last:border-0">
       <div className="flex-1">
@@ -66,6 +78,23 @@ export function SettingsScreen() {
   const errorCount = useErrorLog().length;
   const bodyweight = useAppStore((s) => s.bodyweight);
   const latestBw = latestEntry(bodyweight);
+  const [devTools, setDevTools] = useState(devToolsUnlocked);
+  const devTaps = useRef(0);
+  const autoBackup = IS_NATIVE ? readAutoBackupStatus() : null;
+  const tapVersion = () => {
+    devTaps.current += 1;
+    if (devTaps.current < 7) return;
+    devTaps.current = 0;
+    const next = !devTools;
+    try {
+      if (next) localStorage.setItem(DEV_KEY, '1');
+      else localStorage.removeItem(DEV_KEY);
+    } catch {
+      /* storage blocked: this visit only */
+    }
+    setDevTools(next);
+    showToast(next ? 'Developer options shown' : 'Developer options hidden');
+  };
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -200,22 +229,28 @@ export function SettingsScreen() {
               <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Backup file" onChange={(e) => void onFile(e.target.files?.[0])} />
             </Row>
             <Row label="Export CSV" hint={`${workouts.length} workouts, Strong-style columns`}>
-              <Button size="sm" onClick={exportCsv}>Export</Button>
+              <Button size="sm" onClick={() => void exportCsv()}>Export</Button>
             </Row>
             <Row label="Export bodyweight CSV" hint={bodyweight.length ? `${bodyweight.length} ${bodyweight.length === 1 ? 'entry' : 'entries'}, a separate file` : 'Nothing logged yet'}>
-              <Button size="sm" disabled={!bodyweight.length} onClick={exportBodyweightCsv}>Export</Button>
+              <Button size="sm" disabled={!bodyweight.length} onClick={() => void exportBodyweightCsv()}>Export</Button>
             </Row>
-            <Row label="Persistent storage" hint={meta.persistGranted === true ? 'Granted — the browser won’t evict your data.' : meta.persistGranted === false ? 'Not granted — install the app to the home screen and back up regularly.' : 'Not supported by this browser — back up regularly.'}>
-              {meta.persistGranted ? <IconCheckCircle className="text-success" /> : <IconAlert className="text-warning" />}
-            </Row>
+            {IS_NATIVE ? (
+              <Row label="Automatic backups" hint={`${autoBackup ? `Last saved ${formatDateTime(autoBackup.at)} (${autoBackup.workouts} workouts). ` : 'Saved after every change. '}The last 7 days are kept in the Files app, On My iPhone, Jim. Deleting the app deletes them too, so export a backup to iCloud Drive now and then.`}>
+                {autoBackup ? <IconCheckCircle className="text-success" /> : <IconAlert className="text-warning" />}
+              </Row>
+            ) : (
+              <Row label="Persistent storage" hint={meta.persistGranted === true ? 'Granted — the browser won’t evict your data.' : meta.persistGranted === false ? 'Not granted — install the app to the home screen and back up regularly.' : 'Not supported by this browser — back up regularly.'}>
+                {meta.persistGranted ? <IconCheckCircle className="text-success" /> : <IconAlert className="text-warning" />}
+              </Row>
+            )}
           </Card>
         </section>
 
         <section>
           <h2 className="text-sm font-semibold text-muted uppercase mb-2">App</h2>
           <Card>
-            <Row label={`Version ${__APP_VERSION__}`} hint={`Built ${formatDateTime(Date.parse(__BUILD_DATE__))}`}>
-              {needRefresh ? (
+            <Row label={<button type="button" className="text-left" onClick={tapVersion}>Version {__APP_VERSION__}</button>} hint={`Built ${formatDateTime(Date.parse(__BUILD_DATE__))}`}>
+              {IS_NATIVE ? null : needRefresh ? (
                 active ? <span className="text-xs text-muted text-right">Update ready after workout</span> : <Button size="sm" variant="primary" onClick={applyUpdate}>Reload</Button>
               ) : (
                 <Button size="sm" onClick={async () => setUpdateMsg(await checkForUpdates())}>Check for updates</Button>
@@ -231,7 +266,7 @@ export function SettingsScreen() {
           </Card>
         </section>
 
-        <section>
+        {devTools && <section>
           <h2 className="text-sm font-semibold text-muted uppercase mb-2">Developer</h2>
           <Card>
             <Row label="Load demo data" hint="~14 months of tagged demo workouts at two demo gyms. They mix into your stats until cleared.">
@@ -244,10 +279,12 @@ export function SettingsScreen() {
               <Button size="sm" onClick={() => navigate('/dev/components')}>Open</Button>
             </Row>
           </Card>
-        </section>
+        </section>}
 
         <Button className="!text-danger" onClick={() => setResetStep(1)}>Reset all data</Button>
-        <p className="text-xs text-muted text-center">Jim stores everything on this device only. Deleting the home-screen app (iOS) or clearing site data erases it — export a backup first.</p>
+        <p className="text-xs text-muted text-center">{IS_NATIVE
+          ? 'Jim stores everything on this iPhone only. Deleting the app erases it, including the automatic backups — export a backup first.'
+          : 'Jim stores everything on this device only. Deleting the home-screen app (iOS) or clearing site data erases it — export a backup first.'}</p>
       </main>
 
       <ConfirmDialog
@@ -270,7 +307,19 @@ export function SettingsScreen() {
       <ConfirmDialog open={resetStep === 2} title="Are you absolutely sure?" message="This cannot be undone. Consider exporting a backup first." onClose={() => setResetStep(0)}
         actions={[
           { label: 'Export backup first', onClick: () => void exportJsonBackup() },
-          { label: 'Delete everything', variant: 'danger', onClick: async () => { setResetStep(0); await resetAll(); showToast('All data reset'); } },
+          {
+            label: 'Delete everything', variant: 'danger', onClick: async () => {
+              setResetStep(0);
+              await resetAll();
+              if (IS_NATIVE) {
+                // Everything means everything: the automatic backup files too.
+                const { deleteAll } = await import('../platform/autoBackupNative');
+                await deleteAll();
+                saveAutoBackupStatus(null);
+              }
+              showToast('All data reset');
+            },
+          },
         ]} />
     </div>
   );

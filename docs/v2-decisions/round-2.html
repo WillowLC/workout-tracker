@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jim v2: decisions, round 2</title>
+<meta name="claude:search" content="A follow-up decision memo for a personal workout tracker web app. It explains four open product and engineering questions in plain language with worked examples, and lays out what an Apple Watch and Apple Health version would take and what heart-rate data could honestly show. Reads like a short design review document with tables and step lists.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f3f1,#121110);--card:light-dark(#fff,#1c1b19);--ink:light-dark(#17181a,#f3f0ea);--muted:light-dark(#5f6166,#a8a299);
+--line:light-dark(#e3e2df,#2e2c29);--accent:light-dark(#a04304,#ff8a3d);--soft:light-dark(#fbebdf,#2a1a0e);
+--good:light-dark(#1a7a42,#6fcf97);--goodsoft:light-dark(#e3f3e9,#1f2a20);--info:light-dark(#2f6fb8,#6aa7e8);--infosoft:light-dark(#e4eef9,#17222e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;overflow-x:clip}
+main{max-width:860px;margin:0 auto;padding:28px 16px 80px}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.08;margin:0 0 12px;letter-spacing:-.01em}
+h2{font-size:26px;line-height:1.2;margin:56px 0 8px;scroll-margin-top:64px}
+h3{font-size:18px;margin:26px 0 6px}
+p{margin:8px 0;max-width:70ch}
+.lede{font-size:17px;color:var(--muted)}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);margin:0 -16px;padding:0 16px}
+nav div{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:12px 10px;min-height:44px}
+nav a:hover,nav a:focus-visible{color:var(--accent)}
+a{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:14px 0}
+.verdict{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:20px 0}
+.verdict .row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 14px;padding:14px 18px;border-top:1px solid var(--line)}
+.verdict .row:first-child{border-top:0}
+.verdict b.id{font:700 15px ui-monospace,Menlo,monospace;color:var(--accent);padding-top:2px}
+.verdict .q{font-weight:650}
+.verdict .a{color:var(--muted);font-size:15px}
+.done{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.done span{background:var(--goodsoft);color:var(--good);font-weight:650;font-size:14px;padding:5px 11px;border-radius:99px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-top:1px solid var(--line)}
+th{font-size:13px;color:var(--muted);font-weight:650;border-top:0}
+tr.rec td{background:var(--goodsoft)}
+.rec{margin:14px 0;padding:12px 16px;border-left:4px solid var(--good);background:var(--goodsoft);border-radius:0 10px 10px 0}
+.warn{margin:14px 0;padding:12px 16px;border-left:4px solid var(--accent);background:var(--soft);border-radius:0 10px 10px 0}
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:12px 0}
+.ex .card{margin:0}
+.ex small{display:block;color:var(--muted);font-weight:650;font-size:13px;margin-bottom:4px}
+.ex q{font-weight:650;quotes:none}
+.ex .how{color:var(--muted);font-size:14px;margin-top:8px}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.tag.rare{background:var(--soft);color:var(--accent)}
+.tag.ok{background:var(--goodsoft);color:var(--good)}
+.bars{display:flex;flex-direction:column;gap:4px;margin:12px 0}
+.bar{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
+.bar .t{position:relative;height:20px}
+.bar .t::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px dashed var(--muted)}
+.bar i{position:absolute;top:2px;height:16px;border-radius:4px;background:var(--muted);opacity:.55}
+.bar i.h{background:var(--accent);opacity:1}
+.bar span{text-align:right;font-variant-numeric:tabular-nums}
+.key{font-size:13px;color:var(--muted)}
+.key b{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin:0 4px 0 10px}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;margin:8px 0}
+code{font:14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.lint{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px}
+.lint .card{margin:0}
+.lint p{font-size:15px}
+.lint .k{font-weight:650;color:var(--good)}
+.lint .no{font-weight:650;color:var(--muted)}
+ol.steps{list-style:none;padding:0;margin:14px 0;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+ol.steps li::before{content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--card);font-weight:700;display:grid;place-items:center}
+ol.steps b{display:block}
+ol.steps span{color:var(--muted);font-size:15px}
+ul{padding-left:20px}li{margin:4px 0}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted);font-size:13px;font-weight:650}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<h1>Jim v2: decisions, round 2</h1>
+<p class="lede">Your answers are built and committed on <code>feature/jim-v2</code>. Four questions needed more explaining before you decide. Then: what an Apple Watch version would take, and what its data could honestly tell you.</p>
+
+<div class="done"><span>D3 race hidden on comeback days</span><span>D4 compact rows with RPE</span><span>D5 dark date pickers</span><span>D11 tile on one line</span><span>D12 15 reps, with e1RM sense checks</span></div>
+
+<div class="verdict">
+  <div class="row"><b class="id">D2</b><div><div class="q">Set-range and rep-range insights almost never appear.</div><div class="a">Recommend: accept for now. If those are the insights you want most, rebuild how progress is measured (about one phase of work).</div></div></div>
+  <div class="row"><b class="id">D7</b><div><div class="q">Use a gym difference after one visit?</div><div class="a">Recommend: yes, but only part of the difference at first: about 12% of a 15% gap after one visit, rising as visits agree. PREVIOUS shows your newest session from any gym, converted.</div></div></div>
+  <div class="row"><b class="id">D8</b><div><div class="q">Error reports without a public email.</div><div class="a">Recommend: nothing now. When Jim goes public, a "Report a problem" button that opens a pre-filled GitHub issue, plus a web form for people without GitHub.</div></div></div>
+  <div class="row"><b class="id">D9</b><div><div class="q">How much linting?</div><div class="a">Recommend: bug-catching rules only (React hooks, unhandled saves, accessibility). No style rules.</div></div></div>
+</div>
+<p class="key">Reply like last time, e.g. "D2: 1, D7: yes, D8: later, D9: as recommended". For Apple Watch, the first step is yours: joining the Apple Developer Program.</p>
+
+<nav aria-label="Sections"><div><a href="#d2">D2 insights</a><a href="#d7">D7 gyms</a><a href="#d8">D8 reports</a><a href="#d9">D9 lint</a><a href="#watch">Apple Watch</a><a href="#hr">Heart rate</a><a href="#cardio">Cardio</a><a href="#plan">Plan</a></div></nav>
+
+<h2 id="d2">D2: what "What works for you" is for</h2>
+<p>Its job is to find patterns in <em>your own</em> logs that a coach would act on, and to say nothing when the data can't support a claim. It looks for four kinds of pattern:</p>
+<div class="ex">
+  <div class="card"><small>1. Set ranges <span class="tag rare">rarely shown</span></small><q>"Your chest lifts progressed fastest at about 12–16 sets a week (+2.1% a month), compared with +0.6% at other amounts."</q><div class="how">Action: set your weekly chest target to 12–16.</div></div>
+  <div class="card"><small>2. Rep ranges <span class="tag rare">rarely shown</span></small><q>"Your squat progressed faster in blocks where you mostly did 3–5 reps."</q><div class="how">Action: program more heavy blocks for squat.</div></div>
+  <div class="card"><small>3. Good days <span class="tag ok">works</span></small><q>"Your lifts went about 5% better in workouts started after 17:00 (702 sessions) than before 12:00 (58)."</q><div class="how">Action: train in the evening when you can.</div></div>
+  <div class="card"><small>4. Comebacks <span class="tag ok">works</span></small><q>"After breaks of 3 to 6 weeks you restarted around 94% and were back in 2 sessions."</q><div class="how">Action: trust the comeback suggestion.</div></div>
+</div>
+
+<h3>Why kinds 1 and 2 almost never appear</h3>
+<p>Kinds 3 and 4 compare <strong>single sessions</strong>, and you have hundreds. Kinds 1 and 2 compare <strong>how fast you progress</strong>, and progress can only be measured over a stretch of time. Jim measures it in 4-week blocks, so 14 months gives about 12 blocks.</p>
+<p>The problem is noise. Over 4 weeks you might gain 1 to 3%, but a single session swings 3 to 5% (sleep, food, mood). With about 8 sessions in a block, the measured rate for that block is off by roughly ±5 points a month. The real difference being looked for is about 3 points.</p>
+<p>Here's an illustration: 12 blocks where high-volume blocks really do progress 3 points a month faster. Each bar is what Jim would actually measure.</p>
+<div class="card">
+  <div class="bars" id="bars"></div>
+  <p class="key"><b style="background:var(--accent)"></b>high-volume block (true rate +3.5% a month) <b style="background:var(--muted);opacity:.55"></b>other block (true +0.5%). Illustration, not your data.</p>
+</div>
+<p>The high-volume blocks come 1st, 3rd, 6th and 9th: mixed in with the rest. With only 4 of them, a difference this size turns up by pure chance about as often as it does for real, so the gates correctly refuse to call it. That's what the test harness shows: a real effect of this size is found in 0 to 1 of 50 simulated histories. A very large effect (twice the size, less noisy data) is found in 49 to 50 of 50, so the engine works. There just isn't enough signal in 4-week blocks.</p>
+
+<h3>Your options</h3>
+<table class="stack">
+<thead><tr><th>Option</th><th>What changes</th><th>Cost</th></tr></thead>
+<tbody>
+<tr class="rec"><td>1. Accept for now</td><td>Nothing. The screen lists these under "Still learning" and says why.</td><td>None</td></tr>
+<tr><td>2. Measure with less noise</td><td>Instead of 12 separate block slopes, draw one trend line through every session of a lift (about 150), and ask whether it climbs faster during high-volume weeks. Uses all the data at once, so it's far more sensitive. I'd measure the gain with the harness before shipping it.</td><td>About one phase of work. Changes the method in the plan.</td></tr>
+<tr><td>3 and 4. Coarser bins or body parts</td><td>"Above or below 14 sets" instead of three ranges; or chest/back/legs instead of 24 muscles. Small gains, vaguer advice.</td><td>Small</td></tr>
+</tbody></table>
+<div class="rec"><strong>Recommendation: 1 now.</strong> If "how many sets should I do" is the question you most want Jim to answer, choose 2. It's the only option that changes the picture.</div>
+
+<h2 id="d7">D7: a gym difference after one visit</h2>
+<p><strong>What "only when certain" means today:</strong> Jim uses a learned gym difference once you've done the exercise at that gym on <strong>3 or more visits</strong>, the visits agree (the estimate's uncertainty is under about 4%), no single visit moves it by more than 5%, and the difference is bigger than 3%. Until then, ghosts at that gym aren't converted.</p>
+
+<h3>Your question: one visit, 15% lighter. Why not use it next time?</h3>
+<p><strong>You're right that 15% is the best single guess,</strong> and better than assuming no difference, which is what Jim does now. Ghosts are only suggestions you can change before you lift, so a reasonable guess beats no guess. That's the case for using it.</p>
+<p><strong>The case for caution:</strong> one visit measures the machine <em>plus</em> that day. Sessions already swing 3 to 5%, and a first visit tends to read low for reasons that won't repeat: finding the seat setting, not knowing the pulley, travel fatigue. So "15% lighter" after one visit could really be anywhere from about 8% to 22%. If it's really 8% and Jim applies 15%, your ghost is 7% too light and that set is wasted. If it's really 22%, the ghost is too heavy and you miss reps.</p>
+<p><strong>The middle ground: trust grows with visits.</strong> Start from "gyms usually differ a bit" and move towards what you measured as visits agree. Applied to a 15% gap:</p>
+<table class="stack">
+<thead><tr><th>Visits there</th><th>Difference applied</th><th>Ghost, from downtown's 75 kg × 12</th><th>Label</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>none</td><td>75 kg (unconverted, marked "other gym")</td><td>other gym</td></tr>
+<tr><td>1</td><td>about 12%</td><td>66 kg, rounded to the machine's step</td><td>estimated, 1 visit</td></tr>
+<tr><td>2</td><td>about 13%</td><td>65 kg</td><td>estimated, 2 visits</td></tr>
+<tr><td>3+, agreeing</td><td>15%</td><td>64 kg</td><td>adjusted (as now)</td></tr>
+</tbody></table>
+<p class="key">The weights come from a standard way of combining a starting assumption with measurements (gyms differ by about ±10%; a single visit is off by about ±5%). These are judgement-based starting values, tunable in one config file.</p>
+
+<h3>The other half: which session PREVIOUS shows</h3>
+<p>Today, at the hotel PREVIOUS shows last month's hotel session (60 kg × 12) even though you've done 75 kg downtown every week since. With option B it would show the newest session from <em>any</em> gym, converted (about 65 kg), so your recent progress carries over. Tapping PREVIOUS would show both, so you can see where the number came from.</p>
+<div class="rec"><strong>Recommendation: B, with trust growing per visit as above.</strong> It changes a rule the plan marked "don't change", so it's yours to approve. About half a phase of work: the estimate, the PREVIOUS rule, hints following it, and tests.</div>
+
+<h2 id="d8">D8: error reports without a public email</h2>
+<p>Yes, there are good ways. None needs your address anywhere in the code.</p>
+<table class="stack">
+<thead><tr><th>Way</th><th>How it works</th><th>Catch</th></tr></thead>
+<tbody>
+<tr class="rec"><td>GitHub issue link</td><td>"Report a problem" opens a new issue on Jim's repo with the report already filled in. You get notified by GitHub.</td><td>The reporter needs a GitHub account, and the report is public (the app already shows it in full before sharing).</td></tr>
+<tr class="rec"><td>Web form</td><td>A free form service (e.g. Tally or Formspree). Jim opens the form with the report pre-filled; submissions reach your inbox, and your address stays hidden.</td><td>Very long reports don't fit in a link and need pasting. Some spam.</td></tr>
+<tr><td>Email alias</td><td>A throwaway or relay address (iCloud Hide My Email, a new jim-support mailbox).</td><td>Still public, just not your main address.</td></tr>
+<tr><td>Your own endpoint</td><td>Jim sends the report to a tiny server (e.g. a free Cloudflare Worker) that stores it.</td><td>Something to run and secure. Only worth it with many users.</td></tr>
+<tr><td>Share sheet only (now)</td><td>You choose how to send it.</td><td>Fine for you; strangers can't reach you.</td></tr>
+</tbody></table>
+<div class="rec"><strong>Recommendation: nothing now; GitHub link plus a form when Jim goes public.</strong> The App Store also asks for a support web page, and the repo's issues page works for that. One thing to know: an individual Apple developer account shows <strong>your legal name</strong> as the seller on the App Store. To avoid that, you'd need an organisation account, which requires a registered business with a D-U-N-S number.</div>
+
+<h2 id="d9">D9: what a linter catches that TypeScript doesn't</h2>
+<p>TypeScript checks that the <em>types</em> fit: you didn't pass text where a number goes, or call something that doesn't exist. It doesn't know React's rules, or whether you dealt with a save that might fail. Four examples in Jim-shaped code, each of which TypeScript accepts without a word:</p>
+<div class="lint">
+<div class="card"><h3>Rest timer ends early</h3>
+<pre>useEffect(() =&gt; {
+  const id = setInterval(
+    () =&gt; setLeft(endsAt - Date.now()), 250);
+  return () =&gt; clearInterval(id);
+}, []);   // endsAt not listed</pre>
+<p>You tap "+30 s"; the strip keeps counting to the <em>old</em> end and beeps 30 s early.</p>
+<p><span class="k">Lint:</span> "useEffect has a missing dependency: endsAt".</p></div>
+<div class="card"><h3>Crash on Finish</h3>
+<pre>if (!active) return &lt;Navigate to="/" /&gt;;
+const race = useRace(active, …);</pre>
+<p>Works all through the workout; the moment it ends, React throws "Rendered fewer hooks than expected" and you get the crash screen. Jim's workout screen has exactly this early return, so one careless edit would cause it.</p>
+<p><span class="k">Lint:</span> "React Hook useRace is called conditionally".</p></div>
+<div class="card"><h3>A save that fails silently</h3>
+<pre>function finish() {
+  db.workouts.put(w);   // not awaited
+  navigate('/summary');
+}</pre>
+<p>If the phone's storage is full, the save fails, nobody hears about it, and the summary shows a workout that was never stored.</p>
+<p><span class="k">Lint (type-aware):</span> "Promises must be awaited or handled".</p></div>
+<div class="card"><h3>A button only sighted people can use</h3>
+<pre>&lt;div onClick={addSet}&gt;&lt;IconPlus /&gt;&lt;/div&gt;</pre>
+<p>VoiceOver can't reach it or say what it does. It doesn't matter for you, but it does for a public app.</p>
+<p><span class="k">Lint (accessibility):</span> "Click handler on a non-interactive element; use a button".</p></div>
+</div>
+<p><strong>"Full lint" for a public app.</strong> A full preset mostly adds style rules: arrow functions vs <code>function</code>, import order, line length. Those reorder code without catching bugs, and an automatic formatter (Prettier) handles them better if other people ever contribute. What public use changes is the value of the <em>accessibility</em> and <em>unhandled-save</em> rules, so I'd include those.</p>
+<div class="rec"><strong>Recommendation: bug-catching rules only:</strong> React hooks, type-aware promise rules, accessibility. They run in <code>npm test</code> and CI, and I fix whatever they find in the same change. Before adding them I'd run them once and tell you the count, so you know the size of the change.</div>
+
+<h2 id="watch">Apple Watch: what it realistically takes</h2>
+<p><strong>The short version:</strong> it needs a native iPhone app with a Watch app inside it, because a web app can't run on the watch or read Apple Health. <strong>For your own use you don't need App Store review at all.</strong> TestFlight installs it on your own phone and watch. The App Store only matters when Jim goes public.</p>
+<ol class="steps">
+<li><div><b>Join the Apple Developer Program (you)</b><span>$99 a year. Identity checks can take a day or two. Needed even for TestFlight.</span></div></li>
+<li><div><b>Put Jim in an iPhone app (me)</b><span>A native shell (Capacitor) around the same React code, so nothing is rewritten. Adds Apple Health access and real notifications, so the rest timer can alert when the phone is locked, which a web app can't do.</span></div></li>
+<li><div><b>Write the Watch app (me)</b><span>Native SwiftUI; web code can't run on the watch. Current exercise and set, ghost weight and reps, Digital Crown to adjust, tap to tick, rest countdown that taps your wrist, and live heart rate. It talks to the phone app directly.</span></div></li>
+<li><div><b>Install through TestFlight (you, with Xcode)</b><span>Builds last 90 days; internal testing needs no review. I write and test the code; you sign in, build in Xcode and try it on your phone and watch. I can't test on your wrist.</span></div></li>
+<li><div><b>App Store, when going public</b><span>Needs a privacy policy page, App Privacy answers, a clear reason for each kind of Health data, screenshots and a support page. Review usually takes a day or two. Common first rejections: a missing privacy policy, vague Health purpose text, or "this is just a website in a wrapper" (guideline 4.2). The Watch and Health features help with the last one.</span></div></li>
+</ol>
+<div class="warn"><strong>The catch: your data moves.</strong> The iPhone app keeps its own database, separate from the website's. Moving across is one JSON backup export and import, after which you log in the app. The website can stay for anyone without the app.</div>
+
+<h2 id="hr">Heart rate per set: what's honest</h2>
+<p><strong>Yes, you can match each ticked set to your heart rate.</strong> Jim already records the time of every completed set. During a workout the watch samples heart rate every few seconds; outside a workout it's only every few minutes, which is useless here. So something must run a workout on the watch while you train.</p>
+<div class="rec"><strong>Shortcut: this works before any Watch app exists.</strong> Start "Traditional Strength Training" in Apple's own Workout app and log in Jim on the phone as usual; the iPhone version of Jim reads the heart rate from Health afterwards and lines it up with your sets. If you've recorded strength workouts on the watch before, your past sessions could get heart rate too.</div>
+<table class="stack">
+<thead><tr><th>Idea</th><th>Verdict</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Peak HR per set, and recovery between sets</td><td><span class="tag ok">solid</span></td><td>"After squats your HR takes about 95 s to drop below 120; you start the next set at 128 on average." Could drive an optional "ready" cue on the rest timer.</td></tr>
+<tr><td>"Peak HR is higher with 2 sets than 3"</td><td><span class="tag ok">with care</span></td><td>Computable, but peak HR depends mostly on the exercise (legs far above arms), its order in the workout, rest length, heat and caffeine. Only like-for-like comparisons, through the same gates as the good-day insights. Higher HR isn't the same as a better workout.</td></tr>
+<tr><td>"12 reps burns more calories than 8"</td><td><span class="tag rare">baloney at set level</span></td><td>The watch's calories for weights are an estimate from HR and your profile, with large errors for strength work, and 12 reps simply take longer. Honest version: energy per workout against your volume and pace.</td></tr>
+<tr><td>Effort (RPE) from HR</td><td><span class="tag rare">no</span></td><td>HR doesn't track how close to failure a set was. Your own RPE stays the measure.</td></tr>
+</tbody></table>
+
+<h3>The bigger wins don't need a Watch app</h3>
+<p>The watch already collects these, and the iPhone app can read them from Health:</p>
+<ul>
+<li><strong>Sleep, resting HR and HRV as good-day conditions.</strong> "Your lifts went about 4% better after nights with 7+ hours of sleep." This slots straight into the good-day engine, which already finds a 3% effect in 49 of 50 simulated histories.</li>
+<li><strong>Cardio the day before.</strong> "Your squat was about 3% weaker within 24 h of a ride longer than 45 minutes."</li>
+<li><strong>Comeback reason.</strong> A raised resting HR during a break could suggest "sick" as the reason (it asks; it doesn't assume).</li>
+<li><strong>Bodyweight from a smart scale</strong>, with no manual entries.</li>
+<li><strong>Jim workouts written to Health</strong>, so your Activity rings and the Fitness app get credit.</li>
+<li><strong>With the Watch app:</strong> a rest timer that taps your wrist with the phone in a locker (fixes the D17 limitation), and a lock-screen rest countdown on the phone.</li>
+</ul>
+
+<h2 id="cardio">Cycling and other cardio on the muscle map</h2>
+<p><strong>Possible, with one important design choice.</strong> Health provides each workout's type, duration, distance, energy, heart rate over time and, on recent watchOS, an effort rating from 1 to 10, which is your RPE.</p>
+<p>The choice: the muscle map and weekly set targets count <em>hard sets</em>, the stimulus that builds strength and size. A 60-minute easy ride is real work for your legs, but not the same stimulus as 10 sets of squats. Counting it as sets would inflate leg volume and mislead the set-range insights. So I'd count cardio two ways:</p>
+<table class="stack">
+<thead><tr><th>Layer</th><th>What counts</th><th>Where it shows</th></tr></thead>
+<tbody>
+<tr><td>Endurance load</td><td>All minutes, weighted by heart-rate zone</td><td>Its own pattern on the map, outside set targets</td></tr>
+<tr><td>Set-equivalents</td><td>Only hard minutes (HR zones 4–5, or effort 8+): every 5 hard minutes ≈ 1 set for the main muscles, at most 4 per session</td><td>Added to weekly sets, marked as from cardio</td></tr>
+</tbody></table>
+<p><strong>Worked example:</strong> a 50-minute ride, average HR 148, effort 7, with 14 minutes in zones 4–5. Endurance layer: 50 minutes on quads, glutes, calves and hamstrings. Set-equivalents: quads about 3, glutes and calves about 1.5 each.</p>
+<p><strong>Core:</strong> cycling barely loads it, so I wouldn't credit core. Starting muscle splits: running for calves, quads, hamstrings and glutes; rowing for back, lats, legs and biceps; hiking for glutes, quads and calves; swimming for lats, shoulders and triceps. These weights are judgement calls, not measurements, so they'd be explained in a "How we count cardio" note and switchable in Settings.</p>
+
+<h2 id="plan">Suggested order</h2>
+<ol class="steps">
+<li><div><b>iPhone app with Health</b><span>Read sleep, resting HR, HRV, workouts and HR during strength sessions; write Jim workouts to Health; rest timer notifications. TestFlight, personal use. Move your data by backup.</span></div></li>
+<li><div><b>Heart rate per set, using Apple's Workout app</b><span>Recovery between sets; sleep, HRV and cardio as good-day conditions.</span></div></li>
+<li><div><b>Jim on the watch</b><span>Log from the wrist, wrist-tap rest timer, live HR.</span></div></li>
+<li><div><b>Cardio on the muscle map</b><span>Endurance layer plus capped set-equivalents.</span></div></li>
+<li><div><b>App Store release</b><span>When Jim goes public; this is where D8 and D9 come back.</span></div></li>
+</ol>
+<p>Each step is about the size of one v2 phase. Step 1 is worth doing even if the Watch app never happens.</p>
+</main>
+<script>
+{
+const blocks=[[7.9,1],[5.6,0],[5.0,1],[3.9,0],[2.9,0],[2.4,1],[1.8,0],[0.2,0],[-1.6,1],[-2.7,0],[-4.1,0],[-5.0,0]];
+const max=8;
+document.getElementById('bars').innerHTML=blocks.map(([v,h],i)=>{
+  const w=Math.abs(v)/max*50, left=v>=0?50:50-w;
+  return `<div class="bar"><span>${v>0?'+':v<0?'−':''}${Math.abs(v).toFixed(1)}%</span><div class="t" title="Block ranked ${i+1}"><i class="${h?'h':''}" style="left:${left}%;width:${w}%"></i></div></div>`;
+}).join('');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jim v2: decisions still open</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f3f1; --card: #fff; --text: #17181a; --muted: #5f6166; --line: #e3e2df; --accent: #a04304; --soft: #fbebdf; --good: #1a7a42; --goodsoft: #e3f3e9; --info: #2f6fb8; --infosoft: #e4eef9; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121110; --card: #1c1b19; --text: #f3f0ea; --muted: #a8a299; --line: #2e2c29; --accent: #ff8a3d; --soft: #2a1a0e; --good: #6fcf97; --goodsoft: #1f2a20; --info: #6aa7e8; --infosoft: #17222e; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 40px 0 12px; }
+  h3 { font-size: 19px; margin: 0; line-height: 1.3; }
+  h4 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  p { margin: 6px 0; }
+  .lede { color: var(--muted); max-width: 70ch; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 14px 0; }
+  .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .id { font: 700 13px var(--mono); color: var(--accent); }
+  .tag { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+  .tag.need { background: var(--soft); color: var(--accent); }
+  .tag.confirm { background: var(--infosoft); color: var(--info); }
+  .tag.info { background: var(--line); color: var(--muted); }
+  .tag.visual { border: 1px solid var(--line); color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-top: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; border-top: none; }
+  tr.rec td { background: var(--goodsoft); }
+  tr.rec td:first-child { font-weight: 700; color: var(--good); }
+  .rec-line { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--good); background: var(--goodsoft); border-radius: 0 8px 8px 0; }
+  code { font: 13px var(--mono); background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+  .shots { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figure img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; max-width: 390px; }
+  figcaption b { color: var(--text); }
+  .scroll { max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .scroll img { border: 0; border-radius: 0; }
+  .zoom img { image-rendering: pixelated; width: 585px; }
+  .summary td:nth-child(1) { font: 700 13px var(--mono); color: var(--accent); white-space: nowrap; }
+  .summary a { color: inherit; }
+  .reply { font: 14px var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; white-space: pre-wrap; }
+  .mock { font-weight: 700; color: var(--accent); }
+  ul { margin: 6px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Jim v2: decisions still open</h1>
+<p class="lede">Every question left open across the 13 phases, with what you need to answer it. All of it is built and committed on <code>feature/jim-v2</code>; none of these block a deploy. Where a default is already in place, the app keeps working that way until you say otherwise.</p>
+<p class="lede">Screenshots are from the real production build with demo data (390 px wide unless noted). Variants are made by overriding colours in the page, by a temporary code change that was reverted, or, where marked <span class="mock">mock-up</span>, by editing the text on screen, so the layout is real but the wording is a sketch.</p>
+
+<h2>At a glance</h2>
+<table class="summary">
+  <tr><th>#</th><th>Decision</th><th>Status</th><th>Recommended answer</th></tr>
+  <tr><td><a href="#d1">D1</a></td><td>Light-mode contrast</td><td><span class="tag need">needs you</span></td><td>C: darker tokens plus two small fixes</td></tr>
+  <tr><td><a href="#d2">D2</a></td><td>Set-range and rep-range insights rarely appear</td><td><span class="tag need">needs you</span></td><td>1: accept for now</td></tr>
+  <tr><td><a href="#d3">D3</a></td><td>Race line during a comeback</td><td><span class="tag need">needs you</span></td><td>B: hide it while a comeback is applied</td></tr>
+  <tr><td><a href="#d4">D4</a></td><td>PREVIOUS cut off when RPE is on</td><td><span class="tag need">needs you</span></td><td>B: compact layout when RPE is on</td></tr>
+  <tr><td><a href="#d5">D5</a></td><td>Dark native date pickers</td><td><span class="tag need">needs you</span></td><td>B: one-line app-wide fix</td></tr>
+  <tr><td><a href="#d6">D6</a></td><td>Count bodyweight in volume and PRs</td><td><span class="tag need">needs you</span></td><td>A: keep as is</td></tr>
+  <tr><td><a href="#d7">D7</a></td><td>PREVIOUS from a newer session at another gym</td><td><span class="tag need">needs you</span></td><td>A: keep as is</td></tr>
+  <tr><td><a href="#d8">D8</a></td><td>Support email for error reports</td><td><span class="tag need">needs you</span></td><td>A: leave empty</td></tr>
+  <tr><td><a href="#d9">D9</a></td><td>Add a linter</td><td><span class="tag need">needs you</span></td><td>B: minimal ESLint, hooks rules only</td></tr>
+  <tr><td><a href="#d10">D10</a></td><td>Good-day near-duplicate cards</td><td><span class="tag confirm">default in place</span></td><td>B: fold into one card</td></tr>
+  <tr><td><a href="#d11">D11</a></td><td>Insights home tile: cut-off date range</td><td><span class="tag confirm">default in place</span></td><td>B: wrap to two lines</td></tr>
+  <tr><td><a href="#d12">D12</a></td><td>High-rep lifts left out of insights (12-rep cut-off)</td><td><span class="tag confirm">default in place</span></td><td>A: keep 12</td></tr>
+  <tr><td><a href="#d13">D13</a></td><td>Race and skipped exercises</td><td><span class="tag confirm">default in place</span></td><td>A: matched sets only</td></tr>
+  <tr><td><a href="#d14">D14</a></td><td>Comeback reason: biggest share or majority</td><td><span class="tag confirm">default in place</span></td><td>A: biggest share</td></tr>
+  <tr><td><a href="#d15">D15</a></td><td>Default bar for lb users</td><td><span class="tag confirm">default in place</span></td><td>A: keep</td></tr>
+  <tr><td><a href="#d16">D16</a></td><td>Demo data: second gym and 10B changes</td><td><span class="tag confirm">default in place</span></td><td>A: keep</td></tr>
+  <tr><td><a href="#d17">D17</a></td><td>Rest timer alerts in the background</td><td><span class="tag info">heads-up</span></td><td>No action</td></tr>
+  <tr><td><a href="#d18">D18</a></td><td>Old per-exercise rest times come back</td><td><span class="tag info">heads-up</span></td><td>No action</td></tr>
+  <tr><td><a href="#d19">D19</a></td><td>Comeback banner vs chip percentages</td><td><span class="tag info">heads-up</span></td><td>No action</td></tr>
+</table>
+
+<h4>How to answer</h4>
+<p>Reply in chat with the ones you want to change; anything you don't mention keeps its recommended answer. For example:</p>
+<div class="reply">All recommended, except D3: C and D6: B.</div>
+<p>Each change would be done as its own small commit on the branch, with tests, keeping the old-backup fixture passing.</p>
+
+<!-- ===================================================================== -->
+<h2>Needs your decision</h2>
+
+<section class="card" id="d1">
+  <div class="head"><span class="id">D1</span><h3>Light-mode contrast</h3><span class="tag need">needs you</span><span class="tag visual">visual</span></div>
+  <p><b>The question:</b> darken a few light-mode colours so all text meets the 4.5:1 contrast the plan requires? It changes the look of the whole app slightly, in light mode only.</p>
+  <h4>Context</h4>
+  <ul>
+    <li>Dark mode already passes everywhere. In light mode, an automated check finds text below 4.5:1 on almost every screen (148 places on History, 48 in the gallery, 5 on Home, 2 in Settings).</li>
+    <li>Every failure is a colour pairing from <b>before v2</b>: orange text on the page background (4.15) or on an orange tint (3.6 to 3.9), red on the page background (4.46), amber on its tint (3.19), green on its tint (3.81). The v2 screens reuse those pairings.</li>
+    <li>I didn't change them in Phase 12 because the plan also says "everything off looks exactly like before v2", and these colours are on every screen.</li>
+    <li>The change is confined to <code>src/styles/tokens.css</code> (light mode block). Recap story cards use their own themes and the muscle map uses the heat scale, so neither changes.</li>
+  </ul>
+  <h4>Proposed colours (light mode only)</h4>
+  <table>
+    <tr><th>Token</th><th>Now</th><th>Proposed</th><th>Worst case now</th><th>Worst case proposed</th></tr>
+    <tr><td>accent, PR (and the tint variants)</td><td><code>#c2540a</code></td><td><code>#a04304</code></td><td>3.6 (chip on grey)</td><td>4.6</td></tr>
+    <tr><td>danger, failure</td><td><code>#d42f2f</code></td><td><code>#c42828</code></td><td>4.46</td><td>5.1</td></tr>
+    <tr><td>warning, warm-up, hint-down</td><td><code>#b7791f</code></td><td><code>#8f5c12</code></td><td>3.19</td><td>5.0</td></tr>
+    <tr><td>success, hint-up</td><td><code>#1f8a4c</code></td><td><code>#1a7a42</code></td><td>3.81</td><td>4.7</td></tr>
+    <tr><td>superset 2 (pink)</td><td><code>#c2417f</code></td><td><code>#b03a73</code></td><td>4.35</td><td>5.1</td></tr>
+  </table>
+  <p>With those, failures drop to 0 on Home and Settings, 3 in the gallery, 5 on History. The ones left aren't colour tokens: the greyed-out <b>upcoming days</b> on the calendar (3.7 to 4.1) and the <b>"Workout in progress"</b> bar, whose text is white at 70% opacity (3.5). Each needs a one-class change in its component.</p>
+  <div class="shots">
+    <figure><img src="img/a-home-now.png" alt="Home, light, current colours"><figcaption><b>Home, now.</b> Watch "Recap ready", the backup line and the nav label.</figcaption></figure>
+    <figure><img src="img/a-home-proposed.png" alt="Home, light, proposed colours"><figcaption><b>Home, proposed.</b> Slightly deeper orange and amber.</figcaption></figure>
+  </div>
+  <div class="shots">
+    <figure><img src="img/a-hint-now.png" alt="Progression hints, current"><figcaption><b>Hints, now</b> (green 3.81, amber 3.19 on their tints)</figcaption></figure>
+    <figure><img src="img/a-hint-proposed.png" alt="Progression hints, proposed"><figcaption><b>Hints, proposed</b></figcaption></figure>
+  </div>
+  <div class="shots">
+    <figure><img src="img/a-types-now.png" alt="Set rows, current"><figcaption><b>Set rows, now</b> (W badge 3.3, F 4.46)</figcaption></figure>
+    <figure><img src="img/a-types-proposed.png" alt="Set rows, proposed"><figcaption><b>Set rows, proposed</b></figcaption></figure>
+  </div>
+  <div class="shots">
+    <figure><img src="img/a-pr-now.png" alt="PR toast, current"><figcaption><b>PR toast, now</b> (3.95)</figcaption></figure>
+    <figure><img src="img/a-pr-proposed.png" alt="PR toast, proposed"><figcaption><b>PR toast, proposed</b></figcaption></figure>
+  </div>
+  <div class="shots">
+    <figure><img src="img/a-muscle-now.png" alt="Muscle chips, current"><figcaption><b>Selected chips, now</b> (3.56)</figcaption></figure>
+    <figure><img src="img/a-muscle-proposed.png" alt="Muscle chips, proposed"><figcaption><b>Selected chips, proposed</b></figcaption></figure>
+  </div>
+  <div class="shots">
+    <figure><img src="img/a-plateau-now.png" alt="Plateau tag and sheet, current"><figcaption><b>Plateau tag, now</b> (3.19)</figcaption></figure>
+    <figure><img src="img/a-plateau-proposed.png" alt="Plateau tag and sheet, proposed"><figcaption><b>Plateau tag, proposed</b></figcaption></figure>
+  </div>
+  <div class="shots">
+    <figure><img src="img/a-settings-now.png" alt="Settings danger buttons, current"><figcaption><b>Settings, now</b> ("Reset all data" 4.26)</figcaption></figure>
+    <figure><img src="img/a-settings-proposed.png" alt="Settings danger buttons, proposed"><figcaption><b>Settings, proposed</b></figcaption></figure>
+  </div>
+  <h4>Options</h4>
+  <table>
+    <tr><th>Option</th><th>What you get</th><th>Cost</th></tr>
+    <tr><td>A. Keep</td><td>Looks exactly as today. Light mode stays below the accessibility bar in many places.</td><td>None</td></tr>
+    <tr><td>B. Tokens only</td><td>The colours above. Almost everything passes.</td><td>One edit to <code>tokens.css</code>, a look over every screen</td></tr>
+    <tr class="rec"><td>C. Tokens plus two fixes (recommended)</td><td>B, plus darker upcoming calendar days and full-opacity text on the in-progress bar. Everything checked passes.</td><td>B plus two small class changes</td></tr>
+  </table>
+  <p class="rec-line"><b>Recommendation: C.</b> The difference is subtle on screen (see the pairs above), text is easier to read in bright light, and it meets the plan's own rule.</p>
+</section>
+
+<section class="card" id="d2">
+  <div class="head"><span class="id">D2</span><h3>Set-range and rep-range insights rarely appear</h3><span class="tag need">needs you</span></div>
+  <p><b>The question:</b> accept that "What works for you" will rarely show set-range and rep-range insights, or change how progress is measured so it finds them more often?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>The plan asked that a <b>moderate real effect</b> (for example, progress 3 percentage points a month faster when you do more weekly sets) be found in at least 80% of realistic 14-month histories. It's found in <b>0 of 50</b> (set ranges) and <b>1 of 50</b> (rep ranges).</li>
+    <li>The engine itself works: a <b>clear</b> effect is found in 50 of 50 and 49 of 50. False alarms are low: on data with no effect at all, 6 of 100 histories show any insight (the limit is 10). Good-day insights find a planted 3% effect in 49 of 50.</li>
+    <li>The cause is the measurement, not the gates. Progress is measured as a slope inside each 4-week window, which is very noisy, and 14 months give only about 12 usable windows. Loosening the gates to hit 80% would mostly add false insights.</li>
+    <li>What you'll see today: good-day and comeback insights, and set and rep ranges under "Still learning", which says they need a long history and a big difference.</li>
+  </ul>
+  <h4>Options</h4>
+  <table>
+    <tr><th>Option</th><th>What changes</th><th>Cost and risk</th></tr>
+    <tr class="rec"><td>1. Accept for now (recommended)</td><td>Nothing. The screen is honest about it.</td><td>None</td></tr>
+    <tr><td>2. Measure progress with less noise</td><td>One model per lift over the whole history (performance against time, with the slope allowed to differ by volume band or rep range) instead of a slope per window. Far more power.</td><td>About a phase of work: engine, harness, golden file. Changes the plan's method. Needs care because switching rep range shifts e1RM by itself.</td></tr>
+    <tr><td>3. Two bins instead of three</td><td>"Above / below about 14 sets" instead of three ranges. About 6 windows per bin.</td><td>Small change; modest gain; coarser advice</td></tr>
+    <tr><td>4. Test per body part</td><td>Chest, back, legs, shoulders, arms instead of 24 muscles; fewer tests, less correction.</td><td>Small change; modest gain; coarser advice</td></tr>
+  </table>
+  <p class="rec-line"><b>Recommendation: 1 now.</b> If after a few months you miss these insights, option 2 is the only one with a large gain; 3 and 4 together might double a very small number.</p>
+</section>
+
+<section class="card" id="d3">
+  <div class="head"><span class="id">D3</span><h3>Race line during a comeback</h3><span class="tag need">needs you</span><span class="tag visual">visual</span></div>
+  <p><b>The question:</b> when you've applied a comeback (starting lighter after a break), what should "Race your last session" say?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>Race is off by default. It compares today's matched sets with the last time you did this workout.</li>
+    <li>After a break, that last time is before the break, and you're deliberately lifting about 90%. So the line reads "16% behind last Pull Day" from the first set: correct, but discouraging, and it pushes the opposite way to the comeback advice.</li>
+  </ul>
+  <div class="shots">
+    <figure><img src="img/e-race-now.png" alt="Race line behind during comeback"><figcaption><b>A. Now:</b> "16% behind last Pull Day" with the comeback chip and scaled weights.</figcaption></figure>
+    <figure><img src="img/e-race-hidden.png" alt="Race line hidden"><figcaption><b>B. Hidden while a comeback is applied.</b> The line comes back on the next normal workout.</figcaption></figure>
+    <figure><img src="img/e-race-scaled-mock.png" alt="Race line against scaled targets, mock-up"><figcaption><b>C. Against the comeback targets</b> <span class="mock">(mock-up: text only; the real line would use the "ahead" icon)</span>. Last time's sets scaled by each exercise's comeback percentage.</figcaption></figure>
+  </div>
+  <h4>Options</h4>
+  <table>
+    <tr><th>Option</th><th>Effect</th><th>Cost</th></tr>
+    <tr><td>A. Keep</td><td>Honest but deflating; contradicts the comeback advice</td><td>None</td></tr>
+    <tr class="rec"><td>B. Hide (recommended)</td><td>Calmer header; the comeback banner and the summary's "how close you are" line already cover progress</td><td>Small</td></tr>
+    <tr><td>C. Race the scaled targets</td><td>Keeps the race motivating during a comeback</td><td>Medium: per-exercise factors in the race maths, new wording, tests</td></tr>
+  </table>
+  <p class="rec-line"><b>Recommendation: B.</b> Racing is about pushing past last time, and a comeback is about deliberately not doing that yet. Hiding the line avoids the two features giving opposite advice.</p>
+</section>
+
+<section class="card" id="d4">
+  <div class="head"><span class="id">D4</span><h3>PREVIOUS cut off when RPE is on</h3><span class="tag need">needs you</span><span class="tag visual">visual</span></div>
+  <p><b>The question:</b> use the narrower "compact" column widths on every set row when the RPE column is on, so PREVIOUS fits at 360 px?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>A pre-v2 issue. With RPE on, ordinary rows leave PREVIOUS about 14 px wide on a 360 px phone, so it shows "8…" and its header runs into KG.</li>
+    <li>Phase 5 added a compact grid (narrower inputs and gaps) for left/right rows. The same widths would work for every row when RPE is on.</li>
+    <li>RPE is off by default, so with RPE off nothing changes. 390 px phones and wider are less affected but would also get the compact widths.</li>
+  </ul>
+  <div class="shots">
+    <figure><img src="img/c-rpe-now.png" alt="RPE on, current layout at 360 px"><figcaption><b>A. Now, RPE on, 360 px:</b> PREVIOUS shows "8…".</figcaption></figure>
+    <figure><img src="img/c-rpe-compact.png" alt="RPE on, compact layout at 360 px"><figcaption><b>B. Compact widths, RPE on, 360 px:</b> "80 kg × 8" fits; inputs are narrower.</figcaption></figure>
+    <figure><img src="img/c-rpe-off.png" alt="RPE off, unchanged"><figcaption><b>RPE off</b> (unchanged either way)</figcaption></figure>
+  </div>
+  <p>Note: the gallery's deliberately extreme left/right row (102.5 kg, with a PR badge and RPE on) still cuts PREVIOUS either way; real rows fit.</p>
+  <p class="rec-line"><b>Recommendation: B.</b> PREVIOUS is the main thing you read while logging; the narrower inputs would need a check with long numbers like 317.5 before committing.</p>
+</section>
+
+<section class="card" id="d5">
+  <div class="head"><span class="id">D5</span><h3>Dark native date pickers</h3><span class="tag need">needs you</span><span class="tag visual">visual</span></div>
+  <p><b>The question:</b> add one line (<code>color-scheme: light dark</code> on the page) so built-in browser controls follow dark mode everywhere?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>Pre-v2. In dark mode the browser's own controls (the date picker's calendar icon, its pop-up calendar, scrollbars on desktop) stay light-themed, so the calendar icon is dark grey on a dark field and hard to see.</li>
+    <li>Fixed on the new bodyweight sheet only; the calendar's day-note sheet still has it. The one-line fix covers every native control at once.</li>
+  </ul>
+  <div class="shots zoom">
+    <figure><img src="img/d-date-now.png" alt="Dark date inputs, icon barely visible"><figcaption><b>A. Now</b> (calendar day-note sheet, dark, enlarged): the calendar icons at the right of each date are dark grey.</figcaption></figure>
+    <figure><img src="img/d-date-fixed.png" alt="Dark date inputs with light icon"><figcaption><b>B. With the fix:</b> the icons are light, and the pop-up calendar opens dark.</figcaption></figure>
+  </div>
+  <p class="rec-line"><b>Recommendation: B.</b> One line, no effect in light mode.</p>
+</section>
+
+<section class="card" id="d6">
+  <div class="head"><span class="id">D6</span><h3>Count bodyweight in volume and PRs</h3><span class="tag need">needs you</span></div>
+  <p><b>The question:</b> now that bodyweight is logged, should weighted and assisted bodyweight exercises (pull-ups, dips, assisted pull-ups) count your bodyweight in volume, PRs and BEST?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>Today, a weighted pull-up "+10 kg × 8" counts 80 kg of volume; an assisted one counts reps. With bodyweight 80 kg it would be (80 + 10) × 8 = 720 kg.</li>
+    <li>v2 already uses bodyweight where it's new: in "What works for you" and gym analysis (effective load), and for relative strength on exercise pages. Existing numbers were left alone, as the plan requires.</li>
+    <li>Changing it would move every volume total that includes these exercises: workout summaries, recaps, the lifetime total, volume comparisons and PR history (rebuilt once). Workouts with no bodyweight entry nearby would need a fallback.</li>
+  </ul>
+  <table>
+    <tr><th>Option</th><th>Effect</th></tr>
+    <tr class="rec"><td>A. Keep (recommended)</td><td>Numbers stay as they've always been and match Strong-style logs.</td></tr>
+    <tr><td>B. Count bodyweight everywhere</td><td>More "true" volume for bodyweight work; every historic total and some PRs change once. A separate change with its own PR rebuild.</td></tr>
+    <tr><td>C. Show it alongside</td><td>Keep the numbers, add "with bodyweight: 720 kg" on the exercise page only.</td></tr>
+  </table>
+  <p class="rec-line"><b>Recommendation: A</b>, unless bodyweight work is a big part of your training and the volume figures feel wrong; then C before B.</p>
+</section>
+
+<section class="card" id="d7">
+  <div class="head"><span class="id">D7</span><h3>PREVIOUS from a newer session at another gym</h3><span class="tag need">needs you</span></div>
+  <p><b>The question:</b> when you've done an exercise more recently at another gym, should PREVIOUS show that newer session (converted for this gym) instead of the older one from this gym?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>Rule today (unchanged from before v2): PREVIOUS uses this gym's latest session whenever there is one, and only falls back to another gym the first time you do the exercise somewhere.</li>
+    <li>Example: lat pulldown weekly downtown (now 75 kg), monthly at the hotel (where machines read about 15% heavier). At the hotel, PREVIOUS shows last month's hotel session, 60 kg × 12. With option B it would show last week's downtown 75 kg converted, about 65 kg, so your recent progress carries over.</li>
+    <li>Because of the current rule, learned gym differences mostly show on the exercise page (Records, Gyms) and only convert ghosts at a gym with no history for that exercise.</li>
+    <li>The plan lists the PREVIOUS rule under "don't change", which is why this wasn't built.</li>
+  </ul>
+  <table>
+    <tr><th>Option</th><th>Effect</th></tr>
+    <tr class="rec"><td>A. Keep (recommended)</td><td>Predictable: PREVIOUS is what you did here. Conversions only on a gym's first visit.</td></tr>
+    <tr><td>B. Newest anywhere, converted when confident</td><td>Ghosts follow your latest progress across gyms. Only when a confident factor exists; otherwise falls back to today's rule. Changes a core rule; hints follow it too.</td></tr>
+  </table>
+  <p class="rec-line"><b>Recommendation: A</b> for now. Consider B if you split your training between two gyms fairly evenly and find the ghosts lag behind.</p>
+</section>
+
+<section class="card" id="d8">
+  <div class="head"><span class="id">D8</span><h3>Support email for error reports</h3><span class="tag need">needs you</span></div>
+  <p><b>The question:</b> fill in an address for the error report's last-resort email option?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>Settings → App → Error log has "Share report", which tries the phone's share sheet, then copy, then opens the mail app. Only that last step uses the address, and only on a phone that can neither share nor copy (rare).</li>
+    <li>Today it opens the mail app with no recipient; you type one in.</li>
+    <li>The address would sit in <code>src/lib/errorLog.ts</code>, and <b>the repository is public</b>, so it would be visible to anyone.</li>
+  </ul>
+  <p class="rec-line"><b>Recommendation: A, leave empty.</b> Jim has one user; the share sheet covers it.</p>
+</section>
+
+<section class="card" id="d9">
+  <div class="head"><span class="id">D9</span><h3>Add a linter</h3><span class="tag need">needs you</span></div>
+  <p><b>The question:</b> add ESLint as a separate small change, or keep TypeScript (<code>tsc --noEmit</code> with unused-code checks) as the only static check?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>The plan's definition of done says "lint passes"; there's no linter in the repo, so each phase treated tsc as the gate.</li>
+    <li>What tsc misses that a linter catches: React hook mistakes (missing effect dependencies, hooks in conditions), which matter in a codebase with many memoised hooks.</li>
+  </ul>
+  <table>
+    <tr><th>Option</th><th>Effect</th></tr>
+    <tr><td>A. Keep tsc only</td><td>No new tooling.</td></tr>
+    <tr class="rec"><td>B. Minimal ESLint (recommended)</td><td>Only the React hooks rules plus a few basics, added to <code>npm test</code> or CI. Fix what it finds in the same change.</td></tr>
+    <tr><td>C. Full ESLint with a style preset</td><td>More checks, much more churn for little gain in a one-person app.</td></tr>
+  </table>
+  <p class="rec-line"><b>Recommendation: B.</b></p>
+</section>
+
+<!-- ===================================================================== -->
+<h2>Defaults in place: confirm or change</h2>
+
+<section class="card" id="d10">
+  <div class="head"><span class="id">D10</span><h3>Good-day near-duplicate cards</h3><span class="tag confirm">default in place</span><span class="tag visual">visual</span></div>
+  <p><b>The question:</b> when one good-day finding holds across all your lifts and also for single lifts, show one card per lift (now), or one card with the lifts listed?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>With the demo data, "time of day" fires once pooled ("your lifts went about 4% better after 17:00") and again for Bicep Curl, Lat Pulldown, One Arm Row and Deadlift: five cards saying much the same.</li>
+    <li>Today they're grouped: the pooled card first, the per-lift ones after it. Each has its own chart, evidence and "Hide this".</li>
+  </ul>
+  <div class="shots">
+    <figure><div class="scroll"><img src="img/b-grouped-now.png" alt="Five good-day cards, grouped"></div><figcaption><b>A. Now:</b> five cards (scroll inside the frame).</figcaption></figure>
+    <figure><img src="img/b-folded-mock.png" alt="One good-day card with the lifts listed, mock-up"><figcaption><b>B. Folded</b> <span class="mock">(mock-up)</span>: one card, with "Also clearest for: …". Per-lift numbers would move into "How we worked this out".</figcaption></figure>
+  </div>
+  <p>Trade-off of B: you can't hide one lift's version on its own, and per-lift percentages are one tap away instead of visible.</p>
+  <p class="rec-line"><b>Recommendation: B.</b> The screen's job is a few clear takeaways; four near-copies bury the other kinds.</p>
+</section>
+
+<section class="card" id="d11">
+  <div class="head"><span class="id">D11</span><h3>Insights home tile: cut-off date range</h3><span class="tag confirm">default in place</span><span class="tag visual">visual</span></div>
+  <p><b>The question:</b> let the tile's small "Based on…" line wrap to two lines instead of ending in an ellipsis?</p>
+  <h4>Context</h4>
+  <p>The optional "What works for you" home tile (wide size) cuts the line at 360 px, losing the period ("Feb–Aug 2…"). In Phase 12 I left it, worried a taller tile would make its row uneven; the full line is on the insights screen.</p>
+  <div class="shots">
+    <figure><img src="img/g-tile-now.png" alt="Tile with cut line"><figcaption><b>A. Now</b></figcaption></figure>
+    <figure><img src="img/g-tile-wrapped.png" alt="Tile with wrapped line"><figcaption><b>B. Two lines</b> (16 px taller)</figcaption></figure>
+  </div>
+  <p class="rec-line"><b>Recommendation: B</b>, checking it in the home grid next to a half-width tile before committing.</p>
+</section>
+
+<section class="card" id="d12">
+  <div class="head"><span class="id">D12</span><h3>High-rep lifts left out of insights (12-rep cut-off)</h3><span class="tag confirm">default in place</span></div>
+  <p><b>The question:</b> keep leaving out of e1RM-based insights the lifts you mostly train above 12 reps?</p>
+  <h4>Context</h4>
+  <ul>
+    <li>The plan's rule, learned from the e1RM bug: a lift whose median working reps is above 12 is "unreliable" for e1RM-based analysis. Estimates from 15 to 30 reps are much rougher.</li>
+    <li>In the demo this leaves out the standing calf raise (12 to 20 reps). Triceps pushdown and leg curl sit exactly at 12 and stay in. The screen names left-out lifts under "How we worked this out".</li>
+    <li>It doesn't affect records, BEST, trends or recaps, only insights.</li>
+    <li>The cut-off is one number: <code>E1RM_MAX_REPS</code> in <code>src/lib/analysis/config.ts</code>.</li>
+  </ul>
+  <table>
+    <tr><th>Option</th><th>Effect</th></tr>
+    <tr class="rec"><td>A. Keep 12 (recommended)</td><td>Fewer lifts analysed, more trustworthy.</td></tr>
+    <tr><td>B. Raise to 15</td><td>Most isolation work comes in; slightly noisier estimates. The harness and golden file need a re-run.</td></tr>
+    <tr><td>C. Raise to 20</td><td>Nearly everything comes in; high-rep estimates are the least reliable part.</td></tr>
+  </table>
+</section>
+
+<section class="card" id="d13">
+  <div class="head"><span class="id">D13</span><h3>Race and skipped exercises</h3><span class="tag confirm">default in place</span></div>
+  <p><b>The question:</b> should the race percentage compare only the sets that have a match in last time's workout (now), or the whole workout's volume?</p>
+  <h4>Context: an example</h4>
+  <table>
+    <tr><th></th><th>Last Push Day</th><th>Today</th></tr>
+    <tr><td>Bench</td><td>3 sets, 2,400 kg</td><td>3 sets, 2,520 kg</td></tr>
+    <tr><td>Overhead press</td><td>3 sets, 1,200 kg</td><td>skipped</td></tr>
+    <tr><td>Dips</td><td>none</td><td>3 sets, 600 kg (extra)</td></tr>
+  </table>
+  <ul>
+    <li><b>A. Matched sets (now):</b> bench only, "5% ahead of last Push Day". The extra dip sets show separately as "3 extra sets".</li>
+    <li><b>B. Whole workout:</b> 3,120 kg against 3,600 kg, "13% behind": skipping one exercise outweighs beating your bench.</li>
+  </ul>
+  <p class="rec-line"><b>Recommendation: A.</b> It answers "am I beating last time on what I'm doing", which is what pushes overload.</p>
+</section>
+
+<section class="card" id="d14">
+  <div class="head"><span class="id">D14</span><h3>Comeback reason: biggest share or majority</h3><span class="tag confirm">default in place</span></div>
+  <p><b>The question:</b> when deciding whether a break was illness or injury (which makes the suggested restart 5 points lighter), is it enough that sick or injured is the note covering the most days, or must it cover more than half the break?</p>
+  <h4>Context</h4>
+  <p>Example: a 16-day break with a 4-day "Sick" note and nothing else. Now it counts as a sick break: restart at 90% instead of the usual 95% for 10 to 20 days off. With "more than half" it would be an ordinary break at 95%. Breaks with no notes are ordinary either way.</p>
+  <p class="rec-line"><b>Recommendation: A, biggest share.</b> Being ill at all during a break usually matters, and erring lighter after a break is the safe side.</p>
+</section>
+
+<section class="card" id="d15">
+  <div class="head"><span class="id">D15</span><h3>Default bar for lb users</h3><span class="tag confirm">default in place</span></div>
+  <p><b>The question:</b> for someone in lb who never changed the bar weight, should gyms get a 45 lb bar instead of 20 kg (44.09 lb)?</p>
+  <h4>Context</h4>
+  <p>The global bar weight defaults to 20 kg. Switching units in Settings already resets it to that unit's default, so this only affects someone who started in lb from day one. The plate calculator then shows a 44.09 lb bar, as the old calculator did. Each gym's bar can be set under Settings → Gyms → Edit. <b>If you use kg, this doesn't affect you.</b></p>
+  <p class="rec-line"><b>Recommendation: A, keep.</b> Changing defaults behind someone's back changes plate maths they're used to.</p>
+</section>
+
+<section class="card" id="d16">
+  <div class="head"><span class="id">D16</span><h3>Demo data: second gym and 10B changes</h3><span class="tag confirm">default in place</span></div>
+  <p><b>The question:</b> are these demo changes fine? They only affect "Load demo data", never your own data.</p>
+  <ul>
+    <li><b>Second gym:</b> the plan's "Demo Gym 2" is the existing Demo Hotel Gym, where leg press, seated row and lat pulldown now read about 15% heavier. Before, only the leg press differed, at about half. The alternative is a third demo gym.</li>
+    <li><b>10B:</b> free weights at the hotel now weigh the same as downtown (only machines and cables differ), and some early Friday workouts are 2 reps weaker per set, so there's a good-day insight to show. Demo trends, recaps and Trophies moved slightly.</li>
+  </ul>
+  <p class="rec-line"><b>Recommendation: A, keep.</b></p>
+</section>
+
+<!-- ===================================================================== -->
+<h2>Heads-ups (no decision unless you object)</h2>
+
+<section class="card" id="d17">
+  <div class="head"><span class="id">D17</span><h3>Rest timer alerts in the background</h3><span class="tag info">heads-up</span></div>
+  <p>A web app can't ring reliably with the phone locked or Jim in the background, so the beep and vibration happen only with Jim open; otherwise the strip says "Rest ended 0:40 ago" when you come back. On iPhone the beep follows the silent switch, and the vibration at zero may not fire (iOS only allows it right after a tap). Notifications would need a permission prompt and still can't be scheduled on iOS, so they weren't built.</p>
+</section>
+
+<section class="card" id="d18">
+  <div class="head"><span class="id">D18</span><h3>Old per-exercise rest times come back</h3><span class="tag info">heads-up</span></div>
+  <p>If you set per-exercise rest times in the old timer (removed in September), they return when you switch the new timer on. Change them from the exercise ⋯ menu → Rest.</p>
+</section>
+
+<section class="card" id="d19">
+  <div class="head"><span class="id">D19</span><h3>Comeback banner vs chip percentages</h3><span class="tag info">heads-up</span></div>
+  <p>The banner's percentage is for the whole break. An exercise you'd skipped for longer gets its own, lower percentage on its chip, and Apply uses each exercise's own percentage. So the banner can say 90% while one chip says 80%.</p>
+</section>
+
+<h2>Not a decision list item, but yours</h2>
+<p>Merging and deploying v2. The checklist is in <code>docs/PROGRESS.md</code> under "Before you deploy": export a backup from the phone first, try a preview build on the phone, then merge and run <code>npm run deploy</code>. None of the decisions above need to be made first.</p>
+
+</main>
+</body>
+</html>

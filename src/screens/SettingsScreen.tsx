@@ -21,6 +21,8 @@ import { primeAudio } from '../lib/feedback';
 import { REST_SETTING_STEP_SEC } from '../domain/restTimer';
 import { IconAlert, IconCheckCircle, IconChevronDown, IconChevronRight } from '../components/icons';
 import { IS_NATIVE } from '../platform/native';
+import { parseStrongCsv, type StrongFile } from '../domain/strongImport';
+import { StrongImportSheet } from '../components/StrongImport';
 import { readAutoBackupStatus, saveAutoBackupStatus } from '../platform/autoBackupStatus';
 
 /** Developer tools (demo data, component gallery) stay out of sight unless unlocked: tap the version 7 times. */
@@ -72,6 +74,8 @@ export function SettingsScreen() {
   const active = useAppStore((s) => s.active);
   const fileRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<Backup | null>(null);
+  const strongRef = useRef<HTMLInputElement>(null);
+  const [strongFile, setStrongFile] = useState<StrongFile | null>(null);
   const [resetStep, setResetStep] = useState<0 | 1 | 2>(0);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const unit = settings.unit;
@@ -106,6 +110,18 @@ export function SettingsScreen() {
       showToast('Import failed: the file is not valid JSON.');
     }
     if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const onStrongFile = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const res = parseStrongCsv(await f.text());
+      if (!res.ok) showToast(`Import failed: ${res.error}`);
+      else setStrongFile(res.file);
+    } catch {
+      showToast('Import failed: the file couldn’t be read.');
+    }
+    if (strongRef.current) strongRef.current.value = '';
   };
 
   const summary = pendingImport ? backupSummary(pendingImport) : null;
@@ -228,6 +244,10 @@ export function SettingsScreen() {
               <Button size="sm" onClick={() => fileRef.current?.click()}>Import</Button>
               <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Backup file" onChange={(e) => void onFile(e.target.files?.[0])} />
             </Row>
+            <Row label="Import from Strong" hint="The CSV from Strong’s Export data. Adds to your workouts here.">
+              <Button size="sm" onClick={() => strongRef.current?.click()}>Import</Button>
+              <input ref={strongRef} type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain,.txt" className="hidden" aria-label="Strong export file" onChange={(e) => void onStrongFile(e.target.files?.[0])} />
+            </Row>
             <Row label="Export CSV" hint={`${workouts.length} workouts, Strong-style columns`}>
               <Button size="sm" onClick={() => void exportCsv()}>Export</Button>
             </Row>
@@ -287,6 +307,7 @@ export function SettingsScreen() {
           : 'Jim stores everything on this device only. Deleting the home-screen app (iOS) or clearing site data erases it — export a backup first.'}</p>
       </main>
 
+      {strongFile && <StrongImportSheet file={strongFile} onClose={() => setStrongFile(null)} />}
       <ConfirmDialog
         open={!!pendingImport}
         title="Import backup"

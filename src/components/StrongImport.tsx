@@ -1,7 +1,7 @@
 // The "Import from Strong" sheet: what's in the file, what each exercise Jim
 // doesn't know becomes, the weight unit, then a question if the weights look
 // like the other unit. The reading and building is in domain/strongImport.ts.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Exercise, Settings } from '../domain/types';
 import { BODY_PARTS } from '../domain/types';
 import { buildImport, checkWeightUnit, defaultChoices, findByName, type ExerciseChoice, type StrongFile, type UnitCheck } from '../domain/strongImport';
@@ -10,27 +10,78 @@ import { formatDate } from '../lib/format';
 import { useAppStore } from '../store/appStore';
 import { useUiStore } from '../store/uiStore';
 import { errorLog, logThrown } from '../lib/errorReporting';
-import { Button, ConfirmDialog, Sheet, Tabs, inputClass } from './ui';
+import { Button, Chip, ConfirmDialog, Sheet, Tabs, inputClass } from './ui';
 
 type Unit = Settings['unit'];
 const NEW = '__new__';
 const n = (x: number) => x.toLocaleString('en-US');
 const plural = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
 
-function ExerciseSelect({ value, exercises, onChange, label }: { value: string; exercises: Exercise[]; onChange: (v: string) => void; label: string }) {
-  const groups = useMemo(
+type Group = Exercise['bodyPart'] | typeof NEW;
+
+/**
+ * What one Strong name becomes. Body-part buttons first, then a dropdown of
+ * just that body part's exercises (opened straight away where the browser
+ * allows), so nobody scrolls through the whole library. "New exercise" shows
+ * a name field instead.
+ */
+function ExerciseChoiceRow({ name, sets, choice, exercises, onChange }: {
+  name: string; sets: number; choice: ExerciseChoice; exercises: Exercise[]; onChange: (c: ExerciseChoice) => void;
+}) {
+  const byPart = useMemo(
     () => BODY_PARTS.map((bp) => [bp, exercises.filter((e) => e.bodyPart === bp && !e.archived).sort((a, b) => a.name.localeCompare(b.name))] as const).filter(([, es]) => es.length),
     [exercises],
   );
+  const current = choice.kind === 'existing' ? exercises.find((e) => e.id === choice.exerciseId) : undefined;
+  const chosenGroup: Group = current?.bodyPart ?? NEW;
+  const [group, setGroup] = useState<Group>(chosenGroup);
+  // A pre-filled suggestion asks to be checked until the person picks something themselves.
+  const [touched, setTouched] = useState(false);
+  const change = (c: ExerciseChoice) => { setTouched(true); onChange(c); };
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const openPicker = useRef(false);
+  useEffect(() => {
+    if (!openPicker.current) return;
+    openPicker.current = false;
+    try {
+      selectRef.current?.showPicker();
+    } catch {
+      /* not supported or not allowed here: the dropdown is right there to tap */
+    }
+  }, [group]);
+  const pick = (g: Group) => {
+    if (g === NEW) {
+      setGroup(NEW);
+      if (choice.kind !== 'new') change({ kind: 'new', name });
+      return;
+    }
+    openPicker.current = true;
+    setGroup(g);
+  };
+  const list = byPart.find(([bp]) => bp === group)?.[1] ?? [];
   return (
-    <select aria-label={label} className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value={NEW}>New exercise</option>
-      {groups.map(([bp, es]) => (
-        <optgroup key={bp} label={bp}>
-          {es.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </optgroup>
-      ))}
-    </select>
+    <li className="flex flex-col gap-2 border-b border-border pb-3 last:border-0">
+      <p><span className="font-medium">{name}</span> <span className="text-muted">({plural(sets, 'set')})</span></p>
+      <p className="text-muted">
+        Becomes <span className="text-text font-medium">{current ? current.name : `a new exercise${choice.kind === 'new' && choice.name.trim() ? `: ${choice.name.trim()}` : ''}`}</span>
+        {current && !touched && <span className="text-xs"> (suggested, please check)</span>}
+      </p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Body part for ${name}`}>
+        {byPart.map(([bp]) => <Chip key={bp} selected={group === bp} onClick={() => pick(bp)}>{bp}</Chip>)}
+        <Chip selected={group === NEW} onClick={() => pick(NEW)}>New exercise</Chip>
+      </div>
+      {group === NEW ? (
+        <input aria-label={`Name of the new exercise for ${name}`} className={inputClass} value={choice.kind === 'new' ? choice.name : name}
+          onChange={(e) => change({ kind: 'new', name: e.target.value })} />
+      ) : (
+        <select ref={selectRef} aria-label={`${group} exercise for ${name}`} className={inputClass}
+          value={current?.bodyPart === group ? current.id : ''}
+          onChange={(e) => e.target.value && change({ kind: 'existing', exerciseId: e.target.value })}>
+          {current?.bodyPart !== group && <option value="" disabled>Choose {/^[AEIOU]/.test(group) ? 'an' : 'a'} {group} exercise</option>}
+          {list.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+      )}
+    </li>
   );
 }
 
@@ -121,22 +172,10 @@ export function StrongImportSheet({ file, onClose }: { file: StrongFile; onClose
               {toReview.length > 0 && ' Choose what the others become. Their history goes with them.'}
             </p>
             <ul className="flex flex-col gap-3">
-              {toReview.map(({ name, sets }) => {
-                const c = choices.get(name) ?? { kind: 'new' as const, name };
-                return (
-                  <li key={name} className="flex flex-col gap-1.5 border-b border-border pb-3 last:border-0">
-                    <p><span className="font-medium">{name}</span> <span className="text-muted">({plural(sets, 'set')})</span>
-                      {c.kind === 'existing' && <span className="text-xs text-muted"> suggested, please check</span>}
-                    </p>
-                    <ExerciseSelect label={`What ${name} becomes`} exercises={exercises} value={c.kind === 'existing' ? c.exerciseId : NEW}
-                      onChange={(v) => setChoice(name, v === NEW ? { kind: 'new', name } : { kind: 'existing', exerciseId: v })} />
-                    {c.kind === 'new' && (
-                      <input aria-label={`Name of the new exercise for ${name}`} className={inputClass} value={c.name}
-                        onChange={(e) => setChoice(name, { kind: 'new', name: e.target.value })} />
-                    )}
-                  </li>
-                );
-              })}
+              {toReview.map(({ name, sets }) => (
+                <ExerciseChoiceRow key={name} name={name} sets={sets} exercises={exercises}
+                  choice={choices.get(name) ?? { kind: 'new', name }} onChange={(c) => setChoice(name, c)} />
+              ))}
             </ul>
             {plan.newExercises.length > 0 && (
               <p className="text-xs text-muted mt-2">New: {plan.newExercises.map((e) => `${e.name} (${e.bodyPart})`).join(', ')}. Edit them later in Exercises.</p>

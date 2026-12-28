@@ -127,6 +127,8 @@ interface AppState {
 
   // Data
   importBackup: (b: Backup, mode: 'replace' | 'merge') => Promise<{ added: number; skipped: number }>;
+  /** Add workouts and exercises from another app (see domain/strongImport.ts). Only adds; rows already here are kept. */
+  importWorkouts: (workouts: Workout[], exercises: Exercise[]) => Promise<void>;
   resetAll: () => Promise<void>;
   loadDemoData: () => Promise<number>;
   clearDemoData: () => Promise<number>;
@@ -455,6 +457,20 @@ export const useAppStore = create<AppState>((set, get) => ({
     await get().init();
     await get().rebuildPRs();
     return { added: ex.added + wo.added + tp.added, skipped: ex.skipped + wo.skipped + tp.skipped };
+  },
+
+  importWorkouts: async (workouts, exercises) => {
+    if (!workouts.length && !exercises.length) return;
+    const s = get();
+    const ex = mergeById(s.exercises, exercises);
+    const wo = mergeById([...s.workouts, ...(s.active ? [s.active] : [])], workouts);
+    await repo.bulkAddMissing({
+      exercises: ex.items.slice(s.exercises.length),
+      workouts: wo.items.slice(s.workouts.length + (s.active ? 1 : 0)),
+      templates: [],
+    });
+    await get().init();
+    await get().rebuildPRs();
   },
 
   resetAll: async () => {

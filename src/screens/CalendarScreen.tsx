@@ -1,12 +1,13 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDayNow } from '../lib/useNow';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../store/appStore';
 import { useUiStore } from '../store/uiStore';
 import { monthGrid, monthsBack, workoutsByDay, type CalendarDay } from '../domain/history';
 import { formatDayRange, isoDay, noteLabel, notedDays, notesInMonth, notesOn } from '../domain/dayNotes';
 import type { DayNote } from '../domain/types';
 import { formatDate } from '../lib/format';
+import { hasSavedScroll } from '../lib/pageScroll';
 import { WeekdayHeader, WeekRows } from '../components/Calendar';
 import { DayNoteSheet, type DayNoteDraft } from '../components/DayNoteSheet';
 import { useDayRangeDrag } from '../components/useDayRangeDrag';
@@ -56,10 +57,13 @@ export function CalendarScreen() {
   );
   const total = workouts.length;
 
-  // Land on the current month (the bottom) when the screen opens, and again
-  // once workouts finish loading on a direct visit.
+  // Land on the current month (the bottom) the first time the screen opens,
+  // and again once workouts finish loading on a direct visit. Coming back, it
+  // stays where it was left (lib/pageScroll).
+  const { pathname } = useLocation();
+  const opensAtBottom = useRef(!hasSavedScroll(pathname));
   useLayoutEffect(() => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
+    if (opensAtBottom.current) window.scrollTo(0, document.documentElement.scrollHeight);
   }, [months.length]);
 
   const open = (day: CalendarDay) => {

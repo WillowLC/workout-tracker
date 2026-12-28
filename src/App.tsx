@@ -31,6 +31,7 @@ import { RecapScreen, RecapsScreen } from './screens/RecapsScreen';
 import { TrophiesScreen } from './screens/TrophiesScreen';
 import { EmptyState, Button } from './components/ui';
 import { staleWorkout } from './domain/duration';
+import { PageScrollKeeper } from './lib/pageScroll';
 
 function Layout() {
   const location = useLocation();
@@ -61,6 +62,8 @@ function Layout() {
 
   return (
     <div className={`min-h-full ${fullScreen ? '' : 'pb-[calc(var(--tabbar-height)+env(safe-area-inset-bottom)+72px)]'}`}>
+      {/* Before the page, so a page can still choose where it opens (see lib/pageScroll). */}
+      <PageScrollKeeper />
       {showUpdate && <div className="pt-safe"><UpdateBanner duringWorkout={!!active} onReload={applyUpdate} /></div>}
       <div className="max-w-2xl mx-auto">
         <Outlet />
